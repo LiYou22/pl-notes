@@ -174,7 +174,7 @@ step & expression & env & value \\
 \bottomrule
 \end{tabular}
 \end{center}
-The binding \code{x=5} existed only while the left operand was evaluated. \code{plusC} evaluates the right operand in its own \code{env}, which never contained \code{x}. This matches lexical scope: the second \code{x} is not inside the \code{let}.
+The binding \code{x=5} existed only while the left operand was evaluated. \code{plusC} evaluates the right operand in its own \code{env}, which never contained \code{x}. This matches the scope of \code{let}; this program cannot yet tell lexical from dynamic scope.
 
 \subsection{A Default Environment}
 

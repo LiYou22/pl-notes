@@ -23,10 +23,10 @@ What do \code{is-even}, \rkt|(is-even)|, \rkt|(is-even 2)|, \rkt|(is-even 3)|, \
 expression & result \\
 \midrule
 \code{is-even} & the function itself, printed \code{\#<procedure:is-even>}: a function is a value like any other \\
-\rkt|(is-even)| & error: \emph{arity mismatch}, the function expects one argument and got none \\
+\rkt|(is-even)| & error: \emph{arity mismatch} (the arity is the number of arguments a function takes), the function expects one argument and got none \\
 \rkt|(is-even 2)| & \code{\#t} \\
 \rkt|(is-even 3)| & \code{\#f} \\
-\rkt|(is-even #t)|, \rkt|(is-even 'four)| & error: \emph{contract violation} raised inside \code{modulo}, which expects integers \\
+\rkt|(is-even #t)|, \rkt|(is-even 'four)| & error: \emph{contract violation} (a contract is the kind of argument a function accepts) raised inside \code{modulo}, which expects integers \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -96,7 +96,7 @@ Write \code{next-light-iter} from these two answers. Then write tests for it.
 (check-expect (next-light-iter 1 'green) 'yellow)
 (check-expect (next-light-iter 2 'yellow) 'green)
 \end{lstlisting}
-The tests come straight from the specification: one for the base case, one for a single change, and one that wraps around the cycle. Here is the third:
+\code{(if test then else)} is \code{cond} with one test and an \code{else}. The tests come straight from the specification: one for the base case, one for a single change, and one that wraps around the cycle. Here is the third:
 \begin{center}
 \begin{tabular}{@{}llll@{}}
 \toprule

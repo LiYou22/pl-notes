@@ -16,7 +16,7 @@ None of the examples in this section are in the lecture code. They test the rule
              [(equal? (res-v rguard) (boolV #f)) re2]
              [else (error 'eval-env "guard non-bool")]))]
 \end{lstlisting}
-The store is threaded correctly. Both branches start in the store after the guard, and the clause returns the chosen branch's whole \tyname{Result}, store included. The bug is in \emph{when} things run. \code{let*} evaluates all its right-hand sides before it enters its body, so \code{re1} and \code{re2} are both computed before \code{cond} chooses between them. Writing \code{let} instead changes nothing, because it also evaluates every right-hand side first. A pure interpreter without a store would have the same bug. It is the \code{my-if} problem of \Cref{sec:myor}, where a conditional written as a function received both branches already evaluated, now inside the interpreter.
+The store is threaded correctly. Both branches start in the store after the guard, and the clause returns the chosen branch's whole \tyname{Result}, store included. The bug is in \emph{when} things run. \code{let*} evaluates all its right-hand sides before it enters its body, so \code{re1} and \code{re2} are both computed before \code{cond} chooses between them. Writing \code{let} instead changes nothing, because it also evaluates every right-hand side first. A pure interpreter without a store would have the same bug. It is the same problem that \Cref{sec:myor} meets with \code{my-if}: a conditional written as a function receives both branches already evaluated, now inside the interpreter.
 
 \emph{Code.} Evaluate the guard, and then evaluate only the branch it selects:
 \begin{lstlisting}

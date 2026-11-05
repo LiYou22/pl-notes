@@ -198,7 +198,7 @@ step & expression & what happens \\
 \end{center}
 
 \begin{keypoint}[When capture can happen]
-Capture needs a substituted expression with a free name. The lazy \code{let} substitutes unevaluated expressions, which can have free names. The eager interpreter substitutes values, and once a value can be a function, its body can have free names too. Either way the fix is capture-avoiding substitution.
+Capture needs a substituted expression with a free name. The lazy \code{let} substitutes unevaluated expressions, which can have free names. The eager interpreter substitutes values, and once a value can be a function, its body can have free names too. Either way the fix is capture-avoiding substitution. Capture only matters for programs that contain a free name; when every name is bound, every substituted expression is closed (\Cref{rem:noclosed}).
 \end{keypoint}
 
 \subsubsection{The fix} \code{eval-eager-v3} is \code{eval-eager-v2} with both calls to \code{subst-lazy} replaced by the capture-avoiding \code{subst-lazy-v2} of \Cref{sec:capavoid}, which renames each binder it passes to a fresh name:

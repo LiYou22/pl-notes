@@ -103,6 +103,7 @@ Step~2 uses the old, capturing \code{subst-lazy}, and here that is safe. It subs
 \end{remark}
 
 \begin{remark}
+\label{rem:noclosed}
 \code{lec4a.rkt} ends with a note: another way to avoid capture is to check, before running, that the program has no unbound names. Then every expression that gets substituted has no free names, and there is nothing to capture. The lecture still teaches capture-avoiding substitution, because it ``shows up in other situations where there is not such an easy work around''.
 \end{remark}
 

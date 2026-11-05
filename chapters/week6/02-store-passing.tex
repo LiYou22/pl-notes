@@ -227,7 +227,7 @@ The code does exactly this. \code{type-case Result} is used only to take a \code
 \end{lstlisting}
 \code{timesC} is the same with \code{*}.
 
-\subsubsection{Walkthrough} Take \code{(let b (box 0) (+ (begin (set-box! b 5) 0) (unbox b)))}. The box is at location 0, so the addition starts with \code{sto} $=$ \code{[0:0]}:
+\subsubsection{Walkthrough} This uses the box clauses of \Cref{sec:storeboxes}: \code{set-box!} adds a cell, and \code{begin} passes \code{e1}'s store on to \code{e2}. Take \code{(let b (box 0) (+ (begin (set-box! b 5) 0) (unbox b)))}. The box is at location 0, so the addition starts with \code{sto} $=$ \code{[0:0]}:
 \begin{center}
 \begin{tabular}{@{}lllll@{}}
 \toprule

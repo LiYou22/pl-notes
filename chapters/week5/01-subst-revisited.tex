@@ -218,6 +218,8 @@ $e_1$ & $e_2$ & $\alpha$-equivalent? \\
 
 To check two expressions, draw an arrow from each variable use to the binder it refers to, and mark the uses with no binder as free. The expressions are $\alpha$-equivalent exactly when their free variables have the same names in the same places, and every arrow points to the binder in the corresponding place. A rename is safe when the new name is \emph{fresh}: it does not occur anywhere in the binder's scope, neither free nor as an inner binder, so no use that pointed outward gets captured.
 
+Here we use Racket's syntax, with a parameter list, since lexical positions need several parameters.
+
 \begin{exercise}[Checking renamings]
 (Not in the lecture code.) Which of the following are $\alpha$-equivalent to \code{(* a ((lambda (b) (+ a b)) 3))}?
 \begin{enumerate}[label=(\Alph*)]

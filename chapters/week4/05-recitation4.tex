@@ -16,7 +16,7 @@ Each \code{ni} is a number literal, and \code{\_} is the \emph{wildcard}, a patt
   \item the \emph{first} matching clause wins, and only its expression is evaluated;
   \item if no clause matches, it is an error.
 \end{enumerate}
-For example, \code{(match (+ 1 2) (3 1) (\_ x))} is 1. This is Racket's \code{match} restricted to literals and \code{\_}, just enough for definitions in the style of \code{factorial} and \code{fibonacci}. There are no pattern variables, so a clause never binds a name. This will matter for substitution.
+For example, \code{(match (+ 1 2) (3 1) (\_ x))} is 1. This is Racket's \code{match} restricted to literals and \code{\_}, the kind of case analysis \code{factorial} and \code{fibonacci} use; writing them also needs functions and recursion (\Cref{ch:week7}). There are no pattern variables, so a clause never binds a name. This will matter for substitution.
 
 \subsection{Types}
 

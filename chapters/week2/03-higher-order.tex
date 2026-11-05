@@ -20,7 +20,7 @@ This section treats functions as values: written without a name, returned from o
 (define square-alt
   (lambda (x) (* x x)))
 \end{lstlisting}
-Do not combine the two forms: \rkt|(define (f x) (lambda ...))| defines a function that \emph{returns} a function. That is a different thing, and the next subsection needs exactly it.
+Mixing the two forms is not another way to write \code{square}: \rkt|(define (f x) (lambda ...))| defines a function that \emph{returns} a function, which is what the next subsection uses.
 
 \subsection{Closures}
 

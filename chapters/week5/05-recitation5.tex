@@ -553,10 +553,31 @@ def eval (b : BExp) : Bool :=
 
 def opt (b : BExp) : BExp := b
 
+def exampleExp : BExp := BExp.and (BExp.leaf true) (BExp.not (BExp.leaf false))
+
+#eval eval (opt exampleExp) = eval exampleExp
+
 theorem opt_correct : ∀ (b : BExp), eval (opt b) = eval b := by
   intro b
   unfold opt
   exact Bool.le_antisymm (fun a => a) fun a => a
+
+def someFunc (t : Type) : Type := sorry
+
+structure BExpProof where
+  bexp : BExp
+  result : Bool
+  certificate : (eval bexp = result)
+
+def crazy (xs : Array Int) : (if xs.size > 10 then String else Int) :=
+  sorry
+
+def crazier (xs : Array Int) : Unit :=
+  if h : xs.size > 10 then
+    let result := crazy xs
+    sorry
+  else
+    sorry
 \end{lstlisting}
 \code{inductive} is \code{define-type}, and \code{eval} is the interpreter of Recitation~2 written with \code{match}. The new part is the \code{theorem}. In Recitation~2 the optimizer was checked by \emph{testing} that \code{(eval (opt b))} equals \code{(eval b)} on chosen examples; the file's \code{\#eval} line still does that for one example. The \code{theorem} states the same equation for \emph{all} \code{b}, and the proof after \code{by} is a program that Lean checks. Here \code{opt} is the identity, so after \code{unfold opt} the goal is \code{eval b = eval b}, and the last line proves it. With a real optimizer in place of \code{opt}, the proof would need induction on \code{b}, one case per constructor.
 

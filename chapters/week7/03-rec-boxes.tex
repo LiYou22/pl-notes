@@ -107,8 +107,9 @@ step & expression & environment & store after (location:value) \\
 2 & \code{fix}'s body starts & \code{[f = G]} & \code{[]} \\
 3 & \code{(box 0)} puts the placeholder 0 at location 0 & \code{[b = (boxV 0), f = G]} & \code{[0:0]} \\
 4 & \code{(lambda x ((f (unbox b)) x))} becomes the closure \code{frec} & \code{frec} saves the environment of step 3 & \code{[0:0]} \\
+4' & \code{(let frec \ldots)} binds \code{frec} & \code{[frec = frec, b = (boxV 0), f = G]} & \code{[0:0]} \\
 5 & \code{(set-box! b frec)}: a new cell for location 0, on top of the placeholder's & unchanged & \code{[0:frec, 0:0]} \\
-6 & \code{fix} returns \code{frec}; \code{let} binds it & \code{[fact = frec]} & \code{[0:frec, 0:0]} \\
+6 & \code{fix} returns \code{frec}; the outer \code{let fact} binds it & \code{[fact = frec]} & \code{[0:frec, 0:0]} \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -153,7 +154,7 @@ The \code{b} in the body is the outer \code{b}, not \code{fix}'s box, for three 
 \toprule
 \code{fix} returns & when \code{(unbox b)} runs & \code{(fact 6)} \\
 \midrule
-the box \code{b} & never, unless the user writes it & applies a box: error \\
+\code{f} receives the box \code{b}, and \code{fix} returns it & never, unless the user writes it & applies a box: error \\
 \code{(f (unbox b))}, bound with \code{let} & at once, before \code{set-box!}, so \code{f} receives the placeholder value 0 & the first recursive call applies the number 0: error \\
 \code{frec} $=$ \code{(lambda x ((f (unbox b)) x))} & at each call of \code{frec}, after the patch & 720 \\
 \bottomrule

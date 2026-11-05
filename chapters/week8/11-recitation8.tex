@@ -201,6 +201,7 @@ Evaluating arguments first must finish $\Omega$ before it calls the function, an
 \begin{beyond}[Normal order finds the normal form]
 If a term has a normal form at all, reducing it in normal order is guaranteed to reach it (the \emph{normalization theorem} for leftmost-outermost reduction, usually proved via the \emph{standardization theorem}). Other orders can loop on such a term, as argument-first evaluation does on $(\lambda x.\, z)\ \Omega$.
 \end{beyond}
+Argument-first is call-by-value (\Cref{sec:eagerapp}); normal order is call-by-name plus reduction under $\lambda$.
 
 \subsection{Church Booleans}
 
