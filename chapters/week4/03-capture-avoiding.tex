@@ -12,6 +12,7 @@ substituting \code{y} for \code{x} produces \code{(let y 2 (+ y y))}: the free \
 \emph{Idea.} Before substituting into the body of an inner \code{let}, rename that \code{let}'s binder, and every use of it in the body, to a \emph{fresh} name: one that appears nowhere else in the program. Renaming a bound name never changes what a program means; that was the point of the \code{y}/\code{z} example in \Cref{sec:lazy}, where \code{(let x y (let y 2 (+ x y)))} and \code{(let x y (let z 2 (+ x z)))} must agree. After the renaming, the inner \code{let} no longer binds \code{y}, so the incoming \code{y} stays free.
 
 \emph{Walkthrough.} Write \code{g1} for the fresh name:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
 \toprule
@@ -65,7 +66,7 @@ The type \code{(-> symbol)} means ``takes no arguments and returns a symbol''. T
   \item rename \code{y} to \code{z} in the body, with \rkt|(subst-lazy (idC z) y e2)|;
   \item substitute \code{v} for \code{x} in the renamed body.
 \end{enumerate}
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{7}}]
 (define (subst-lazy-v2 (v : ArithE) (x : symbol) (e : ArithE)) : ArithE
   (type-case ArithE e
     [numC (n) e]
@@ -84,6 +85,7 @@ The type \code{(-> symbol)} means ``takes no arguments and returns a symbol''. T
 The binder \code{y} is replaced by \code{z} in the \code{letC} node itself, and \code{e1} is substituted without renaming, because \code{e1} is outside the scope of \code{y}.
 
 \emph{Walkthrough.} \rkt|(subst-lazy-v2 (idC 'y) 'x (parse '(let y 2 (+ x y))))|, with \code{g1} for the gensym:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
 \toprule
@@ -107,6 +109,4 @@ Step~2 uses the old, capturing \code{subst-lazy}, and here that is safe. It subs
 \code{lec4a.rkt} ends with a note: another way to avoid capture is to check, before running, that the program has no unbound names. Then every expression that gets substituted has no free names, and there is nothing to capture. The lecture still teaches capture-avoiding substitution, because it ``shows up in other situations where there is not such an easy work around''.
 \end{remark}
 
-\begin{codenote}
-The evaluator for the \code{let}-only language with this substitution is \code{eval-lazy} with \code{subst-lazy-v2} in its \code{letC} line. That is the \code{eval} of \code{lec4a.rkt}, where the substitution is called \code{subst} and the error message is \code{"unbound variable!"}. In \code{lec4.rkt}, the capture-avoiding tests run through \code{eval-lazy-v2} of \Cref{sec:lambda}, which has the same \code{letC} line. \code{lec4a.rkt}'s \code{letC} case has three branches instead of two: \code{x} equals \code{y}, stop; \code{(possibly-free? y erep)}, rename; otherwise, substitute without renaming. Its \code{possibly-free?} is a stub that always returns \code{\#t}, so it behaves exactly like the code above. The file suggests, ``for fun'', implementing \code{possibly-free?} properly, so that renaming happens only when \code{y} really occurs free in the substituted expression; free variables are defined precisely in week~5 (\Cref{def:freevars}).
-\end{codenote}
+\codenotemark{w4n3}

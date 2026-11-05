@@ -39,7 +39,7 @@ With \code{\#:transparent}, a struct value prints with its fields, and \code{equ
 \end{pitfall}
 
 \begin{remark}
-\code{struct} does not check what its fields hold. \rkt|(bt 1 2 3)| is accepted, even though 2 and 3 are not trees. Nothing goes wrong until some traversal calls \code{bt-label} on the number 2, possibly far from the line that built the bad value. \code{define-type} in week~3 (\Cref{sec:definetype}, which declares a type for every field) rejects such a value where it is built.
+\code{struct} does not check what its fields hold. \rkt|(bt 1 2 3)| is accepted, even though 2 and 3 are not trees. Nothing goes wrong until some traversal calls \code{bt-label} on the number 2, possibly far from the line that built the bad value. \code{define-type} in week~3 (\secref{sec:definetype}, which declares a type for every field) rejects such a value where it is built.
 \end{remark}
 
 \subsection{Binary Trees}
@@ -81,6 +81,7 @@ The \code{else} branch catches values that are neither shape, such as the 2 insi
 \end{figure}
 
 \subsubsection{Walkthrough} \rkt|(sum-bt tree)| on the tree of \Cref{fig:bt}, one row per call, read from the bottom up:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule

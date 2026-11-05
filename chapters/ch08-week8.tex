@@ -1,5 +1,7 @@
 \chapter{Week 8: Macros}
 \label{ch:week8}
+% In this chapter test is a macro pattern variable, not plai's test form
+\lstset{deletekeywords={test}}
 
 Lecture 8: October 27, 2026. Recitation 8: October 30, 2026.
 
@@ -7,15 +9,15 @@ Assigned reading and resources (course page):
 \begin{itemize}
   \item \cite{PLAI} Chapter 13 (Desugaring as a Language Feature).
   \item \cite{RacketGuide} Chapter 16 (Macros), and the further resources it links to.
-  \item \cite{ClingerWand}, optional: the history of how hygienic macro systems were developed (\Cref{sec:hygiene}).
+  \item \cite{ClingerWand}, optional: the history of how hygienic macro systems were developed (\secref{sec:hygiene}).
   \item Lecture code: \code{lecture08.rkt}.
 \end{itemize}
 
 Further reading:
 \begin{itemize}
-  \item \cite{FearOfMacros}, a tutorial on \code{syntax-case}, \code{with-syntax}, and \code{datum->syntax}, recommended by the Racket Guide; it covers deliberately unhygienic macros like \code{aif} (\Cref{sec:aif}).
+  \item \cite{FearOfMacros}, a tutorial on \code{syntax-case}, \code{with-syntax}, and \code{datum->syntax}, recommended by the Racket Guide; it covers deliberately unhygienic macros like \code{aif} (\secref{sec:aif}).
   \item \cite{PLAI} Chapter 4 (A First Taste of Desugaring), the desugaring inside an interpreter that macros hand to the programmer.
-  \item \cite{TAPL} Section 5.2 (Programming in the Lambda-Calculus): Church booleans and numerals, and recursion, as in Recitation~8 (\Cref{sec:rec8}); optional.
+  \item \cite{TAPL} Section 5.2 (Programming in the Lambda-Calculus): Church booleans and numerals, and recursion, as in Recitation~8 (\secref{sec:rec8}); optional.
 \end{itemize}
 
 A Racket function receives its arguments already evaluated, once each. Some constructs cannot work that way: \code{or} and \code{if} must skip an argument, a loop must evaluate its body many times, an assertion must print its argument's text, and \code{swap} must assign to the caller's variables. This chapter writes them as \emph{macros}: functions from program text to program text that Racket runs before the program starts.
@@ -28,17 +30,17 @@ A Racket function receives its arguments already evaluated, once each. Some cons
 \end{enumerate}
 This chapter covers:
 \begin{itemize}
-  \item \Cref{sec:orfun}: why \code{or} cannot be a function under call-by-value;
-  \item \Cref{sec:myor}: \code{define-syntax}, \code{syntax-case}, syntax objects and \code{\#'} templates, with \code{my-or}, \code{my-if}, \code{define-syntax-rule}, and \code{unless};
-  \item \Cref{sec:mywhile}: a recursive macro that never stops expanding, and a \code{while} loop that expands into a recursive function instead;
-  \item \Cref{sec:myassert}: a macro that uses its argument both as code to run and as data to print;
-  \item \Cref{sec:multior}: ellipsis patterns, recursion that terminates because the arguments shrink, and binding an argument once to avoid evaluating it twice;
-  \item \Cref{sec:hygiene}: variable capture, hygienic expansion, and hygiene as lexical scope for macros;
-  \item \Cref{sec:literals}: keywords in patterns with the literal list;
-  \item \Cref{sec:mylet}: \code{let}, \code{let*}, and multi-binding \code{let} as macros into \code{lambda};
-  \item \Cref{sec:swap}: \code{swap} as a function, with boxes, and as a macro that mutates the caller's variables;
-  \item \Cref{sec:aif}: an anaphoric \code{aif} that deliberately captures \code{it} with \code{datum->syntax} (not covered in lecture);
-  \item \Cref{sec:rec8}: Recitation~8, the lambda calculus: substitution and alpha-equivalence, normal-order evaluation, Church booleans and numerals, and \code{Y} under normal order.
+  \item \secref{sec:orfun}: why \code{or} cannot be a function under call-by-value;
+  \item \secref{sec:myor}: \code{define-syntax}, \code{syntax-case}, syntax objects and \code{\#'} templates, with \code{my-or}, \code{my-if}, \code{define-syntax-rule}, and \code{unless};
+  \item \secref{sec:mywhile}: a recursive macro that never stops expanding, and a \code{while} loop that expands into a recursive function instead;
+  \item \secref{sec:myassert}: a macro that uses its argument both as code to run and as data to print;
+  \item \secref{sec:multior}: ellipsis patterns, recursion that terminates because the arguments shrink, and binding an argument once to avoid evaluating it twice;
+  \item \secref{sec:hygiene}: variable capture, hygienic expansion, and hygiene as lexical scope for macros;
+  \item \secref{sec:literals}: keywords in patterns with the literal list;
+  \item \secref{sec:mylet}: \code{let}, \code{let*}, and multi-binding \code{let} as macros into \code{lambda};
+  \item \secref{sec:swap}: \code{swap} as a function, with boxes, and as a macro that mutates the caller's variables;
+  \item \secref{sec:aif}: an anaphoric \code{aif} that deliberately captures \code{it} with \code{datum->syntax} (not covered in lecture);
+  \item \secref{sec:rec8}: Recitation~8, the lambda calculus: substitution and alpha-equivalence, normal-order evaluation, Church booleans and numerals, and \code{Y} under normal order.
 \end{itemize}
 
 \input{chapters/week8/01-or-function}
@@ -52,3 +54,4 @@ This chapter covers:
 \input{chapters/week8/09-swap}
 \input{chapters/week8/10-aif}
 \input{chapters/week8/11-recitation8}
+\input{chapters/week8/99-code-notes}

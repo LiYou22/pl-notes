@@ -1,7 +1,7 @@
 \section{\texttt{rec} with Boxes}
 \label{sec:recboxes}
 
-This section implements \code{rec} in our interpreter with the backpatching of \Cref{sec:cycles} (create a box holding a placeholder, build the function so that it reads the box, then put the function into the box), instead of with the \code{recV} value of \Cref{sec:recproblem}. Backpatching needs boxes, so the starting point is the week~6 store-passing interpreter with boxes (\Cref{sec:storeboxes}).
+This section implements \code{rec} in our interpreter with the backpatching of \Cref{sec:cycles} (create a box holding a placeholder, build the function so that it reads the box, then put the function into the box), instead of with the \code{recV} value of \Cref{sec:recproblem}. Backpatching needs boxes, so the starting point is the week~6 store-passing interpreter with boxes (\secref{sec:storeboxes}).
 
 \subsection{The Starting Point}
 
@@ -41,6 +41,7 @@ Stores are written as in week~6: a list, newest cell first, with \code{l:v} for 
 \end{enumerate}
 
 \emph{Walkthrough.} In a fresh session, \code{(box 5)} takes location 0, so the \code{if0} starts in \code{sto} $=$ \code{[0:5]} (location 0 holds 5):
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\textwidth}{@{}>{\raggedright}p{0.17\textwidth}>{\raggedright}Xlll@{}}
 \toprule
@@ -53,9 +54,7 @@ branch, if it ran in \code{sto} & \code{(unbox b)} & \code{sto} & \textcolor{sig
 \end{tabularx}
 \end{center}
 
-\begin{codenote}
-These notes follow the posted files \code{lecture7d.rkt} and \code{lecture7e.rkt}, in which \code{rec} is rewritten into a call to \code{fix} (next subsection). The course page calls this version a bit cleaner than the one written in lecture. The version written in lecture inlines the backpatching instead; it is in the live-coded copy \code{lec7.rkt} and is shown in \Cref{sec:recinline}, the subsection on inlining \code{fix}. The posted files write \code{sto-1}, \code{sto-2}; these notes write \code{sto1}, \code{sto2}, as in week~6.
-\end{codenote}
+\codenotemark{w7n3}
 
 \subsection{Desugaring \texttt{rec} into \texttt{fix}}
 
@@ -72,7 +71,7 @@ Then
 \end{lstlisting}
 
 \emph{Code.} \code{lecture7e.rkt}. Compared with \code{lecture7d.rkt}: a \code{recC} clause and the definition of \code{fix}. Everything else is the same.
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{1,4}}]
     [recC (f x e)                                                    ;; NEW
           (eval-env env sto (appC fix (lambdaC f (lambdaC x e))))]
 
@@ -92,12 +91,15 @@ Then
   \item \code{recC} now produces an ordinary \code{closV}, so \code{recV} is no longer needed.
 \end{itemize}
 
+\Needspace{24\baselineskip}
 \emph{Walkthrough.} The file's first test is \code{(let fact (rec f x (if0 x 1 (* x (f (+ x -1))))) (fact 6))}, expected 720. Its body calls itself \code{f}, which is also the name of \code{fix}'s own parameter. To keep the two apart, the trace uses the same test with the body's name changed to \code{self}:
 \begin{lstlisting}
 (let fact (rec self x (if0 x 1 (* x (self (+ x -1)))))
   (fact 6))                                                ; expected 720
 \end{lstlisting}
+\keepwithnext
 So below, \code{f} always means \code{fix}'s parameter. Write \code{e} for the body \code{(if0 x \ldots)}, and \code{G} for the closure of \code{(lambda self (lambda x e))}. The \code{rec} is evaluated in the outer environment \code{[]}, so \code{G} saves \code{[]}. Evaluating the \code{rec} runs \code{fix}'s body once, in a fresh session. Every cell in the store column is for location 0 (the first location \code{new-loc} hands out); its value is either the placeholder 0 or \code{frec}:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\textwidth}{@{}l>{\raggedright}X>{\raggedright}p{0.27\textwidth}l@{}}
 \toprule
@@ -106,7 +108,7 @@ step & expression & environment & store after (location:value) \\
 1 & \code{(fix (lambda self (lambda x e)))}: the argument becomes \code{G} & \code{[]} & \code{[]} \\
 2 & \code{fix}'s body starts & \code{[f = G]} & \code{[]} \\
 3 & \code{(box 0)} puts the placeholder 0 at location 0 & \code{[b = (boxV 0), f = G]} & \code{[0:0]} \\
-4 & \code{(lambda x ((f (unbox b)) x))} becomes the closure \code{frec} & \code{frec} saves the environment of step 3 & \code{[0:0]} \\
+4 & \mbox{\code{(lambda x ((f (unbox b)) x))}} becomes the closure \code{frec} & \code{frec} saves the environment of step 3 & \code{[0:0]} \\
 4' & \code{(let frec \ldots)} binds \code{frec} & \code{[frec = frec, b = (boxV 0), f = G]} & \code{[0:0]} \\
 5 & \code{(set-box! b frec)}: a new cell for location 0, on top of the placeholder's & unchanged & \code{[0:frec, 0:0]} \\
 6 & \code{fix} returns \code{frec}; the outer \code{let fact} binds it & \code{[fact = frec]} & \code{[0:frec, 0:0]} \\
@@ -118,6 +120,7 @@ After step~5 the cycle exists, and it runs through the store:
 \code{frec} $\xrightarrow{\text{saved environment}}$ \code{b = (boxV 0)} \qquad location \code{0} $\xrightarrow{\text{store}}$ \code{frec}
 \end{center}
 Then \code{(fact 6)} calls \code{frec}, and every call of \code{frec} with an argument \code{v} goes through the same four steps:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -150,13 +153,13 @@ The \code{b} in the body is the outer \code{b}, not \code{fix}'s box, for three 
 
 \code{frec} is a \emph{forwarding function}: a small function that unboxes \code{b} only when it is called, and passes the call on to the real function. The two simpler choices for what \code{fix} returns both fail. For the program \code{(let fact (rec self x (if0 x 1 (* x (self (+ x -1))))) (fact 6))} of the walkthrough above:
 \begin{center}
-\begin{tabularx}{\textwidth}{@{}>{\raggedright}p{0.26\textwidth}>{\raggedright}X>{\raggedright\arraybackslash}p{0.27\textwidth}@{}}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright}p{0.40\textwidth}>{\raggedright}X>{\raggedright\arraybackslash}p{0.2\textwidth}@{}}
 \toprule
 \code{fix} returns & when \code{(unbox b)} runs & \code{(fact 6)} \\
 \midrule
 \code{f} receives the box \code{b}, and \code{fix} returns it & never, unless the user writes it & applies a box: error \\
 \code{(f (unbox b))}, bound with \code{let} & at once, before \code{set-box!}, so \code{f} receives the placeholder value 0 & the first recursive call applies the number 0: error \\
-\code{frec} $=$ \code{(lambda x ((f (unbox b)) x))} & at each call of \code{frec}, after the patch & 720 \\
+\code{frec} $=$ \mbox{\code{(lambda x ((f (unbox b)) x))}} & at each call of \code{frec}, after the patch & 720 \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -172,7 +175,7 @@ The \code{b} in the body is the outer \code{b}, not \code{fix}'s box, for three 
 \end{itemize}
 
 \begin{keypoint}[Delaying with a \code{lambda}]
-Replacing an expression \code{g} by \code{(lambda x (g x))} is called \emph{$\eta$-expansion} (eta-expansion). Here \code{g} is \code{(f (unbox b))}. Both forms behave the same when called, but the second evaluates \code{g} only at the call. This is the tool for a value that is not ready now but will be ready by the time it is used.
+Replacing an expression \code{g} by \code{(lambda x (g x))} is called \emph{$\eta$-expansion}\index{eta-expansion@$\eta$-expansion} (eta-expansion). Here \code{g} is \code{(f (unbox b))}. Both forms behave the same when called, but the second evaluates \code{g} only at the call. This is the tool for a value that is not ready now but will be ready by the time it is used.
 \end{keypoint}
 
 \subsection{Inlining \texttt{fix}}
@@ -187,8 +190,8 @@ Replacing an expression \code{g} by \code{(lambda x (g x))} is called \emph{$\et
 \end{lstlisting}
 The roles are swapped compared with \code{fix}. Here \code{f} itself is the forwarding function, and the box holds the real function \code{(lambda x e)}. That function is created inside \code{(let f \ldots)}, so its closure can see \code{f}.
 
-\emph{Code.} The version written in lecture (\code{lec7.rkt}). Compared with \code{lecture7e.rkt}, the change that matters is the \code{recC} clause, and \code{gensym} is imported with \code{typed-in}, which brings an untyped Racket function into \code{plai-typed} under a type we state, here \code{(-> symbol)}. \code{gensym} returns a symbol never used before, as in \Cref{sec:capavoid} (renaming for capture-avoiding substitution). \code{fix} is not used. (Other differences: \Cref{cn:lec7diff}.)
-\begin{lstlisting}
+\emph{Code.} The version written in lecture (\code{lec7.rkt}). Compared with \code{lecture7e.rkt}, the change that matters is the \code{recC} clause, and \code{gensym} is imported with \code{typed-in}, which brings an untyped Racket function into \code{plai-typed} under a type we state, here \code{(-> symbol)}. \code{gensym} returns a symbol never used before, as in \secref{sec:capavoid} (renaming for capture-avoiding substitution). \code{fix} is not used. (Other differences: \Cref{cn:lec7diff}.)
+\begin{lstlisting}[linebackgroundcolor={\hllines{1}}]
     [recC (f x e)                                                  ;; CHANGED
           (let ([z (gensym)])
             (eval-env env sto
@@ -219,11 +222,8 @@ the fixed name \code{'z} & the box & \code{(boxV 0)} \\
 A desugaring that wraps the user's code in new binders has to make up fresh names for them, as the inlined version does with \code{gensym}. A desugaring that passes the user's code as an \emph{argument} to a \emph{closed} function, one with no free variables such as \code{fix}, needs none: lexical scope keeps the helper's names and the user's names apart.
 \end{keypoint}
 
-\begin{codenote}
-\label{cn:lec7diff}
-Besides \code{recC}, the live-coded \code{lec7.rkt} differs from \code{lecture7e.rkt} in ways that do not change the results above. It still has \code{recV} in \tyname{Value} and in \code{appC}, though \code{recC} never builds one. Its \code{letC} binds directly instead of becoming an application. Its \code{if0C} tests \code{(zero? (numV-n v))}, which raises an error on a guard that is not a number. And its \code{set-box!} returns the box, while \code{lecture7d.rkt} and \code{lecture7e.rkt} return the new contents; \code{fix} and the inlined version drop that value with \code{begin}.
-\end{codenote}
+\codenotemark{w7n4}\label{cn:lec7diff}
 
 \begin{beyond}[Two other designs]
-Two other designs avoid the forwarding function. One substitutes \code{(unbox z)} for \code{f} in \code{e}, which needs the capture-avoiding substitution of week~4 (\Cref{sec:capavoid}). The other uses mutable variables, where the environment maps names to locations (\Cref{sec:mutvars}): bind \code{f} to a placeholder, create the closure, and then \code{set!} \code{f} to it. This is essentially how Racket's \code{letrec} behaves.
+Two other designs avoid the forwarding function. One substitutes \code{(unbox z)} for \code{f} in \code{e}, which needs the capture-avoiding substitution of week~4 (\secref{sec:capavoid}). The other uses mutable variables, where the environment maps names to locations (\secref{sec:mutvars}): bind \code{f} to a placeholder, create the closure, and then \code{set!} \code{f} to it. This is essentially how Racket's \code{letrec} behaves.
 \end{beyond}

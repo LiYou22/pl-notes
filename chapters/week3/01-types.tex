@@ -1,7 +1,7 @@
 \section{Types in plai-typed}
 \label{sec:types}
 
-In \code{\#lang racket}, nothing checks how values are used until the code runs. In week~2 (\Cref{sec:structs}, binary trees built with \code{(struct bt (label left right))}), \rkt|(bt 1 2 3)| was accepted even though 2 and 3 are not trees; the mistake surfaced only later, when some traversal tried to take the number 2 apart. \code{plai-typed} moves such errors to before the program runs. A file starts with \code{\#lang plai-typed} (the package is installed with \code{raco pkg install plai-typed}). The code looks like Racket, but a type checker reads the whole file first, and a file that fails the check does not run at all.
+In \code{\#lang racket}, nothing checks how values are used until the code runs. In week~2 (\secref{sec:structs}, binary trees built with \code{(struct bt (label left right))}), \rkt|(bt 1 2 3)| was accepted even though 2 and 3 are not trees; the mistake surfaced only later, when some traversal tried to take the number 2 apart. \code{plai-typed} moves such errors to before the program runs. A file starts with \code{\#lang plai-typed} (the package is installed with \code{raco pkg install plai-typed}). The code looks like Racket, but a type checker reads the whole file first, and a file that fails the check does not run at all.
 
 \begin{definition}[Type, static checking]
 A \emph{type} describes a set of values, such as \code{number} or \code{string}. \emph{Static} checking means checking before the program runs; \emph{dynamic} checking means checking while it runs.
@@ -93,7 +93,7 @@ With two arguments, both go to the left of the arrow. Annotations can be mixed: 
 - (number number -> number)
 \end{lstlisting}
 
-A function can return a function, as \code{make-adder} did in week~2 (\Cref{sec:hof}): \rkt|(make-adder 2)| returned a function that adds 2. The typed version is \code{myadd-v3}, and its type says that it returns a function:
+A function can return a function, as \code{make-adder} did in week~2 (\secref{sec:hof}): \rkt|(make-adder 2)| returned a function that adds 2. The typed version is \code{myadd-v3}, and its type says that it returns a function:
 \begin{lstlisting}
 (define (myadd-v3 (x : number))
   (lambda (y) (+ x y)))
@@ -169,7 +169,9 @@ Asking for the type of \code{first} shows something new, a type with a quote in 
 > map
 - (('a -> 'b) (listof 'a) -> (listof 'b))
 \end{lstlisting}
+\keepwithnext
 In \code{((listof 'a) -> 'a)}, the \code{'a} can be replaced by any type, as long as both occurrences are replaced by the same one:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -201,6 +203,4 @@ One could invent a type that lists every position, such as \code{(listof number 
 Lists stay homogeneous. To put different kinds of things in one list, first define \emph{one} type that covers all the kinds, then use a list of that type. That is what \code{define-type} (next section) is for.
 \end{keypoint}
 
-\begin{codenote}
-The posted file \code{lecture3a.rkt} (saved locally as \code{lec3a.rkt}) contains only the expressions; the REPL answers shown in this section (types, values, error messages) are the ones recorded in the student's live copy \code{lec3.rkt}. Error messages are shortened to their first line.
-\end{codenote}
+\codenotemark{w3n1}

@@ -68,7 +68,7 @@ Two terms are \emph{alpha-equivalent} if they are equal up to a consistent renam
            `(lam ,v-new ,(subst (rename-var body v v-new) x arg))))]
     [`(app ,e1 ,e2) `(app ,(subst e1 x arg) ,(subst e2 x arg))]))
 \end{lstlisting}
-This is the capture-avoiding substitution of week~4 (\Cref{sec:capavoid}, which renamed a bound variable when it would capture a free variable of the argument), with a simplification: it renames the binder of \emph{every} \code{lam} it enters to a fresh name, whether or not capture could happen. Then no binder can capture a free variable of \code{arg}, and the code never has to compute which variables are free in \code{arg}. The cost is that results contain names like \code{y1825}, so tests compare them with \code{equiv-LC} instead of \code{equal?}. The capture case is
+This is the capture-avoiding substitution of week~4 (\secref{sec:capavoid}, which renamed a bound variable when it would capture a free variable of the argument), with a simplification: it renames the binder of \emph{every} \code{lam} it enters to a fresh name, whether or not capture could happen. Then no binder can capture a free variable of \code{arg}, and the code never has to compute which variables are free in \code{arg}. The cost is that results contain names like \code{y1825}, so tests compare them with \code{equiv-LC} instead of \code{equal?}. The capture case is
 \begin{lstlisting}
 (subst '(lam y (var x)) 'x '(var y))     ; alpha-equivalent to '(lam w (var y))
 \end{lstlisting}
@@ -81,9 +81,10 @@ A \emph{redex} is a function applied to an argument, \code{\textasciigrave(app (
 \end{definition}
 For example, \code{'(app (lam x (var x)) (var y))} is a redex, and reducing it gives \code{'(var y)}, which is in normal form.
 
-The interpreter of this recitation evaluates in \emph{normal order}, which differs from our earlier interpreters in three ways:
+The interpreter of this recitation evaluates in \emph{normal order}\index{normal order}, which differs from our earlier interpreters in three ways:
 \begin{itemize}
   \item It reduces the \emph{outermost} redex first, before the redexes inside the argument. Racket and our interpreters evaluate the argument first. The two orders on \code{(app (lam x (var z)) (app (lam y (var y)) (var b)))}:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -100,6 +101,7 @@ step & normal order & argument first \\
 \end{itemize}
 
 \begin{exercise}[One step]
+\label{ex:r8s1}
 Write \code{(step-LC lc)}, which finds the redex that normal order picks, reduces it, and returns the new term, or returns \code{\#f} if \code{lc} has no redex. Before writing code, fill in the expected results of the handout's tests:
 \begin{lstlisting}
 (step-LC '(app (lam x (var x)) (var y)))
@@ -110,8 +112,154 @@ Write \code{(step-LC lc)}, which finds the redex that normal order picks, reduce
 (step-LC '(lam x (app (lam y (var y)) (var x))))
 \end{lstlisting}
 Hints from the handout: for an \code{app} that is not a redex, try to step \code{e1}, and if that returns \code{\#f}, try \code{e2}. The redex case must come before the general \code{app} case in the \code{match}, since every redex also matches \code{\textasciigrave(app ,e1 ,e2)}.
+\solnlink{r8s1}
 \end{exercise}
-\begin{solution}
+
+\begin{exercise}[Normal form]
+\label{ex:r8s2}
+Write \code{(interp-LC lc)}, which steps until no redex is left and returns the normal form.
+\solnlink{r8s2}
+\end{exercise}
+
+Not every term has a normal form. The classic example is $\Omega = (\lambda w.\, w\ w)\ (\lambda w.\, w\ w)$, \code{omega} in the handout. Its only redex substitutes the second copy of $\lambda w.\, w\ w$ for \code{w} in the body \code{(app (var w) (var w))}:
+\keepwithnext
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+step & term \\
+\midrule
+0 & $(\lambda w.\, w\ w)\ (\lambda w.\, w\ w)$ \\
+1 & $\subst{(w\ w)}{(\lambda w.\, w\ w)}{w} = (\lambda w.\, w\ w)\ (\lambda w.\, w\ w)$, the same term \\
+\bottomrule
+\end{tabular}
+\end{center}
+So \code{(interp-LC omega)} runs forever. The test \code{(check-expect (step-LC omega) omega)} can use \code{equal?}: the body \code{(app (var w) (var w))} contains no \code{lam}, so \code{subst} renames nothing and the result is literally \code{omega} again.
+
+The handout's tests for \code{interp-LC} include
+\begin{lstlisting}
+(interp-LC `(app (lam x (var z)) ,omega))      ; should be '(var z)
+\end{lstlisting}
+
+\begin{exercise}[Discussion]
+\label{ex:r8s3}
+What would an interpreter that evaluates arguments first, like Racket, do with \code{\textasciigrave(app (lam x (var z)) ,omega)}?
+\solnlink{r8s3}
+\end{exercise}
+
+\begin{beyond}[Normal order finds the normal form]
+If a term has a normal form at all, reducing it in normal order is guaranteed to reach it (the \emph{normalization theorem} for leftmost-outermost reduction, usually proved via the \emph{standardization theorem}). Other orders can loop on such a term, as argument-first evaluation does on $(\lambda x.\, z)\ \Omega$.
+\end{beyond}
+Argument-first is call-by-value (\secref{sec:eagerapp}); normal order is call-by-name plus reduction under $\lambda$.
+
+\subsection{Church Booleans}
+
+LC has no booleans, but they can be \emph{encoded} as functions. A boolean is a function that chooses between two arguments, \emph{true} picking the first and \emph{false} the second:
+\[
+\mathit{true} = \lambda x.\, \lambda y.\, x \qquad \mathit{false} = \lambda x.\, \lambda y.\, y
+\]
+For example, $\mathit{true}\ a\ b$ reduces to $a$ in two steps.
+\begin{lstlisting}
+(define LC-true  '(lam x (lam y (var x))))
+(define LC-false '(lam x (lam y (var y))))
+\end{lstlisting}
+\code{NF-to-bool} reads a normal form back as a Racket boolean, comparing with \code{equiv-LC}, and signals an error for anything else.
+
+\begin{exercise}[If]
+\label{ex:r8s4}
+Define \code{LC-if}, a term that takes a boolean \code{c} and two terms \code{t} and \code{e}, one argument at a time, and returns \code{t} if \code{c} is true and \code{e} otherwise. The tests apply it as \code{\textasciigrave(app (app (app ,LC-if ,LC-true) (var yes)) (var no))}.
+
+Hint: a boolean already \emph{is} a choice between two arguments. What is left for \code{LC-if} to do?
+\solnlink{r8s4}
+\end{exercise}
+
+\begin{exercise}[Not, And]
+\label{ex:r8s5}
+Define \code{LC-not} and \code{LC-and} in the same style. \code{LC-true} and \code{LC-false} can be plugged in with quasiquote.
+
+Hint: write each one as ``if \dots{} then \dots{} else \dots'' first, and then use that a boolean is its own \code{if}.
+\solnlink{r8s5}
+\end{exercise}
+
+\subsection{Church Numerals}
+
+The natural number $n$ is encoded as the function that applies $f$ to $x$, $n$ times:
+\[
+\bar 0 = \lambda f.\, \lambda x.\, x \qquad
+\bar 1 = \lambda f.\, \lambda x.\, f\ x \qquad
+\bar 2 = \lambda f.\, \lambda x.\, f\ (f\ x) \qquad
+\bar 3 = \lambda f.\, \lambda x.\, f\ (f\ (f\ x))
+\]
+These are \emph{Church numerals}. \code{(LC-nat n)} builds the numeral for a Racket number, and \code{NF-to-nat} reads a normal form back by counting the \code{f}s. It works for any names of the two binders, so the gensym names in a result do not matter.
+
+\begin{exercise}[Arithmetic]
+\label{ex:r8s6}
+Define \code{LC-succ}, \code{LC-add}, and \code{LC-mul}. Each takes numerals and returns a numeral, a term of the form $\lambda f.\, \lambda x.\, \dots$. Hints from the handout:
+\begin{itemize}
+  \item $n\ f\ x$ applies $f$ to $x$, $n$ times. Successor applies it once more.
+  \item $m + n$: apply $f$ $n$ times, then $m$ more times.
+  \item $m \times n$: $n\ f$ is a function that applies $f$ $n$ times. Apply \emph{that} $m$ times.
+\end{itemize}
+The tests include $0 \times 7$ and $3 \times 0$.
+\solnlink{r8s6}
+\end{exercise}
+
+\subsubsection{Given: zero test and predecessor} \code{LC-is-zero} applies the constant function $\lambda u.\, \mathit{false}$ to $\mathit{true}$, $n$ times. Zero applications leave $\mathit{true}$, and one or more give $\mathit{false}$:
+\begin{lstlisting}
+(define LC-is-zero
+  `(lam n (app (app (var n) (lam u ,LC-false)) ,LC-true)))
+\end{lstlisting}
+
+\code{LC-pred} is famously tricky, and it is given:
+\begin{lstlisting}
+(define LC-pred
+  '(lam n
+     (lam f
+       (lam x
+         (app (app (app (var n)
+                        (lam g (lam h (app (var h)
+                                           (app (var g) (var f))))))
+                   (lam u (var x)))
+              (lam u (var u)))))))
+\end{lstlisting}
+It builds the result one $f$ at a time, but its starting value $\lambda u.\, x$ throws away the first $f$, so $n$ copies of $f$ become $n - 1$. The predecessor of $\bar 0$ is $\bar 0$. Wikipedia's ``Church encoding'' page has the details.
+
+\subsection{Challenge: Recursion with \texttt{Y}}
+
+In Recitation~7 (\secref{sec:rec7}), \code{(Y fact-gen)} looped forever in Racket, because Racket evaluates the argument \code{(W W)} before it calls \code{fact-gen}, and \code{Z} was needed instead. This part tries \code{Y} again, in LC with normal order.
+
+The handout provides Racket helpers that build bigger terms, so that not every \code{app} has to be written by hand. Their arguments are LC terms, so write \code{(SLC-zero? '(var n))}, not \code{(SLC-zero? 'n)}:
+\begin{lstlisting}
+(define (SLC-if c t e)  `(app (app (app ,LC-if ,c) ,t) ,e))
+(define (SLC-zero? e)   `(app ,LC-is-zero ,e))
+(define (SLC-pred e)    `(app ,LC-pred ,e))
+(define (SLC-mul e1 e2) `(app (app ,LC-mul ,e1) ,e2))
+\end{lstlisting}
+\code{SLC-if} and \code{SLC-mul} use your \code{LC-if} and \code{LC-mul}, so if the factorial tests fail, check those first.
+
+\begin{exercise}[Y and factorial]
+\label{ex:r8s7}
+Write \code{LC-Y}, the Y combinator of \secref{sec:rec7},
+\[
+Y = \lambda h.\, (\lambda x.\, h\ (x\ x))\ (\lambda x.\, h\ (x\ x)),
+\]
+as an LC term. Then write \code{LC-fact-gen}, the LC version of \code{fact-gen}: it takes the recursive call \code{fact} and returns a function of \code{n}. The tests check $0! = 1$, $3! = 6$, and $4! = 24$ via \code{\textasciigrave(app (app ,LC-Y ,LC-fact-gen) ,(LC-nat 3))}.
+\solnlink{r8s7}
+\end{exercise}
+
+\begin{exercise}[Discussion]
+\label{ex:r8s8}
+\leavevmode
+\begin{enumerate}
+  \item Why does \code{Y} work here, when it looped in Racket last week?
+  \item Does \code{(interp-LC \textasciigrave(app ,LC-Y ,LC-fact-gen))}, without a number, finish?
+  \item Write \code{Z} as an LC term. Does it compute factorial in LC? What about \code{Z} applied to \code{LC-fact-gen} alone, without a number?
+\end{enumerate}
+\solnlink{r8s8}
+\end{exercise}
+
+\subsection{Solutions}
+
+\begin{solution}[r8s1]
 The expected results, in order:
 \begin{lstlisting}
 '(var y)                                       ; the redex itself
@@ -147,10 +295,7 @@ The fifth term is not itself a redex, since its function part is an \code{app}, 
 \end{itemize}
 \end{solution}
 
-\begin{exercise}[Normal form]
-Write \code{(interp-LC lc)}, which steps until no redex is left and returns the normal form.
-\end{exercise}
-\begin{solution}
+\begin{solution}[r8s2]
 \begin{lstlisting}
 (define (interp-LC lc)
   (let ([next (step-LC lc)])
@@ -161,29 +306,9 @@ Write \code{(interp-LC lc)}, which steps until no redex is left and returns the 
 \code{step-LC} returns \code{\#f} exactly when \code{lc} is in normal form, and that is the answer. The call is in tail position, so a long reduction does not grow the stack.
 \end{solution}
 
-Not every term has a normal form. The classic example is $\Omega = (\lambda w.\, w\ w)\ (\lambda w.\, w\ w)$, \code{omega} in the handout. Its only redex substitutes the second copy of $\lambda w.\, w\ w$ for \code{w} in the body \code{(app (var w) (var w))}:
-\begin{center}
-\begin{tabular}{@{}ll@{}}
-\toprule
-step & term \\
-\midrule
-0 & $(\lambda w.\, w\ w)\ (\lambda w.\, w\ w)$ \\
-1 & $\subst{(w\ w)}{(\lambda w.\, w\ w)}{w} = (\lambda w.\, w\ w)\ (\lambda w.\, w\ w)$, the same term \\
-\bottomrule
-\end{tabular}
-\end{center}
-So \code{(interp-LC omega)} runs forever. The test \code{(check-expect (step-LC omega) omega)} can use \code{equal?}: the body \code{(app (var w) (var w))} contains no \code{lam}, so \code{subst} renames nothing and the result is literally \code{omega} again.
-
-The handout's tests for \code{interp-LC} include
-\begin{lstlisting}
-(interp-LC `(app (lam x (var z)) ,omega))      ; should be '(var z)
-\end{lstlisting}
-
-\begin{exercise}[Discussion]
-What would an interpreter that evaluates arguments first, like Racket, do with \code{\textasciigrave(app (lam x (var z)) ,omega)}?
-\end{exercise}
-\begin{solution}
+\begin{solution}[r8s3]
 It runs forever. The two orders:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -198,30 +323,7 @@ step & normal order & argument first \\
 Evaluating arguments first must finish $\Omega$ before it calls the function, and $\Omega$ never finishes. Normal order calls the function first, and the function throws its argument away.
 \end{solution}
 
-\begin{beyond}[Normal order finds the normal form]
-If a term has a normal form at all, reducing it in normal order is guaranteed to reach it (the \emph{normalization theorem} for leftmost-outermost reduction, usually proved via the \emph{standardization theorem}). Other orders can loop on such a term, as argument-first evaluation does on $(\lambda x.\, z)\ \Omega$.
-\end{beyond}
-Argument-first is call-by-value (\Cref{sec:eagerapp}); normal order is call-by-name plus reduction under $\lambda$.
-
-\subsection{Church Booleans}
-
-LC has no booleans, but they can be \emph{encoded} as functions. A boolean is a function that chooses between two arguments, \emph{true} picking the first and \emph{false} the second:
-\[
-\mathit{true} = \lambda x.\, \lambda y.\, x \qquad \mathit{false} = \lambda x.\, \lambda y.\, y
-\]
-For example, $\mathit{true}\ a\ b$ reduces to $a$ in two steps.
-\begin{lstlisting}
-(define LC-true  '(lam x (lam y (var x))))
-(define LC-false '(lam x (lam y (var y))))
-\end{lstlisting}
-\code{NF-to-bool} reads a normal form back as a Racket boolean, comparing with \code{equiv-LC}, and signals an error for anything else.
-
-\begin{exercise}[If]
-Define \code{LC-if}, a term that takes a boolean \code{c} and two terms \code{t} and \code{e}, one argument at a time, and returns \code{t} if \code{c} is true and \code{e} otherwise. The tests apply it as \code{\textasciigrave(app (app (app ,LC-if ,LC-true) (var yes)) (var no))}.
-
-Hint: a boolean already \emph{is} a choice between two arguments. What is left for \code{LC-if} to do?
-\end{exercise}
-\begin{solution}
+\begin{solution}[r8s4]
 Nothing but passing the branches to the boolean: $\mathit{if} = \lambda c.\, \lambda t.\, \lambda e.\, c\ t\ e$.
 \begin{lstlisting}
 (define LC-if
@@ -230,12 +332,7 @@ Nothing but passing the branches to the boolean: $\mathit{if} = \lambda c.\, \la
 With $c = \mathit{true}$, $c\ t\ e$ reduces to $t$. Under normal order the branch not taken is never evaluated, so \code{LC-if} needs no special treatment. In Racket it does: there, \code{if} must be a special form, and a function \code{my-if} evaluates both branches first (\Cref{sec:myor}, where it made a recursive \code{fact} loop forever).
 \end{solution}
 
-\begin{exercise}[Not, And]
-Define \code{LC-not} and \code{LC-and} in the same style. \code{LC-true} and \code{LC-false} can be plugged in with quasiquote.
-
-Hint: write each one as ``if \dots{} then \dots{} else \dots'' first, and then use that a boolean is its own \code{if}.
-\end{exercise}
-\begin{solution}
+\begin{solution}[r8s5]
 $\mathit{not}\ b$ is ``if $b$ then false else true'', and $\mathit{and}\ a\ b$ is ``if $a$ then $b$ else false''. Since a boolean applied to two terms is already an \code{if}:
 \begin{lstlisting}
 (define LC-not
@@ -246,27 +343,7 @@ $\mathit{not}\ b$ is ``if $b$ then false else true'', and $\mathit{and}\ a\ b$ i
 The commas plug the terms \code{LC-false} and \code{LC-true} in. Without the quasiquote, \code{'(\dots{} LC-false \dots)} would contain the symbol \code{LC-false}, which is not a term. \code{LC-and} returns $b$ itself when $a$ is true, just as \code{and} in Racket returns its last argument.
 \end{solution}
 
-\subsection{Church Numerals}
-
-The natural number $n$ is encoded as the function that applies $f$ to $x$, $n$ times:
-\[
-\bar 0 = \lambda f.\, \lambda x.\, x \qquad
-\bar 1 = \lambda f.\, \lambda x.\, f\ x \qquad
-\bar 2 = \lambda f.\, \lambda x.\, f\ (f\ x) \qquad
-\bar 3 = \lambda f.\, \lambda x.\, f\ (f\ (f\ x))
-\]
-These are \emph{Church numerals}. \code{(LC-nat n)} builds the numeral for a Racket number, and \code{NF-to-nat} reads a normal form back by counting the \code{f}s. It works for any names of the two binders, so the gensym names in a result do not matter.
-
-\begin{exercise}[Arithmetic]
-Define \code{LC-succ}, \code{LC-add}, and \code{LC-mul}. Each takes numerals and returns a numeral, a term of the form $\lambda f.\, \lambda x.\, \dots$. Hints from the handout:
-\begin{itemize}
-  \item $n\ f\ x$ applies $f$ to $x$, $n$ times. Successor applies it once more.
-  \item $m + n$: apply $f$ $n$ times, then $m$ more times.
-  \item $m \times n$: $n\ f$ is a function that applies $f$ $n$ times. Apply \emph{that} $m$ times.
-\end{itemize}
-The tests include $0 \times 7$ and $3 \times 0$.
-\end{exercise}
-\begin{solution}
+\begin{solution}[r8s6]
 Each definition takes its numerals, then $f$ and $x$, and builds the body from the hint:
 \begin{align*}
 \mathit{succ} &= \lambda n.\, \lambda f.\, \lambda x.\, f\ (n\ f\ x) \\
@@ -283,7 +360,9 @@ Each definition takes its numerals, then $f$ and $x$, and builds the body from t
   '(lam m (lam n (lam f (lam x (app (app (var m) (app (var n) (var f)))
                                     (var x)))))))
 \end{lstlisting}
+\keepwithnext
 For example, $\mathit{succ}\ \bar 1$ in normal order, with bound variables renamed back to their original names:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -303,54 +382,14 @@ In \code{LC-add}, $n\ f\ x$ is $f$ applied $n$ times to $x$, and $m\ f$ applies 
 The shorter $\mathit{mul} = \lambda m.\, \lambda n.\, \lambda f.\, m\ (n\ f)$ also passes the tests: $m$ is a numeral, so $m\ (n\ f)$ reduces to a $\lambda x.\, \dots$ itself.
 \end{solution}
 
-\subsubsection{Given: zero test and predecessor} \code{LC-is-zero} applies the constant function $\lambda u.\, \mathit{false}$ to $\mathit{true}$, $n$ times. Zero applications leave $\mathit{true}$, and one or more give $\mathit{false}$:
-\begin{lstlisting}
-(define LC-is-zero
-  `(lam n (app (app (var n) (lam u ,LC-false)) ,LC-true)))
-\end{lstlisting}
-
-\code{LC-pred} is famously tricky, and it is given:
-\begin{lstlisting}
-(define LC-pred
-  '(lam n
-     (lam f
-       (lam x
-         (app (app (app (var n)
-                        (lam g (lam h (app (var h)
-                                           (app (var g) (var f))))))
-                   (lam u (var x)))
-              (lam u (var u)))))))
-\end{lstlisting}
-It builds the result one $f$ at a time, but its starting value $\lambda u.\, x$ throws away the first $f$, so $n$ copies of $f$ become $n - 1$. The predecessor of $\bar 0$ is $\bar 0$. Wikipedia's ``Church encoding'' page has the details.
-
-\subsection{Challenge: Recursion with \texttt{Y}}
-
-In Recitation~7 (\Cref{sec:rec7}), \code{(Y fact-gen)} looped forever in Racket, because Racket evaluates the argument \code{(W W)} before it calls \code{fact-gen}, and \code{Z} was needed instead. This part tries \code{Y} again, in LC with normal order.
-
-The handout provides Racket helpers that build bigger terms, so that not every \code{app} has to be written by hand. Their arguments are LC terms, so write \code{(SLC-zero? '(var n))}, not \code{(SLC-zero? 'n)}:
-\begin{lstlisting}
-(define (SLC-if c t e)  `(app (app (app ,LC-if ,c) ,t) ,e))
-(define (SLC-zero? e)   `(app ,LC-is-zero ,e))
-(define (SLC-pred e)    `(app ,LC-pred ,e))
-(define (SLC-mul e1 e2) `(app (app ,LC-mul ,e1) ,e2))
-\end{lstlisting}
-\code{SLC-if} and \code{SLC-mul} use your \code{LC-if} and \code{LC-mul}, so if the factorial tests fail, check those first.
-
-\begin{exercise}[Y and factorial]
-Write \code{LC-Y}, the Y combinator of \Cref{sec:rec7},
-\[
-Y = \lambda h.\, (\lambda x.\, h\ (x\ x))\ (\lambda x.\, h\ (x\ x)),
-\]
-as an LC term. Then write \code{LC-fact-gen}, the LC version of \code{fact-gen}: it takes the recursive call \code{fact} and returns a function of \code{n}. The tests check $0! = 1$, $3! = 6$, and $4! = 24$ via \code{\textasciigrave(app (app ,LC-Y ,LC-fact-gen) ,(LC-nat 3))}.
-\end{exercise}
-\begin{solution}
+\begin{solution}[r8s7]
 \code{LC-Y} is the formula transcribed:
 \begin{lstlisting}
 (define LC-Y
   '(lam h (app (lam x (app (var h) (app (var x) (var x))))
                (lam x (app (var h) (app (var x) (var x)))))))
 \end{lstlisting}
-\code{LC-fact-gen} is \code{fact-gen} of \Cref{sec:rec7}, built with the helpers:
+\code{LC-fact-gen} is \code{fact-gen} of \secref{sec:rec7}, built with the helpers:
 \begin{lstlisting}
 (define LC-fact-gen
   `(lam fact
@@ -363,17 +402,10 @@ as an LC term. Then write \code{LC-fact-gen}, the LC version of \code{fact-gen}:
 The comma before \code{(SLC-if \dots)} switches back to Racket, so the helpers run and build the body of the \code{lam}. The inner backquote starts a new quasiquote for the recursive call \code{(fact (pred n))}. All three tests pass. In the Python port used to check these solutions, $4!$ takes about 4100 steps.
 \end{solution}
 
-\begin{exercise}[Discussion]
-\leavevmode
+\begin{solution}[r8s8]
 \begin{enumerate}
-  \item Why does \code{Y} work here, when it looped in Racket last week?
-  \item Does \code{(interp-LC \textasciigrave(app ,LC-Y ,LC-fact-gen))}, without a number, finish?
-  \item Write \code{Z} as an LC term. Does it compute factorial in LC? What about \code{Z} applied to \code{LC-fact-gen} alone, without a number?
-\end{enumerate}
-\end{exercise}
-\begin{solution}
-\begin{enumerate}
-  \item Normal order reduces the outermost redex first, so \code{fact-gen} is called with \code{(W W)} \emph{unevaluated}, as in the lazy substitution of week~4 (\Cref{sec:lazy}, where an argument was substituted without being evaluated). \code{(W W)} unfolds one more level only when it reaches function position, that is, when factorial actually makes a recursive call. Write $G$ for \code{LC-fact-gen} and $W$ for $\lambda x.\, G\ (x\ x)$. On $Y\ G\ \bar 0$ (12 steps in the Python port):
+  \item Normal order reduces the outermost redex first, so \code{fact-gen} is called with \code{(W W)} \emph{unevaluated}, as in the lazy substitution of week~4 (\secref{sec:lazy}, where an argument was substituted without being evaluated). \code{(W W)} unfolds one more level only when it reaches function position, that is, when factorial actually makes a recursive call. Write $G$ for \code{LC-fact-gen} and $W$ for $\lambda x.\, G\ (x\ x)$. On $Y\ G\ \bar 0$ (12 steps in the Python port):
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -399,7 +431,7 @@ step & term & redex reduced \\
 \end{lstlisting}
   With a number, it computes factorial as well: $0!$ and $3!$ come out right, and $3!$ takes about the same number of steps as with \code{Y} (719 against 704 in the Python port). Without a number, it also runs forever. In Racket, the \code{(lam v \dots)} delayed \code{(x x)} because Racket never evaluates inside a \code{lambda}. Normal order does reduce under \code{lam}, so the wrapper delays nothing, and \code{(x x)} unfolds forever as before.
 \end{enumerate}
-Putting the two weeks together (the Racket column is from \Cref{sec:rec7}):
+Putting the two weeks together (the Racket column is from \secref{sec:rec7}):
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule

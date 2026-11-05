@@ -1,0 +1,30 @@
+\section{Notes on the Code}
+\label{sec:codenotes4}
+
+\begin{movedcodenote}{w4n1}
+The posted files of this week start from the lazy \code{let} of \Cref{sec:lazy} (\code{lec4a.rkt}), whose comments call the eager version ``our interpreter for last week''. The eager code here, and the names \code{subst-eager} and \code{eval-eager}, come from the live-coded \code{lec4.rkt}, which these notes follow for the whole lecture. Its \tyname{ArithE} and \code{parse} already include the two function variants of \Cref{sec:lambda}; they are left out here.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w4n2}
+The names \code{subst-lazy} and \code{eval-lazy} are from \code{lec4.rkt}. The posted \code{lec4a.rkt} keeps this capturing substitution only as commented-out code, named \code{subst}, with the comment that free variables of the substituted expression ``can become bound when substituted in; these variables are said to be `captured'\,''. Its live \code{subst} is the fixed version of \Cref{sec:capavoid}. Both programs of the Key Point are \code{lec4a.rkt}'s; the efficiency table and the last table are tests in \code{lec4.rkt}.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w4n3}
+The evaluator for the \code{let}-only language with this substitution is \code{eval-lazy} with \code{subst-lazy-v2} in its \code{letC} line. That is the \code{eval} of \code{lec4a.rkt}, where the substitution is called \code{subst} and the error message is \code{"unbound variable!"}. In \code{lec4.rkt}, the capture-avoiding tests run through \code{eval-lazy-v2} of \Cref{sec:lambda}, which has the same \code{letC} line. \code{lec4a.rkt}'s \code{letC} case has three branches instead of two: \code{x} equals \code{y}, stop; \code{(possibly-free? y erep)}, rename; otherwise, substitute without renaming. Its \code{possibly-free?} is a stub that always returns \code{\#t}, so it behaves exactly like the code above. The file suggests, ``for fun'', implementing \code{possibly-free?} properly, so that renaming happens only when \code{y} really occurs free in the substituted expression; free variables are defined precisely in week~5 (\Cref{def:freevars}).
+\end{movedcodenote}
+
+\begin{movedcodenote}{w4n4}
+These notes follow \code{lec4.rkt}. The posted files differ as follows.
+\begin{itemize}
+  \item \code{lec4b.rkt} to \code{lec4d.rkt} write \tyname{Expr} for \tyname{ArithE} and \code{lambdaV} for \code{funV}, and each file has a single \code{subst} and \code{eval}: \code{eval-eager-v2} is \code{lec4b}'s \code{eval}, \code{eval-eager-v3} is \code{lec4c}'s, and \code{eval-lazy-v2} is \code{lec4d}'s. \code{lec4d.rkt} writes \code{val->expr} for \code{value->expr}.
+  \item \code{lec4b.rkt}'s \code{subst} takes a \tyname{Value} and converts it with \code{value->expr} at the \code{idC} case, instead of converting before the call. The result is the same.
+  \item The posted \code{eval}s have no \code{num+}, \code{num*}, or \code{"not a function"} branch: they apply \code{numV-n}, \code{lambdaV-x}, and \code{lambdaV-e} directly, so \code{(+ (lambda x x) 1)} and \code{(5 3)} stop inside those accessors instead of with the messages above.
+  \item \code{lec4b.rkt} notes that in class the \code{(let f (lambda x (+ x y)) (let y 6 (f 1)))} example was missing a parenthesis, so the demo failed for an unrelated reason.
+  \item In \code{lec4.rkt}, the number-only \code{eval-eager} and \code{eval-lazy} keep \code{lambdaC} and \code{appC} cases that raise \code{"TODO: lambda"}.
+\end{itemize}
+\end{movedcodenote}
+
+\begin{movedcodenote}{w4n5}
+The handout \code{recitation4.rkt} and \code{recitation4-solutions.rkt} are identical in this copy. The parse tests for the wildcard and bad patterns, and the clause-order tests, are from \code{recitation4-notes.rkt}. That file also has a section beyond the handout, variable patterns such as \code{(n (* n 2))}, which make a clause a binder and so need the shadowing check and renaming of \code{letC}.
+\end{movedcodenote}
+

@@ -97,6 +97,7 @@ All five are now right. \code{ex1} creates no box, so its store stays empty. In 
 \subsection{Tracing \texttt{ex4}}
 
 \code{ex4} is \code{(let b (box 0) (begin (begin (set-box! b 1) (set-box! b (+ 1 (unbox b)))) (unbox b)))}. The \code{let} first becomes an application of \code{(lambda b ...)} to \code{(box 0)} (\Cref{sec:storepass}), so \code{b} is bound once, and then the body runs:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule

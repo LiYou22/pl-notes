@@ -14,24 +14,10 @@ Racket programs run by reducing an expression to a value (\Cref{sec:exprrec}, on
 \end{lstlisting}
 
 \begin{exercise}[Predict at the REPL]
+\label{ex:r1s1}
 What do \code{is-even}, \rkt|(is-even)|, \rkt|(is-even 2)|, \rkt|(is-even 3)|, \rkt|(is-even #t)|, and \rkt|(is-even 'four)| evaluate to?
+\solnlink{r1s1}
 \end{exercise}
-\begin{solution}
-\begin{center}
-\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
-\toprule
-expression & result \\
-\midrule
-\code{is-even} & the function itself, printed \code{\#<procedure:is-even>}: a function is a value like any other \\
-\rkt|(is-even)| & error: \emph{arity mismatch} (the arity is the number of arguments a function takes), the function expects one argument and got none \\
-\rkt|(is-even 2)| & \code{\#t} \\
-\rkt|(is-even 3)| & \code{\#f} \\
-\rkt|(is-even #t)|, \rkt|(is-even 'four)| & error: \emph{contract violation} (a contract is the kind of argument a function accepts) raised inside \code{modulo}, which expects integers \\
-\bottomrule
-\end{tabularx}
-\end{center}
-Racket checks the number and the kinds of arguments only when the call runs; nothing stops you from writing the call.
-\end{solution}
 
 \subsubsection{Building programs by composition} In functional style, programs are built by composing functions: the result of one function becomes the argument of another. A traffic light is one of \code{'red}, \code{'yellow}, \code{'green}. Two functions are given:
 \begin{itemize}
@@ -47,22 +33,13 @@ Racket checks the number and the kinds of arguments only when the call runs; not
     ['yellow 'red]
     ['green  'yellow]))
 \end{lstlisting}
-\code{match} compares \code{l} against each pattern in turn and gives the result of the first one that matches; a quoted symbol pattern such as \code{'red} matches that symbol. (\Cref{sec:match} introduces \code{match}; \Cref{sec:rec3} returns to it.) So the lights cycle green, yellow, red, green.
+\code{match} compares \code{l} against each pattern in turn and gives the result of the first one that matches; a quoted symbol pattern such as \code{'red} matches that symbol. (\secref{sec:match} introduces \code{match}; \secref{sec:rec3} returns to it.) So the lights cycle green, yellow, red, green.
 
 \begin{exercise}[Pedal to the metal]
+\label{ex:r1s2}
 Write \code{can-floor-it}: it EXPECTS a traffic light and PRODUCES \code{\#t} when a vehicle can safely enter the intersection at either the current light or the next one.
+\solnlink{r1s2}
 \end{exercise}
-\begin{solution}
-Compose the two given functions:
-\begin{lstlisting}
-(define (can-floor-it l)
-  (or (can-go l) (can-go (next-light l))))
-(check-expect (can-floor-it 'green) #t)
-(check-expect (can-floor-it 'red) #t)
-(check-expect (can-floor-it 'yellow) #f)
-\end{lstlisting}
-Red is safe because the next light is green; yellow is not, because the next light is red.
-\end{solution}
 
 \begin{beyond}[\code{eq?} and \code{equal?}]
 The handout asks, without answering, how \code{eq?} and \code{equal?} differ. \code{equal?} compares structure: \rkt|(equal? (list 1 2) (list 1 2))| is \code{\#t}. \code{eq?} asks whether its two arguments are the very same object in memory, so the same comparison with \code{eq?} is \code{\#f}: each \code{list} call builds new pairs. For symbols such as \code{'green} the two agree, because Racket keeps only one copy of each symbol.
@@ -83,33 +60,10 @@ The handout asks, without answering, how \code{eq?} and \code{equal?} differ. \c
 \end{itemize}
 
 \begin{exercise}[Next light, and tests]
+\label{ex:r1s3}
 Write \code{next-light-iter} from these two answers. Then write tests for it.
+\solnlink{r1s3}
 \end{exercise}
-\begin{solution}
-\begin{lstlisting}
-(define (next-light-iter n l)
-  (if (eq? n 0)
-      l
-      (next-light-iter (- n 1) (next-light l))))
-
-(check-expect (next-light-iter 0 'green) 'green)
-(check-expect (next-light-iter 1 'green) 'yellow)
-(check-expect (next-light-iter 2 'yellow) 'green)
-\end{lstlisting}
-\code{(if test then else)} is \code{cond} with one test and an \code{else}. The tests come straight from the specification: one for the base case, one for a single change, and one that wraps around the cycle. Here is the third:
-\begin{center}
-\begin{tabular}{@{}llll@{}}
-\toprule
-step & call & \code{n} & \code{l} \\
-\midrule
-1 & \rkt|(next-light-iter 2 'yellow)| & 2 & \code{'yellow} \\
-2 & \rkt|(next-light-iter 1 'red)| & 1 & \code{'red} \\
-3 & \rkt|(next-light-iter 0 'green)| & 0 & \code{'green}: base case, the answer \\
-\bottomrule
-\end{tabular}
-\end{center}
-The recursive call is a tail call (\Cref{sec:exprrec}: a call whose result is returned unchanged), with the light playing the role of an accumulator.
-\end{solution}
 
 \subsection{Recursion: Scrolling Through Lights}
 
@@ -154,6 +108,7 @@ While light \code{l} is on, the vehicle covers $\code{(time-to-change l)} \times
 \end{solution}
 
 The test covers only the base case: a sports car covers $23 \times 136 = 3128$\,m during a green light, so at 137\,m it enters on green. Two traces (not in the recitation code) show the recursive case. A Prius 1000\,m from a light that has just turned green:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lllll@{}}
 \toprule
@@ -167,6 +122,7 @@ step & \code{d} & \code{l} & meters covered while \code{l} is on & \code{will-en
 \end{tabular}
 \end{center}
 An SUV 1200\,m from a light that has just turned green:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lllll@{}}
 \toprule
@@ -179,9 +135,7 @@ step & \code{d} & \code{l} & meters covered while \code{l} is on & \code{will-en
 \end{center}
 The recursion terminates because every recursive call has a strictly smaller \code{d}: each light lasts a positive time, and every vehicle has a positive speed.
 
-\begin{codenote}
-The handout's problem statement writes the call as \code{(safe-to-scroll v l d)}, while the code takes \code{(v d l)}. The code and its test agree with each other, so the order is \code{(v d l)}.
-\end{codenote}
+\codenotemark{w1n3}
 
 \subsection{Lists and Higher-Order Programming}
 
@@ -205,9 +159,96 @@ expression & result \\
 Neither function complains about every misuse, so watch for dots in the output.
 
 \begin{exercise}[All even]
+\label{ex:r1s4}
 Write \code{all-even-rec}: it EXPECTS a list of integers and PRODUCES \code{\#t} when every number in it is even.
+\solnlink{r1s4}
 \end{exercise}
-\begin{solution}
+
+\begin{exercise}[Map]
+\label{ex:r1s5}
+Given \code{all}, which checks that a list of booleans is all \code{\#t}, write \code{all-even-map} without explicit recursion.
+\begin{lstlisting}
+(define (all l) (andmap identity l))
+\end{lstlisting}
+\solnlink{r1s5}
+\end{exercise}
+
+\begin{exercise}[Reverse, and reverse with a tail call]
+\label{ex:r1s6}
+Write a function that reverses a list. Then write a version that uses tail-call optimization.
+\solnlink{r1s6}
+\end{exercise}
+
+\begin{remark}[Tail-call \emph{elimination}]
+When a language \emph{guarantees} the optimization, it is often called tail-call elimination. Racket guarantees it; many languages, including Rust and Java, do not.
+\end{remark}
+
+\begin{beyond}[Cost]
+The accumulator version is also faster. \code{append} walks its whole first argument, and \code{reverse-list} calls it once per element, so \code{reverse-list} takes $O(n^2)$ time on a list of length $n$. \code{reverse-helper} does one \code{cons} per element, $O(n)$ in total. \secref{sec:listsrec}, on lists and accumulators, works out the same costs for its \code{rev}.
+\end{beyond}
+
+\codenotemark{w1n4}
+
+\subsection{Solutions}
+
+\begin{solution}[r1s1]
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+expression & result \\
+\midrule
+\code{is-even} & the function itself, printed \code{\#<procedure:is-even>}: a function is a value like any other \\
+\rkt|(is-even)| & error: \emph{arity mismatch} (the arity is the number of arguments a function takes), the function expects one argument and got none \\
+\rkt|(is-even 2)| & \code{\#t} \\
+\rkt|(is-even 3)| & \code{\#f} \\
+\rkt|(is-even #t)|, \rkt|(is-even 'four)| & error: \emph{contract violation} (a contract is the kind of argument a function accepts) raised inside \code{modulo}, which expects integers \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Racket checks the number and the kinds of arguments only when the call runs; nothing stops you from writing the call.
+\end{solution}
+
+\begin{solution}[r1s2]
+Compose the two given functions:
+\begin{lstlisting}
+(define (can-floor-it l)
+  (or (can-go l) (can-go (next-light l))))
+(check-expect (can-floor-it 'green) #t)
+(check-expect (can-floor-it 'red) #t)
+(check-expect (can-floor-it 'yellow) #f)
+\end{lstlisting}
+Red is safe because the next light is green; yellow is not, because the next light is red.
+\end{solution}
+
+\begin{solution}[r1s3]
+\begin{lstlisting}
+(define (next-light-iter n l)
+  (if (eq? n 0)
+      l
+      (next-light-iter (- n 1) (next-light l))))
+
+(check-expect (next-light-iter 0 'green) 'green)
+(check-expect (next-light-iter 1 'green) 'yellow)
+(check-expect (next-light-iter 2 'yellow) 'green)
+\end{lstlisting}
+\keepwithnext
+\code{(if test then else)} is \code{cond} with one test and an \code{else}. The tests come straight from the specification: one for the base case, one for a single change, and one that wraps around the cycle. Here is the third:
+\keepwithnext
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+step & call & \code{n} & \code{l} \\
+\midrule
+1 & \rkt|(next-light-iter 2 'yellow)| & 2 & \code{'yellow} \\
+2 & \rkt|(next-light-iter 1 'red)| & 1 & \code{'red} \\
+3 & \rkt|(next-light-iter 0 'green)| & 0 & \code{'green}: base case, the answer \\
+\bottomrule
+\end{tabular}
+\end{center}
+The recursive call is a tail call (\Cref{sec:exprrec}: a call whose result is returned unchanged), with the light playing the role of an accumulator.
+\end{solution}
+
+\begin{solution}[r1s4]
 The solution uses \code{match} with a \code{cons} pattern. The pattern \code{(cons head tail)} matches any non-empty list and names its first element \code{head} and the rest \code{tail}, in one step:
 \begin{lstlisting}
 (define (all-even-rec l)
@@ -218,7 +259,9 @@ The solution uses \code{match} with a \code{cons} pattern. The pattern \code{(co
 (check-expect (all-even-rec '(2 4 6)) #t)
 (check-expect (all-even-rec '(2 4 6 7)) #f)
 \end{lstlisting}
+\keepwithnext
 The empty list is all even, since it has no element that is odd. That also makes \code{\#t} the right base value for \code{and}: \rkt|(and #t x)| is \code{x}. In the third test, \code{and} stops at the first false part:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\textwidth}{@{}ll>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -235,13 +278,7 @@ step & expression & what happened \\
 \end{center}
 \end{solution}
 
-\begin{exercise}[Map]
-Given \code{all}, which checks that a list of booleans is all \code{\#t}, write \code{all-even-map} without explicit recursion.
-\begin{lstlisting}
-(define (all l) (andmap identity l))
-\end{lstlisting}
-\end{exercise}
-\begin{solution}
+\begin{solution}[r1s5]
 The intended answer is \rkt|(all (map is-even l))|: \code{map} applies \code{is-even} to every element, turning the numbers into booleans, and \code{all} combines them. The posted solution skips the intermediate list and passes \code{is-even} to \code{andmap} directly:
 \begin{lstlisting}
 (define (all-even-map l) (andmap is-even l))
@@ -249,10 +286,7 @@ The intended answer is \rkt|(all (map is-even l))|: \code{map} applies \code{is-
 \rkt|(andmap f l)| is \code{\#t} when \code{f} returns true on every element. It stops at the first element that fails, whereas \code{map} would first compute all the booleans.
 \end{solution}
 
-\begin{exercise}[Reverse, and reverse with a tail call]
-Write a function that reverses a list. Then write a version that uses tail-call optimization.
-\end{exercise}
-\begin{solution}
+\begin{solution}[r1s6]
 The direct version is \code{my-reverse} from \Cref{sec:lists} (reverse the rest, then \code{append} the first element at the end), written with \code{match}:
 \begin{lstlisting}
 (define (reverse-list l)
@@ -260,7 +294,9 @@ The direct version is \code{my-reverse} from \Cref{sec:lists} (reverse the rest,
     ['() '()]
     [(cons head tail) (append (reverse-list tail) (list head))]))
 \end{lstlisting}
+\keepwithnext
 The handout shows how its calls pile up waiting \code{append}s:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}ll@{}}
 \toprule
@@ -285,6 +321,7 @@ The tail-recursive version carries the reversed-so-far list in an accumulator \c
 (define (reverse-list-tail l)
   (reverse-helper l '()))
 \end{lstlisting}
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -300,15 +337,3 @@ step & call & \code{l} & \code{acc} \\
 \end{center}
 The recursive call is the last thing \code{reverse-helper} does, so nothing waits and the stack does not grow.
 \end{solution}
-
-\begin{remark}[Tail-call \emph{elimination}]
-When a language \emph{guarantees} the optimization, it is often called tail-call elimination. Racket guarantees it; many languages, including Rust and Java, do not.
-\end{remark}
-
-\begin{beyond}[Cost]
-The accumulator version is also faster. \code{append} walks its whole first argument, and \code{reverse-list} calls it once per element, so \code{reverse-list} takes $O(n^2)$ time on a list of length $n$. \code{reverse-helper} does one \code{cons} per element, $O(n)$ in total. \Cref{sec:listsrec}, on lists and accumulators, works out the same costs for its \code{rev}.
-\end{beyond}
-
-\begin{codenote}
-These notes follow the posted \code{recitation1-solutions.rkt}. The copy written during recitation, \code{recitation1.rkt}, differs in names and in more tests: it calls the helper \code{enter-before-switch?} instead of \code{will-enter}; it defines \code{is-even?} and writes \code{all-even-map} as \rkt|(all (map is-even? l))|; and it calls the tail-recursive helper \code{reverse-tail} and its wrapper \code{reverse}, which shadows Racket's built-in \code{reverse}.
-\end{codenote}

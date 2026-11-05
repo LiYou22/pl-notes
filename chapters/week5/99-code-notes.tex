@@ -1,0 +1,23 @@
+\section{Notes on the Code}
+\label{sec:codenotes5}
+
+\begin{movedcodenote}{w5n1}
+The code follows the student's live copy \code{lec5.rkt}, which calls this interpreter \code{eval-subst}. In class it was called \code{eval}, and its \code{letC} line was the lazy \code{(eval (subst e1 y e2))}, which substitutes \code{e1} unevaluated. \code{lec5.rkt} makes \code{let} eager, like the call, so that the equation of the next subsection holds. The posted \code{lecture5a.rkt} also keeps an \code{eval-subst}, for numbers only (\Cref{sec:envcheck}).
+\end{movedcodenote}
+
+\begin{movedcodenote}{w5n2}
+These notes follow the professor's posted files \code{lecture5a.rkt} to \code{lecture5e.rkt}, with their identifiers (\code{eval-env1}, \code{eval2}, \code{lambdaV}, \ldots). The student's live copy \code{lec5.rkt} puts all versions in one file with one expression type, so it renames them: \code{eval-lazy-env1} and \code{eval-lazy-env2} for 5b and 5c, \code{eval-clos} for 5e, and its \tyname{Binding} holds a \tyname{Value} already in 5a. Some extra tests quoted in these notes, such as \code{(+ (let x 5 (+ 3 x)) x)}, come from \code{lec5.rkt}.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w5n3}
+\code{lecture5b.rkt} defines only attempt~1 and \code{lecture5c.rkt} only attempt~2; both keep the same names \tyname{Binding} and \code{lookup} with different types. The test \code{(let x (+ y y) 10)} is not in the posted files; it is one of the tests in the student's \code{lec5.rkt}, where the two versions are called \code{eval-lazy-env1} and \code{eval-lazy-env2}.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w5n4}
+\code{lecture5d.rkt} still defines \code{val->expr} but never calls it; \code{lecture5e.rkt} drops it, since nothing is substituted any more and values never have to turn back into expressions. The \code{addx} program binds the inner \code{x} to 5 in \code{lecture5d.rkt} and to 6 in \code{lecture5e.rkt} and in Recitation~5. The eager-capture program and its results (7 for 5d, an error for 5e) are tests in the student's \code{lec5.rkt}.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w5n5}
+The handout leaves the answers to Predict, Then Check blank (\code{static: \_\_\_\_ dynamic: \_\_\_\_}); the answers above are worked by hand from the interpreter. Its only tests are the \code{lookup} tests and the two \code{lecture-example} tests. \code{macro.rkt} states the definition of preserving $\alpha$-equivalence with a typo, ``If $p \equiv_\alpha p$, then $T(p) \equiv_\alpha p$''; the definition above is the intended one. The C outputs were checked by compiling \code{unhygenic.c} and its renamed version; the file name is spelled \code{unhygenic.c}, without the first \code{i}.
+\end{movedcodenote}
+

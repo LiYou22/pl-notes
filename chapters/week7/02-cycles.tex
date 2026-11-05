@@ -21,7 +21,9 @@ The right-hand side is outside the scope of \code{b}: a \code{let}'s names are v
     (set-box! b b)
     b))
 \end{lstlisting}
+\keepwithnext
 \emph{Walkthrough.}
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -47,6 +49,7 @@ A cycle of length two works the same way:
     (set-box! b1 b2)
     b1))
 \end{lstlisting}
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -58,7 +61,7 @@ step & expression & \code{b1} holds & \code{b2} holds \\
 \bottomrule
 \end{tabular}
 \end{center}
-After step~3, \code{b1} $\to$ \code{b2} $\to$ \code{b1}. Racket prints the result as \code{\#0='\#\&\#\&\#0\#}, a box holding a box holding the first box. The right-hand side of \code{b2} uses \code{b1}, so the form must be \code{let*}, which binds its names one after another, so that each right-hand side sees the names before it (\Cref{sec:scopestate}).
+After step~3, \code{b1} $\to$ \code{b2} $\to$ \code{b1}. Racket prints the result as \code{\#0='\#\&\#\&\#0\#}, a box holding a box holding the first box. The right-hand side of \code{b2} uses \code{b1}, so the form must be \code{let*}, which binds its names one after another, so that each right-hand side sees the names before it (\secref{sec:scopestate}).
 
 \begin{beyond}[Why these examples need \code{\#lang racket}]
 Neither program can be given a type in \code{plai-typed}. A box that contains itself would need the infinite type ``box of box of box of \ldots'', so the type checker rejects it.
@@ -104,7 +107,9 @@ A recursive function needs exactly this kind of cycle: the function's environmen
     (set-box! fact fact-fun)                            ; 3. patch
     ((unbox fact) 5)))
 \end{lstlisting}
+\keepwithnext
 \emph{Walkthrough.}
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\textwidth}{@{}l>{\raggedright}X l@{}}
 \toprule
@@ -123,7 +128,7 @@ Step~5 repeats down to \code{n = 0}, and the result is 120. The body never looks
 The body writes \code{((unbox fact) (- n 1))}, not \code{(fact (- n 1))}: the programmer has to know that \code{fact} is a box.
 
 \begin{pitfall}[\code{let} instead of \code{let*}]
-With \code{let}, this program is rejected: \code{fact} is unbound inside the \code{lambda}. In a \code{let}, every right-hand side is evaluated in the outer scope (\Cref{sec:substrev}, where \code{let} was explained as the application of a \code{lambda}), so \code{fact-fun} cannot see the \code{fact} bound next to it.
+With \code{let}, this program is rejected: \code{fact} is unbound inside the \code{lambda}. In a \code{let}, every right-hand side is evaluated in the outer scope (\secref{sec:substrev}, where \code{let} was explained as the application of a \code{lambda}), so \code{fact-fun} cannot see the \code{fact} bound next to it.
 \end{pitfall}
 
 \subsection{\texttt{fix}: Backpatching Once and for All}
@@ -149,9 +154,10 @@ With \code{let}, this program is rejected: \code{fact} is unbound inside the \co
              1
              (* n (rec (- n 1)))))))
 \end{lstlisting}
-\code{frec} is a \emph{forwarding function}: it takes the real argument \code{x}, fetches itself from the box, and passes itself to \code{f} as \code{rec}, together with \code{x}. The box holds \code{frec}, not \code{f}.
+\code{frec} is a \emph{forwarding function}\index{forwarding function}: it takes the real argument \code{x}, fetches itself from the box, and passes itself to \code{f} as \code{rec}, together with \code{x}. The box holds \code{frec}, not \code{f}.
 
 \emph{Walkthrough.} Write \code{F} for the \code{(lambda (rec n) \ldots)} passed to \code{fix}. Defining \code{fact-alt} runs the three steps once: \code{b} holds \code{'dummy}, then \code{frec} is built, then \code{b} holds \code{frec}, and \code{fact-alt} is \code{frec}. Then \code{(fact-alt 2)} runs as follows:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -169,6 +175,4 @@ The result is 2, and \code{(fact-alt 5)} gives 120 in the same way. Every recurs
 \code{fix} does the backpatching once, for any function. The function passed to it takes the recursive call as an argument and never mentions a box.
 \end{keypoint}
 
-\begin{codenote}
-\code{lecture7c.rkt} defines \code{fact-alt} but does not call it. The live-coded copy \code{example.rkt} has three programs of this section: the box that contains itself, the two-box cycle, and the factorial with a box, the last with \code{(equal? n 0)} and \code{(+ n -1)} in place of \code{(equal? 0 n)} and \code{(- n 1)}.
-\end{codenote}
+\codenotemark{w7n2}

@@ -6,14 +6,14 @@ Lecture 7: October 20, 2026. Recitation 7: October 23, 2026.
 Assigned reading and resources (course page):
 \begin{itemize}
   \item \cite{PLAI} Chapter 9 (Recursion and Cycles: Procedures and Data), which builds recursive functions out of a placeholder and mutation, as this chapter does.
-  \item \cite{PLAI} Chapter 10 (Objects), whose objects-by-desugaring sections follow the same path as \Cref{sec:objects}: messages, constructors, state, static members, \code{self}, dynamic dispatch, and inheritance through a parent object.
-  \item Lecture code: \code{lecture07.zip}. According to the course page, its interpreter that encodes recursion with boxes (\Cref{sec:recboxes}) is a bit cleaner than the version written in lecture.
+  \item \cite{PLAI} Chapter 10 (Objects), whose objects-by-desugaring sections follow the same path as \secref{sec:objects}: messages, constructors, state, static members, \code{self}, dynamic dispatch, and inheritance through a parent object.
+  \item Lecture code: \code{lecture07.zip}. According to the course page, its interpreter that encodes recursion with boxes (\secref{sec:recboxes}) is a bit cleaner than the version written in lecture.
   \item Live-coded copies: the student's own files, typed during lecture, as opposed to the professor's posted files; this chapter refers to three such copies: \code{lec7.rkt}, \code{example.rkt}, and \code{objects.rkt}.
 \end{itemize}
 
 Further reading:
 \begin{itemize}
-  \item \cite{TAPL} Section 5.2 (Programming in the Lambda-Calculus), whose last part on recursion defines \code{fix}, the call-by-value fixed-point combinator, which is \code{Z} of \Cref{sec:rec7}; optional.
+  \item \cite{TAPL} Section 5.2 (Programming in the Lambda-Calculus), whose last part on recursion defines \code{fix}, the call-by-value fixed-point combinator, which is \code{Z} of \secref{sec:rec7}; optional.
 \end{itemize}
 
 So far, a function in our language cannot call itself. This chapter adds a form \code{rec} for recursive functions and implements it in our interpreter four ways: three in the lecture and one in the recitation. It then uses the same ideas to build objects out of closures.
@@ -26,11 +26,11 @@ So far, a function in our language cannot call itself. This chapter adds a form 
 \end{enumerate}
 This chapter covers:
 \begin{itemize}
-  \item \Cref{sec:recproblem}: the forms \code{if0} and \code{rec}, why \code{let} cannot define a recursive function, and the first implementation with \code{recV} (\code{lecture7a.rkt}, \code{lecture7b.rkt});
-  \item \Cref{sec:cycles}: cycles built from Racket boxes, backpatching, a recursive factorial with a box, and \code{fix} (\code{lecture7c.rkt});
-  \item \Cref{sec:recboxes}: \code{rec} in the store-passing interpreter, rewritten into a call to \code{fix} (\code{lecture7d.rkt}, \code{lecture7e.rkt}) or inlined with a fresh name, and why both need a forwarding function;
-  \item \Cref{sec:objects}: objects as closures over messages, constructors, private, shared, and static state, two ways to get \code{self}, trees of objects, and inheritance by delegation (\code{lecture7f.rkt});
-  \item \Cref{sec:rec7}: Recitation~7, circular lists and trees with boxes, fixed points, the Y and Z combinators, and \code{rec} implemented with \code{Z}.
+  \item \secref{sec:recproblem}: the forms \code{if0} and \code{rec}, why \code{let} cannot define a recursive function, and the first implementation with \code{recV} (\code{lecture7a.rkt}, \code{lecture7b.rkt});
+  \item \secref{sec:cycles}: cycles built from Racket boxes, backpatching, a recursive factorial with a box, and \code{fix} (\code{lecture7c.rkt});
+  \item \secref{sec:recboxes}: \code{rec} in the store-passing interpreter, rewritten into a call to \code{fix} (\code{lecture7d.rkt}, \code{lecture7e.rkt}) or inlined with a fresh name, and why both need a forwarding function;
+  \item \secref{sec:objects}: objects as closures over messages, constructors, private, shared, and static state, two ways to get \code{self}, trees of objects, and inheritance by delegation (\code{lecture7f.rkt});
+  \item \secref{sec:rec7}: Recitation~7, circular lists and trees with boxes, fixed points, the Y and Z combinators, and \code{rec} implemented with \code{Z}.
 \end{itemize}
 
 \input{chapters/week7/01-recursion-problem}
@@ -38,3 +38,4 @@ This chapter covers:
 \input{chapters/week7/03-rec-boxes}
 \input{chapters/week7/04-objects}
 \input{chapters/week7/05-recitation7}
+\input{chapters/week7/99-code-notes}

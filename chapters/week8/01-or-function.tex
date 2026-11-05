@@ -19,7 +19,9 @@ The body looks right: if \code{a} is true, answer \code{\#t} without looking at 
 > (my-or1 #t (print "hello world"))
 "hello world"#t
 \end{lstlisting}
-(\code{print} writes a string with its quotes and no newline, so the REPL prints the result \code{\#t} right after it.) Racket evaluates the arguments of a function call before the body runs. This is \emph{call-by-value}, the eager evaluation our interpreters have used since week~4 (\Cref{sec:eagerapp}, where \code{appC} evaluates the argument before it runs the function's body). So the call runs in this order:
+\keepwithnext
+(\code{print} writes a string with its quotes and no newline, so the REPL prints the result \code{\#t} right after it.) Racket evaluates the arguments of a function call before the body runs. This is \emph{call-by-value}, the eager evaluation our interpreters have used since week~4 (\secref{sec:eagerapp}, where \code{appC} evaluates the argument before it runs the function's body). So the call runs in this order:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -46,6 +48,4 @@ Here \code{(print "hello world")} is a branch of the \code{if}, and \code{if} ev
 A function receives values, not expressions: its arguments are evaluated before its body starts. A construct that decides \emph{whether} to evaluate an argument, like \code{or} or \code{if}, therefore cannot be a function under call-by-value. It has to be a rewrite of the code.
 \end{keypoint}
 
-\begin{codenote}
-The two REPL transcripts are comments in the live-coded copy \code{lec8-macros.rkt}; the posted \code{lecture08.rkt} has only the definition of \code{my-or1}.
-\end{codenote}
+\codenotemark{w8n1}

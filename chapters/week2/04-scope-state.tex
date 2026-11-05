@@ -23,7 +23,8 @@ This section answers two questions. First, where is a name visible: \code{let} a
       [y (+ 1 x)])     ; x is not bound here
   (+ x y))
 ;; x: undefined; cannot reference an identifier before its definition
-;; (at the REPL; in a file, Racket rejects the program before it runs with x: unbound identifier)
+;; (at the REPL; in a file, Racket rejects the program before it runs
+;;  with x: unbound identifier)
 \end{lstlisting}
 Read the message as ``that name is not in scope here''.
 
@@ -34,7 +35,9 @@ Read the message as ``that name is not in scope here''.
          [y (+ 1 x)])
     (+ x y)))          ; 7
 \end{lstlisting}
+\keepwithnext
 There is no magic in \code{let*}: it means nested \code{let}s, one per clause. The table first rewrites \code{let-example} that way, then evaluates it:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xl@{}}
 \toprule
@@ -50,9 +53,7 @@ step & expression & names in scope \\
 \end{center}
 In general, \code{(let* ([x a] [y b]) body)} means \code{(let ([x a]) (let ([y b]) body))}. Use \code{let} by default, since it tells the reader that the bindings are independent, and \code{let*} only when a clause really needs the one above it. Neither lets a clause refer to \emph{itself}: a local recursive function needs \code{letrec}, or the named \code{let} of \Cref{sec:listsrec}, which names a local loop function.
 
-\begin{codenote}
-The error message above is copied from the comments in \code{lec2.rkt}.
-\end{codenote}
+\codenotemark{w2n2}
 
 \subsection{Lexical Scope}
 
@@ -125,7 +126,9 @@ In a language built on statements, \code{i++} is a side effect: running it twice
   (print "Hello")
   (+ x 1))
 \end{lstlisting}
+\keepwithnext
 \rkt|(foo 1)|:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -147,6 +150,7 @@ The returned number is perfectly predictable; the printing is what makes \code{f
 \end{lstlisting}
 
 \subsubsection{Three ways to print} All three return \code{(void)}. They differ only in what appears on the console:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -190,6 +194,7 @@ It is called for its effect and returns \code{(void)}, so the caller has to \cod
   (increment-box b)
   (check-equal? (unbox b) 5))
 \end{lstlisting}
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -209,4 +214,4 @@ The same expression \code{(unbox b)} gives 4 at step 3 and 5 at step 5. So it ca
 A plain 3 can never change. A box holding 3 announces that someone may change it, so a reader can tell where the state of a program lives. By convention, a name ending in \code{!}, such as \code{set-box!}, changes something: a warning that calling it twice is not the same as calling it once.
 \end{keypoint}
 
-Week~6 adds \code{box}, \code{unbox}, and \code{set-box!} to the interpreter (\Cref{sec:stateboxes}, where the first, obvious representation of a box turns out unable to express \code{set-box!}).
+Week~6 adds \code{box}, \code{unbox}, and \code{set-box!} to the interpreter (\secref{sec:stateboxes}, where the first, obvious representation of a box turns out unable to express \code{set-box!}).

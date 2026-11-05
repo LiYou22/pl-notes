@@ -24,6 +24,7 @@ Piece by piece:
 \subsection{Walkthrough}
 
 On the use \code{(my-or \#t (print "hello world"))}:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.25\linewidth}>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -39,7 +40,7 @@ step & time & what happens \\
 Step~3 produces exactly the hand-written \code{if} from \Cref{sec:orfun}, the one that did not print. The argument \code{(print "hello world")} was moved into a branch as program text, never evaluated as an argument.
 
 \begin{keypoint}
-A function maps values to a value, at run time. A macro maps syntax to syntax, at expansion time, before evaluation starts. This is the \emph{desugaring} (rewriting a construct into simpler ones) that our interpreters did internally, such as \code{let} into an application of a \code{lambda} (\Cref{sec:substrev}), now available to the programmer.
+A function maps values to a value, at run time. A macro maps syntax to syntax, at expansion time, before evaluation starts. This is the \emph{desugaring} (rewriting a construct into simpler ones) that our interpreters did internally, such as \code{let} into an application of a \code{lambda} (\secref{sec:substrev}), now available to the programmer.
 \end{keypoint}
 
 \subsection{\texttt{my-if}}
@@ -49,7 +50,9 @@ A function maps values to a value, at run time. A macro maps syntax to syntax, a
 (define (fact n)
   (my-if (= n 0) 1 (* n (fact (- n 1)))))
 \end{lstlisting}
+\keepwithnext
 With the function version, every call evaluates all three arguments first, including the recursive call:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -91,6 +94,4 @@ The first part is the pattern and the second is the template. There is no \code{
 \end{lstlisting}
 \code{(void)} returns Racket's ``no useful value'' value, which the REPL does not print. For example, \code{(unless \#t (print "hi"))} expands to \code{(if \#t (void) (print "hi"))} and prints nothing (not in the lecture code). Like \code{or}, \code{unless} must be a macro: as a function, it would evaluate \code{e} before looking at \code{b}.
 
-\begin{codenote}
-Racket already has an \code{unless}. The lecture file's definition shadows it, because a definition in a module takes precedence over the names imported by \code{\#lang racket}. Racket's own version also accepts several body expressions; the lecture's takes exactly one.
-\end{codenote}
+\codenotemark{w8n2}

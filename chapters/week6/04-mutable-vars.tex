@@ -37,7 +37,7 @@ Then \code{(set! v 3)} does not touch the environment. It writes 3 to location 0
 \subsection{The Code}
 
 Compared with the box interpreter of \Cref{sec:storeboxes}: a binding holds a location instead of a value, \code{lookup} returns that location, the clauses for \code{idC} and \code{appC} change, and a clause for \code{setC} is new. Everything else is the same.
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{1,5,7}}]
   [setC (x : symbol) (e2 : Expr)]                  ;; NEW in Expr
             [(set!) (setC (s-exp->symbol (second l)) (parse (third l)))]
 
@@ -48,7 +48,7 @@ Compared with the box interpreter of \Cref{sec:storeboxes}: a binding holds a lo
   ...)
 \end{lstlisting}
 The two changed clauses and the new one. (The professor's code names \code{setC}'s second field \code{e2} in the type and \code{e} in the clause; \code{type-case} matches fields by position, so the names need not agree.)
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{1,7,12}}]
     [idC (x) (res (fetch (lookup x env) sto) sto)]          ;; CHANGED: name -> loc -> value
     [appC (e1 e2)
           (type-case Result (eval-env env sto e1)
@@ -74,6 +74,7 @@ The two changed clauses and the new one. (The professor's code names \code{setC}
 \subsection{Walkthrough}
 
 \code{ex6} is \code{(let v (+ 1 1) (begin (set! v 3) (+ v v)))}, rewritten into \code{((lambda v (begin ...)) (+ 1 1))}:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -89,6 +90,7 @@ step & expression & environment & store after \\
 Each \code{v} in step~4 reads 3, so the result is \code{(numV 6)}.
 
 The closure example \code{(let v 1 (let f (lambda x (+ x v)) (begin (set! v 5) (f 10))))}, in a fresh session:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\textwidth}{@{}>{\raggedright}p{0.3\textwidth}>{\raggedright}X l@{}}
 \toprule
@@ -108,6 +110,4 @@ The result is \code{(numV 15)}: the closure saved the \emph{location} of \code{v
 A box and a mutable variable are both a location in the store. They differ in where the location is kept. A box keeps it inside a \emph{value}, \code{(boxV l)}, so it can be passed to a function, stored, and changed by whoever holds it. A variable keeps it in the \emph{environment}, so it can be changed only through its name, by code in that name's scope.
 \end{keypoint}
 
-\begin{codenote}
-\code{lecture6d.rkt} starts from \code{lecture6c.rkt}, so its \code{set-box!} returns the new contents, not the box (\Cref{rem:setboxret}, the table of what each lecture file's \code{set-box!} returns), and it writes \code{sto-1} where these notes write \code{sto1}. Its last test is \code{ex6}.
-\end{codenote}
+\codenotemark{w6n3}

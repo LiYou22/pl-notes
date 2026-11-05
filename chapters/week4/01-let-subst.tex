@@ -1,7 +1,7 @@
 \section{Names: \texttt{let} and Substitution}
 \label{sec:letsubst}
 
-The calculator of week~3 (\Cref{sec:calc}, with only numbers, \code{+}, and \code{*}) has no names. To use the value of \code{(+ 1 5)} twice, we have to write the expression twice: \code{(+ (+ 1 5) (+ 1 5))}. This section adds a form that names a value, and implements it by \emph{substitution}: rewriting the program so that the name is replaced by its value.
+The calculator of week~3 (\secref{sec:calc}, with only numbers, \code{+}, and \code{*}) has no names. To use the value of \code{(+ 1 5)} twice, we have to write the expression twice: \code{(+ (+ 1 5) (+ 1 5))}. This section adds a form that names a value, and implements it by \emph{substitution}: rewriting the program so that the name is replaced by its value.
 
 \subsection{The Plan}
 
@@ -17,6 +17,7 @@ The calculator of week~3 (\Cref{sec:calc}, with only numbers, \code{+}, and \cod
   \item evaluate the resulting body.
 \end{enumerate}
 We write \code{\subst{e}{v}{x}} for the result of step~2, ``\code{e} with \code{v} for \code{x}''. For example, \code{\subst{(+ x x)}{6}{x}} is \code{(+ 6 6)}. On the example:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -33,7 +34,7 @@ Because \code{e1} is evaluated \emph{before} it is substituted, this \code{let} 
 \subsection{Two New Variants}
 
 \emph{Code.} Compared with the calculator of week~3: two new variants, \code{idC} and \code{letC}.
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{3,6}}]
 (define-type ArithE
   [numC (n : number)]
   [idC (x : symbol)]                                     ;; NEW
@@ -53,7 +54,7 @@ The name right after \code{let} is the name being \emph{bound}; we call it the \
 \end{lstlisting}
 
 \subsubsection{Parsing} Two lines are new. A lone symbol becomes an \code{idC}. In \code{(let x e1 e2)}, the \code{x} is kept as a plain symbol, and \code{e1} and \code{e2} are parsed recursively. Keywords such as \code{+} and \code{let} never become \code{idC}s when they are the head of a list, because \code{case} uses them up there.
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{4,10}}]
 (define (parse (s : s-expression)) : ArithE
   (cond
     [(s-exp-number? s) (numC (s-exp->number s))]
@@ -122,6 +123,7 @@ The answer is 12, as in Racket. Inside the inner body, \code{x} means 6: the inn
 \emph{Idea.} When the outer \code{let} substitutes for \code{x}, it must leave alone the \code{x}'s that belong to an inner binder of \code{x}. That is the \rkt|(equal? x y)| test in the \code{letC} case of \code{subst-eager}: if the inner \code{let} binds the same name, do not go into its body. So \code{\subst{e}{v}{x}} replaces only the uses of \code{x} that refer to the binder being removed; the others are left as they are.
 
 \emph{Walkthrough.} With the test, and without it:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
 \toprule
@@ -143,6 +145,7 @@ The test protects only the inner \emph{body}. The inner \code{e1} lies outside t
 \begin{lstlisting}
 (let x 1 (let x (+ x 1) x))          ; expected 2
 \end{lstlisting}
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
 \toprule
@@ -175,6 +178,7 @@ Why is the \code{idC} case an error?
 \end{enumerate}
 
 \emph{Walkthrough.} The file's test \code{(let x 5 (let y (+ x 1) (* x y)))}, expected 30:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
 \toprule
@@ -189,6 +193,4 @@ step & expression & what happens \\
 \end{center}
 Each \code{let} removes the \code{idC}s of its own name. Once every \code{let} has run, no \code{idC} is left.
 
-\begin{codenote}
-The posted files of this week start from the lazy \code{let} of \Cref{sec:lazy} (\code{lec4a.rkt}), whose comments call the eager version ``our interpreter for last week''. The eager code here, and the names \code{subst-eager} and \code{eval-eager}, come from the live-coded \code{lec4.rkt}, which these notes follow for the whole lecture. Its \tyname{ArithE} and \code{parse} already include the two function variants of \Cref{sec:lambda}; they are left out here.
-\end{codenote}
+\codenotemark{w4n1}

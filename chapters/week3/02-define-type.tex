@@ -35,7 +35,7 @@ typecheck failed: Shape vs. number
 \end{lstlisting}
 In plain Racket a predicate such as \code{bt?} accepts any value and returns \code{\#f} on a number. Here \rkt|(circle? 5)| never runs.
 
-\subsubsection{A recursive type} A type may mention itself. Here is the binary tree of week~2 (\Cref{sec:structs}, where a tree was \code{empty} or a \code{bt} with a label and two subtrees), now with types:
+\subsubsection{A recursive type} A type may mention itself. Here is the binary tree of week~2 (\secref{sec:structs}, where a tree was \code{empty} or a \code{bt} with a label and two subtrees), now with types:
 \begin{lstlisting}
 (define-type Tree
   [emp]
@@ -85,6 +85,7 @@ No other type in the same program may also have a variant named \code{circle}. T
 > area
 - (Shape -> number)
 \end{lstlisting}
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -140,6 +141,4 @@ A case analysis is \emph{exhaustive} if it has a clause for every variant. \code
 \code{type-case} checks, before the program runs, that every variant is handled, and it gives each clause that variant's fields with their types. A missing case is an error at definition time, not a bug that waits for the right input.
 \end{keypoint}
 
-\begin{codenote}
-In \code{lecture3a.rkt}, \code{area-v3} is commented out, since the file would not run with it; \code{area-v4} is left in, because it is accepted.
-\end{codenote}
+\codenotemark{w3n2}

@@ -1,0 +1,19 @@
+\section{Notes on the Code}
+\label{sec:codenotes2}
+
+\begin{movedcodenote}{w2n1}
+In \code{lec2.rkt}, the two fold versions of \code{map} and \code{filter} appear only in a comment, under the names \code{my-map} and \code{my-filter}. The notes call them \code{map-as-fold} and \code{filter-as-fold}, so they do not clash with the recursive versions.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w2n2}
+The error message above is copied from the comments in \code{lec2.rkt}.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w2n3}
+The handout's table listed the first row as $\neg(\neg P \land Q) \mapsto P \land Q$. That contradicts the code, where \code{bexp-1} is built with \code{or-node}, and De Morgan's law. The posted solution has the row given here, $\neg(\neg P \lor Q) \mapsto P \land \neg Q$. Trust the definitions over the prose, and check the prose by working one example by hand.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w2n4}
+Two files hold this code: the posted solutions, \code{recitation2-solutions.rkt}, and my working copy, \code{recitation2.rkt}. The code is the same in both, up to comments and line breaks; my copy adds review paragraphs comparing my first attempt with the solution.
+\end{movedcodenote}
+

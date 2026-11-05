@@ -1,0 +1,19 @@
+\section{Notes on the Code}
+\label{sec:codenotes1}
+
+\begin{movedcodenote}{w1n1}
+Slide~10, on the functional versus imperative dichotomy, says ``functional'' vs.\ ``interpreted''; from its title and the rest of the slide, ``imperative'' is meant.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w1n2}
+The expected values in this section and the next are the tests at the end of \code{lec1.rkt}, a \code{(module+ test ...)} block of \code{check-equal?} tests from \code{rackunit}, for example \rkt|(check-equal? (fact-tail 5) 120)|. The file's comments write the traces with \code{=} between steps; these notes use tables.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w1n3}
+The handout's problem statement writes the call as \code{(safe-to-scroll v l d)}, while the code takes \code{(v d l)}. The code and its test agree with each other, so the order is \code{(v d l)}.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w1n4}
+These notes follow the posted \code{recitation1-solutions.rkt}. The copy written during recitation, \code{recitation1.rkt}, differs in names and in more tests: it calls the helper \code{enter-before-switch?} instead of \code{will-enter}; it defines \code{is-even?} and writes \code{all-even-map} as \rkt|(all (map is-even? l))|; and it calls the tail-recursive helper \code{reverse-tail} and its wrapper \code{reverse}, which shadows Racket's built-in \code{reverse}.
+\end{movedcodenote}
+

@@ -10,7 +10,7 @@ A \code{let} names one value. It cannot name a \emph{computation} that we then r
 ((lambda x (+ x 1)) 5)          ; expected 6
 \end{lstlisting}
 
-\emph{Idea.} Two new forms. Every function takes exactly one argument; several arguments can be simulated by currying (\Cref{sec:hof}, where a function returns a function that takes the next argument). The parameter is written without parentheses, \code{(lambda x e)} instead of Racket's \code{(lambda (x) e)}, to keep the parser simple.
+\emph{Idea.} Two new forms. Every function takes exactly one argument; several arguments can be simulated by currying (\secref{sec:hof}, where a function returns a function that takes the next argument). The parameter is written without parentheses, \code{(lambda x e)} instead of Racket's \code{(lambda (x) e)}, to keep the parser simple.
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -24,7 +24,7 @@ syntax & meaning & abstract syntax \\
 The pair works like \code{letC} and \code{idC}: \code{lambdaC} introduces a name, the parameter, which is a binder in the body.
 
 \emph{Code.} Compared with \Cref{sec:letsubst}: two new variants, and three new lines in \code{parse}.
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{7,8}}]
 (define-type ArithE
   [numC (n : number)]
   [idC (x : symbol)]
@@ -35,7 +35,7 @@ The pair works like \code{letC} and \code{idC}: \code{lambdaC} introduces a name
   [appC (e1 : ArithE) (e2 : ArithE)])               ;; NEW
 \end{lstlisting}
 In \code{parse}, a list whose head is not \code{+}, \code{*}, \code{let}, or \code{lambda} is an application:
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{7,12,13,15}}]
 (define (parse (s : s-expression)) : ArithE
   (cond
     [(s-exp-number? s) (numC (s-exp->number s))]
@@ -125,12 +125,12 @@ For example, \code{(+ (lambda x x) 1)} now stops with \code{not a number}. This 
 \subsection{Eager Application}
 \label{sec:eagerapp}
 
-\emph{Idea.} We first add functions to the eager interpreter. Application is then \emph{call-by-value}: evaluate the function, evaluate the argument to a value, and substitute that value into the body. \code{let} stays eager in the same way.
+\emph{Idea.} We first add functions to the eager interpreter. Application is then \emph{call-by-value}\index{call-by-value}: evaluate the function, evaluate the argument to a value, and substitute that value into the body. \code{let} stays eager in the same way.
 
 One obstacle: \code{subst-eager} substitutes only numbers, but a value may now be a function. So the interpreter turns the value back into an expression with \code{value->expr}, and substitutes it with \code{subst-lazy}, which substitutes expressions. Nothing about this is lazy, because the expression it receives has already been evaluated.
 
 \emph{Code.} Compared with \code{eval-eager} of \Cref{sec:letsubst}: it returns a \tyname{Value}, \code{+} and \code{*} go through \code{num+} and \code{num*}, \code{letC} converts its value and calls \code{subst-lazy}, and \code{lambdaC} and \code{appC} are new.
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{1,12,14,15}}]
 (define (value->expr (v : Value)) : ArithE                              ;; NEW
   (type-case Value v
     [numV (n) (numC n)]
@@ -162,6 +162,7 @@ One obstacle: \code{subst-eager} substitutes only numbers, but a value may now b
   (let double (lambda x (* 2 x))
     (do-twice double)))                 ; expected 4
 \end{lstlisting}
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
 \toprule
@@ -183,7 +184,9 @@ The result is \code{(numV 4)}.
   (let y 6
     (f 1)))                     ; expected: unbound variable
 \end{lstlisting}
+\keepwithnext
 The right answer is an error: the \code{y} in \code{f} refers to no binding, and Racket rejects the same program with \code{y: unbound identifier}. \code{eval-eager-v2} returns 7:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
 \toprule
@@ -202,14 +205,16 @@ Capture needs a substituted expression with a free name. The lazy \code{let} sub
 \end{keypoint}
 
 \subsubsection{The fix} \code{eval-eager-v3} is \code{eval-eager-v2} with both calls to \code{subst-lazy} replaced by the capture-avoiding \code{subst-lazy-v2} of \Cref{sec:capavoid}, which renames each binder it passes to a fresh name:
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{1,4}}]
     [letC (y e1 e2)                                                      ;; CHANGED
           (eval-eager-v3 (subst-lazy-v2 (value->expr (eval-eager-v3 e1)) y e2))]
     ...
             [funV (x e)                                                  ;; CHANGED
                   (eval-eager-v3 (subst-lazy-v2 (value->expr (eval-eager-v3 e2)) x e))]
 \end{lstlisting}
+\keepwithnext
 Now the program above raises \code{unbound variable}. With \code{g1} and \code{g2} for the gensyms:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
 \toprule
@@ -237,10 +242,10 @@ The renaming is visible if the program returns \code{f} instead of calling it. T
 ((lambda x 5) y)          ; eval-eager-v3: unbound variable
 \end{lstlisting}
 
-\emph{Idea.} Make application lazy, just like the lazy \code{let} of \Cref{sec:lazy}: substitute the argument \code{e2} into the body unevaluated. This is called \emph{call-by-name}. The course page notes that this version (\code{lec4d.rkt}) was not done in class.
+\emph{Idea.} Make application lazy, just like the lazy \code{let} of \Cref{sec:lazy}: substitute the argument \code{e2} into the body unevaluated. This is called \emph{call-by-name}\index{call-by-name}. The course page notes that this version (\code{lec4d.rkt}) was not done in class.
 
 \emph{Code.} Compared with \code{eval-eager-v3}: \code{letC} and \code{appC} substitute \code{e1} and \code{e2} without evaluating them, so \code{value->expr} is no longer needed. The function position \code{e1} of an application is still evaluated, because we must know which function to call.
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{7,11}}]
 (define (eval-lazy-v2 (e : ArithE)) : Value
   (type-case ArithE e
     [numC (n) (numV n)]
@@ -287,6 +292,7 @@ program & result \\
 \end{lstlisting}
 
 \emph{Walkthrough.} With \code{eval-lazy-v2}, and, for contrast, with \code{subst-lazy} in its place (a hand trace; no interpreter in the code combines lazy application with \code{subst-lazy}):
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.3\linewidth}@{}}
 \toprule
@@ -317,13 +323,4 @@ program & \code{eval-eager-v3} & \code{eval-lazy-v2} \\
 \end{center}
 The last row is the last test of \code{lec4d.rkt}; the eager entry follows from the \code{eval-eager-v3} trace above, with 2 for 6. Racket, like most languages, is call-by-value.
 
-\begin{codenote}
-These notes follow \code{lec4.rkt}. The posted files differ as follows.
-\begin{itemize}
-  \item \code{lec4b.rkt} to \code{lec4d.rkt} write \tyname{Expr} for \tyname{ArithE} and \code{lambdaV} for \code{funV}, and each file has a single \code{subst} and \code{eval}: \code{eval-eager-v2} is \code{lec4b}'s \code{eval}, \code{eval-eager-v3} is \code{lec4c}'s, and \code{eval-lazy-v2} is \code{lec4d}'s. \code{lec4d.rkt} writes \code{val->expr} for \code{value->expr}.
-  \item \code{lec4b.rkt}'s \code{subst} takes a \tyname{Value} and converts it with \code{value->expr} at the \code{idC} case, instead of converting before the call. The result is the same.
-  \item The posted \code{eval}s have no \code{num+}, \code{num*}, or \code{"not a function"} branch: they apply \code{numV-n}, \code{lambdaV-x}, and \code{lambdaV-e} directly, so \code{(+ (lambda x x) 1)} and \code{(5 3)} stop inside those accessors instead of with the messages above.
-  \item \code{lec4b.rkt} notes that in class the \code{(let f (lambda x (+ x y)) (let y 6 (f 1)))} example was missing a parenthesis, so the demo failed for an unrelated reason.
-  \item In \code{lec4.rkt}, the number-only \code{eval-eager} and \code{eval-lazy} keep \code{lambdaC} and \code{appC} cases that raise \code{"TODO: lambda"}.
-\end{itemize}
-\end{codenote}
+\codenotemark{w4n4}

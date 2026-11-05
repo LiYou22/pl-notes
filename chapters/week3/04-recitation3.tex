@@ -1,7 +1,7 @@
 \section{Recitation 3: Typed Boolean Expressions and Pattern Matching}
 \label{sec:rec3}
 
-This section has two halves. Part~A redoes, in \code{plai-typed}, the two programs of Recitation~2 (\Cref{sec:rec2}): an evaluator for Boolean expressions and an optimizer that pushes negations down with De Morgan's laws. The point is to see what the type checker buys. Part~B returns to plain Racket and studies \code{match}: literal patterns, wildcards, and taking lists apart.
+This section has two halves. Part~A redoes, in \code{plai-typed}, the two programs of Recitation~2 (\secref{sec:rec2}): an evaluator for Boolean expressions and an optimizer that pushes negations down with De Morgan's laws. The point is to see what the type checker buys. Part~B returns to plain Racket and studies \code{match}: literal patterns, wildcards, and taking lists apart.
 
 \subsection{Part A: Boolean Expressions, Typed}
 
@@ -22,24 +22,10 @@ This section has two halves. Part~A redoes, in \code{plai-typed}, the two progra
 A leaf holds a \code{boolean}. Every other variant holds subexpressions of type \tyname{bexp-b}, which makes the type recursive.
 
 \begin{exercise}[Typed evaluator]
+\label{ex:r3s1}
 Implement \code{evaluate-bexp-b} with \code{type-case}.
+\solnlink{r3s1}
 \end{exercise}
-\begin{solution}
-\code{type-case} plays the role that \code{match} played in Recitation~2. One clause per variant, and a recursive call wherever the type mentions \tyname{bexp-b}:
-\begin{lstlisting}
-(define (evaluate-bexp-b [b : bexp-b]) : boolean
-  (type-case bexp-b b
-    [leaf-node-b (v) v]
-    [and-node-b (b1 b2) (and (evaluate-bexp-b b1) (evaluate-bexp-b b2))]
-    [or-node-b (b1 b2) (or (evaluate-bexp-b b1) (evaluate-bexp-b b2))]
-    [not-node-b (b1) (not (evaluate-bexp-b b1))]))
-
-(test (evaluate-bexp-b (leaf-node-b #t)) #t)
-(test (evaluate-bexp-b (and-node-b (leaf-node-b #t) (leaf-node-b #f))) #f)
-(test (evaluate-bexp-b (not-node-b (or-node-b (leaf-node-b #f) (leaf-node-b #f)))) #t)
-\end{lstlisting}
-The \code{not-node-b} clause names its field \code{b1} although \code{define-type} calls it \code{b}; \code{type-case} binds fields by position, so this is fine. \code{test} is \code{plai-typed}'s version of \code{check-expect}, and \rkt|(print-only-errors true)| at the top of the file makes passing tests silent. The shape is the same as the calculator's \code{eval} (\Cref{sec:calc}): our language's \emph{and} is implemented by Racket's \code{and}, its \emph{or} by \code{or}, and its \emph{not} by \code{not}.
-\end{solution}
 
 \subsubsection{What do the types buy us?} Both mistakes from the start of Part~A are now caught before anything runs.
 \begin{enumerate}[label=(\alph*)]
@@ -81,34 +67,10 @@ The optimizer \code{demorgan-opt} pushes every negation down until it sits direc
 \]
 
 \begin{exercise}[Port \code{demorgan-opt} to \code{plai-typed}]
+\label{ex:r3s2}
 Rewrite the optimizer of Recitation~2 for the type \tyname{bexp}.
+\solnlink{r3s2}
 \end{exercise}
-\begin{solution}
-The Recitation~2 version used \code{match}, which can name a nested pattern directly, such as \rkt|(not-node (and-node b1 b2))|. A \code{type-case} clause takes apart only the \emph{outermost} constructor. So the \code{not-node} clause needs a second \code{type-case}, on the expression being negated:
-\begin{lstlisting}
-(define (demorgan-opt [b : bexp]) : bexp
-  (type-case bexp b
-    [leaf-node (v) (leaf-node v)]
-    [and-node (b1 b2) (and-node (demorgan-opt b1) (demorgan-opt b2))]
-    [or-node (b1 b2) (or-node (demorgan-opt b1) (demorgan-opt b2))]
-    [not-node (b1)
-      (type-case bexp b1
-        [leaf-node (v) (not-node (leaf-node v))]
-        [and-node (b2 b3) (or-node (demorgan-opt (not-node b2))
-                                   (demorgan-opt (not-node b3)))]
-        [or-node (b2 b3) (and-node (demorgan-opt (not-node b2))
-                                   (demorgan-opt (not-node b3)))]
-        [not-node (b2) (demorgan-opt b2)])]))
-\end{lstlisting}
-The inner \code{type-case}, clause by clause:
-\begin{itemize}
-  \item $\neg v$: a negated variable is already as far down as a negation can go. Keep it.
-  \item $\neg(b_2 \land b_3)$: apply De Morgan, giving $\neg b_2 \lor \neg b_3$. Each new negation may still sit on top of a compound expression, so each is optimized again.
-  \item $\neg(b_2 \lor b_3)$: the same, with $\land$ and $\lor$ swapped.
-  \item $\neg\neg b_2$: the two negations cancel. The result is \rkt|(demorgan-opt b2)|, not just \code{b2}, because \code{b2} may still contain negations to push down.
-\end{itemize}
-Both \code{type-case}s are checked for exhaustiveness, so a forgotten shape of negation is now an error before the program runs.
-\end{solution}
 
 The tests use three expressions. Writing $\neg$, $\land$, $\lor$ for \code{not-node}, \code{and-node}, \code{or-node} and $P$ for \rkt|(leaf-node 'P)|, they are $\neg(\neg P \lor Q)$, $\neg\neg P \lor \neg Q$, and $P \lor \neg Q$:
 \begin{lstlisting}
@@ -135,9 +97,7 @@ $P \land \neg Q$ & \\
 \end{center}
 These tests compare trees with plain \code{test}. Recitation~2 needed a hand-written \code{syn-equal?} that compared two bexp trees node by node, because its structs were compared by identity. \code{test} compares \code{define-type} values by structure, so it is enough.
 
-\begin{codenote}
-In the handout \code{recitation3a.rkt}, question~(a) uses the leaf \rkt|(leaf-node-b 's)|; the solutions file uses \rkt|(leaf-node-b 'x)| and \rkt|(leaf-node-b 'y)|, as above. Both are rejected for the same reason.
-\end{codenote}
+\codenotemark{w3n4}
 
 \subsection{Part B: Pattern Matching with \texttt{match}}
 
@@ -166,29 +126,16 @@ So far \code{match} (Racket's pattern-matching form: it compares a value against
 \end{lstlisting}
 
 \begin{exercise}[Fibonacci with \code{match}]
+\label{ex:r3s3}
 Rewrite \code{fibonacci-if} using \code{match}.
+\solnlink{r3s3}
 \end{exercise}
-\begin{solution}
-One line per case, and the structure stays flat:
-\begin{lstlisting}
-(define (fibonacci x)
-  (match x
-    [0 0]
-    [1 1]
-    [_ (+ (fibonacci (- x 1)) (fibonacci (- x 2)))]))
-
-(check-expect (fibonacci 1) 1)
-(check-expect (fibonacci 10) 55)
-(check-expect (fibonacci 10) (fibonacci-if 10))
-\end{lstlisting}
-\end{solution}
 
 \begin{exercise}[What is \code{else}?]
+\label{ex:r3s4}
 \code{[else ...]} often appears as the last clause of a \code{match}. Predict \rkt|(match 5 [else else])|.
+\solnlink{r3s4}
 \end{exercise}
-\begin{solution}
-It is \code{5}. Inside a \code{match} pattern, \code{else} is a \emph{pattern variable}, like \code{x}: a plain name that matches anything and is bound to what it matched. So here \code{else} is bound to 5, and the clause body \code{else} returns it. That is why \code{[else ...]} happens to work as a catch-all. But it works by accident, and it quietly binds a variable named \code{else} in the body. Use \code{\_} instead.
-\end{solution}
 
 \subsubsection{Destructuring lists} Patterns can take lists apart. Two attempts at ``the third element of a list'':
 \begin{lstlisting}
@@ -204,9 +151,102 @@ It is \code{5}. Inside a \code{match} pattern, \code{else} is a \emph{pattern va
 \end{lstlisting}
 
 \begin{exercise}[Predict]
+\label{ex:r3s5}
 On which inputs do the two functions behave differently, and why?
+\solnlink{r3s5}
 \end{exercise}
-\begin{solution}
+
+\begin{exercise}[Fix \code{my-third}]
+\label{ex:r3s6}
+Make \code{my-third} return the third element of any list with at least three elements and raise an error otherwise, using a \code{list} pattern. Hint: inside a \code{list} pattern, \code{\_ ...} matches zero or more remaining elements.
+\solnlink{r3s6}
+\end{exercise}
+
+\codenotemark{w3n5}
+
+\subsection{\texttt{match} vs.\ \texttt{type-case}}
+
+The two halves used two tools for taking values apart. Each is strong where the other is weak:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & \code{match} & \code{type-case} \\
+\midrule
+language & \code{racket} & \code{plai-typed} \\
+nested patterns & yes: \rkt|(not-node (and-node b1 b2))| & no: one level; nest another \code{type-case} \\
+literals, wildcards, lists & yes & only \code{else} \\
+missing case & run-time error, only if reached & rejected before the program runs \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\code{match} is more expressive. \code{type-case} is more limited, and in exchange it can check, before anything runs, that every variant is handled. Recitation~4 (\secref{sec:rec4}) implements a small \code{match} form inside our own interpreter.
+
+\subsection{Solutions}
+
+\begin{solution}[r3s1]
+\code{type-case} plays the role that \code{match} played in Recitation~2. One clause per variant, and a recursive call wherever the type mentions \tyname{bexp-b}:
+\begin{lstlisting}
+(define (evaluate-bexp-b [b : bexp-b]) : boolean
+  (type-case bexp-b b
+    [leaf-node-b (v) v]
+    [and-node-b (b1 b2) (and (evaluate-bexp-b b1) (evaluate-bexp-b b2))]
+    [or-node-b (b1 b2) (or (evaluate-bexp-b b1) (evaluate-bexp-b b2))]
+    [not-node-b (b1) (not (evaluate-bexp-b b1))]))
+
+(test (evaluate-bexp-b (leaf-node-b #t)) #t)
+(test (evaluate-bexp-b (and-node-b (leaf-node-b #t) (leaf-node-b #f))) #f)
+(test (evaluate-bexp-b (not-node-b (or-node-b (leaf-node-b #f) (leaf-node-b #f)))) #t)
+\end{lstlisting}
+The \code{not-node-b} clause names its field \code{b1} although \code{define-type} calls it \code{b}; \code{type-case} binds fields by position, so this is fine. \code{test} is \code{plai-typed}'s version of \code{check-expect}, and \rkt|(print-only-errors true)| at the top of the file makes passing tests silent. The shape is the same as the calculator's \code{eval} (\Cref{sec:calc}): our language's \emph{and} is implemented by Racket's \code{and}, its \emph{or} by \code{or}, and its \emph{not} by \code{not}.
+\end{solution}
+
+\begin{solution}[r3s2]
+The Recitation~2 version used \code{match}, which can name a nested pattern directly, such as \rkt|(not-node (and-node b1 b2))|. A \code{type-case} clause takes apart only the \emph{outermost} constructor. So the \code{not-node} clause needs a second \code{type-case}, on the expression being negated:
+\begin{lstlisting}
+(define (demorgan-opt [b : bexp]) : bexp
+  (type-case bexp b
+    [leaf-node (v) (leaf-node v)]
+    [and-node (b1 b2) (and-node (demorgan-opt b1) (demorgan-opt b2))]
+    [or-node (b1 b2) (or-node (demorgan-opt b1) (demorgan-opt b2))]
+    [not-node (b1)
+      (type-case bexp b1
+        [leaf-node (v) (not-node (leaf-node v))]
+        [and-node (b2 b3) (or-node (demorgan-opt (not-node b2))
+                                   (demorgan-opt (not-node b3)))]
+        [or-node (b2 b3) (and-node (demorgan-opt (not-node b2))
+                                   (demorgan-opt (not-node b3)))]
+        [not-node (b2) (demorgan-opt b2)])]))
+\end{lstlisting}
+The inner \code{type-case}, clause by clause:
+\begin{itemize}
+  \item $\neg v$: a negated variable is already as far down as a negation can go. Keep it.
+  \item $\neg(b_2 \land b_3)$: apply De Morgan, giving $\neg b_2 \lor \neg b_3$. Each new negation may still sit on top of a compound expression, so each is optimized again.
+  \item $\neg(b_2 \lor b_3)$: the same, with $\land$ and $\lor$ swapped.
+  \item $\neg\neg b_2$: the two negations cancel. The result is \rkt|(demorgan-opt b2)|, not just \code{b2}, because \code{b2} may still contain negations to push down.
+\end{itemize}
+Both \code{type-case}s are checked for exhaustiveness, so a forgotten shape of negation is now an error before the program runs.
+\end{solution}
+
+\begin{solution}[r3s3]
+One line per case, and the structure stays flat:
+\begin{lstlisting}
+(define (fibonacci x)
+  (match x
+    [0 0]
+    [1 1]
+    [_ (+ (fibonacci (- x 1)) (fibonacci (- x 2)))]))
+
+(check-expect (fibonacci 1) 1)
+(check-expect (fibonacci 10) 55)
+(check-expect (fibonacci 10) (fibonacci-if 10))
+\end{lstlisting}
+\end{solution}
+
+\begin{solution}[r3s4]
+It is \code{5}. Inside a \code{match} pattern, \code{else} is a \emph{pattern variable}, like \code{x}: a plain name that matches anything and is bound to what it matched. So here \code{else} is bound to 5, and the clause body \code{else} returns it. That is why \code{[else ...]} happens to work as a catch-all. But it works by accident, and it quietly binds a variable named \code{else} in the body. Use \code{\_} instead.
+\end{solution}
+
+\begin{solution}[r3s5]
 The two patterns look alike but match different lists:
 \begin{itemize}
   \item \rkt|(list a b c d)| matches a list of \emph{exactly} four elements.
@@ -238,10 +278,7 @@ input & \code{my-third} & \code{other-third} \\
 \code{my-third} is right only on four-element lists, and when it is wrong it does not fail: the fallback \rkt|[_ x]| hands back its input, so the caller gets a list or a number where it expected the third element. This is the same kind of silent wrong answer as the calculator's \code{parse} (\Cref{sec:calc}), which turned \code{'(+ 1 2 3)} into $1 + 2$. Raising an error, as \code{other-third} does, is better.
 \end{solution}
 
-\begin{exercise}[Fix \code{my-third}]
-Make \code{my-third} return the third element of any list with at least three elements and raise an error otherwise, using a \code{list} pattern. Hint: inside a \code{list} pattern, \code{\_ ...} matches zero or more remaining elements.
-\end{exercise}
-\begin{solution}
+\begin{solution}[r3s6]
 ``At least three, and I want the third'':
 \begin{lstlisting}
 (define (my-third-fixed x)
@@ -255,24 +292,3 @@ Make \code{my-third} return the third element of any list with at least three el
 \end{lstlisting}
 This matches the same lists as \code{other-third}'s nested \code{cons} pattern, and is easier to read.
 \end{solution}
-
-\begin{codenote}
-The handout \code{recitation3b.rkt} names the \code{if} versions \code{factorial2} and \code{fibonacci2}; the solutions file, which these notes follow, names them \code{factorial-if} and \code{fibonacci-if}.
-\end{codenote}
-
-\subsection{\texttt{match} vs.\ \texttt{type-case}}
-
-The two halves used two tools for taking values apart. Each is strong where the other is weak:
-\begin{center}
-\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
-\toprule
- & \code{match} & \code{type-case} \\
-\midrule
-language & \code{racket} & \code{plai-typed} \\
-nested patterns & yes: \rkt|(not-node (and-node b1 b2))| & no: one level; nest another \code{type-case} \\
-literals, wildcards, lists & yes & only \code{else} \\
-missing case & run-time error, only if reached & rejected before the program runs \\
-\bottomrule
-\end{tabularx}
-\end{center}
-\code{match} is more expressive. \code{type-case} is more limited, and in exchange it can check, before anything runs, that every variant is handled. Recitation~4 (\Cref{sec:rec4}) implements a small \code{match} form inside our own interpreter.

@@ -8,7 +8,7 @@ Version~5a evaluates \code{e1} of a \code{let} right away (eager). Week~4 also h
 \emph{Idea.} The binding holds the unevaluated \code{e1}. When the name is used, look up that expression and evaluate it then.
 
 Compared with 5a (\code{lecture5b.rkt}): a binding holds an expression instead of a number, \code{lookup} returns that expression, and the \code{letC} and \code{idC} clauses change. The other clauses are the same.
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{2,4,12,13}}]
 (define-type Binding
   [bind (name : symbol) (defn : Expr)])                   ;; CHANGED
 
@@ -40,7 +40,9 @@ Compared with 5a (\code{lecture5b.rkt}): a binding holds an expression instead o
 \begin{lstlisting}
 (let x 1 (let y x (let x 2 (+ y y))))     ; expected (substitution): 2
 \end{lstlisting}
+\keepwithnext
 When \code{y} is defined, the only \code{x} in scope is \code{x=1}, so \code{y} means 1 and the answer should be $1+1 = 2$. In the trace, \code{y=x} means that \code{y} is bound to the \emph{expression} \code{x}, not to a value:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.3\linewidth}l>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -101,7 +103,7 @@ Under \emph{lexical} (static) scope, the binding a name refers to is determined 
 \end{definition}
 In \code{(let x 1 (let y x (let x 2 (+ y y))))}, the \code{x} stored in \code{y} is the outer \code{x} lexically, because that is the binder around it in the text. Dynamically it is the inner \code{x}, because \code{x=2} is the most recent binding when \code{y} is used. (The lecture code calls this definition ``slightly informal; we could give a more precise definition''.)
 \begin{itemize}
-  \item Capture-avoiding substitution gives lexical scope. It replaces a name inside its binder's body at the moment the binder is processed, so a name can only be replaced by the value of its own binder. (Capturing substitution can give the dynamic answers, \Cref{sec:capture}.)
+  \item Capture-avoiding substitution gives lexical scope. It replaces a name inside its binder's body at the moment the binder is processed, so a name can only be replaced by the value of its own binder. (Capturing substitution can give the dynamic answers, \secref{sec:capture}.)
   \item \code{eval-env1} gives dynamic scope. It evaluates the stored expression in whatever environment exists when the name is used, and by then other bindings may have been pushed.
 \end{itemize}
 
@@ -114,7 +116,7 @@ Under dynamic scope, renaming a local variable can change what \emph{other} code
 \emph{Idea.} The stored expression must be evaluated in the environment where it was \emph{written}, that is, the environment of its \code{let}. So save that environment in the binding, next to the expression.
 
 Compared with 5b (\code{lecture5c.rkt}): a binding gets a field \code{env}, \code{lookup} returns the whole binding, and the \code{letC} and \code{idC} clauses change. The other clauses are the same.
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{2,4,12,14}}]
 (define-type Binding
   [bind (name : symbol) (env : Env) (defn : Expr)])       ;; CHANGED: + env
 
@@ -136,6 +138,7 @@ Compared with 5b (\code{lecture5c.rkt}): a binding gets a field \code{env}, \cod
 \code{letC} stores \code{env}, the environment of the \code{let}, alongside \code{e1}. \code{idC} evaluates the stored expression in the stored environment, not the current one. The types are now mutually recursive: a \tyname{Binding} contains an \tyname{Env}, which is a list of \tyname{Binding}s.
 
 \subsubsection{Walkthrough} The same program, \code{(let x 1 (let y x (let x 2 (+ y y))))}. Saved environments nest, so we name them: $E_0$, $E_1$, \ldots, and write a binding as \code{y=}$\langle$\code{x}, $E_1\rangle$, meaning ``\code{y} is the expression \code{x}, to be evaluated in $E_1$''.
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.25\linewidth}l>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -165,6 +168,4 @@ In the last one, \code{x}'s expression \code{y} is evaluated in \code{x}'s saved
 Run stored code in the environment where it was \emph{written}, not where it is \emph{used}. The pair (expression, environment) is the tool for this. \Cref{sec:closures} needs the same pair again for functions, where it is called a closure.
 \end{keypoint}
 
-\begin{codenote}
-\code{lecture5b.rkt} defines only attempt~1 and \code{lecture5c.rkt} only attempt~2; both keep the same names \tyname{Binding} and \code{lookup} with different types. The test \code{(let x (+ y y) 10)} is not in the posted files; it is one of the tests in the student's \code{lec5.rkt}, where the two versions are called \code{eval-lazy-env1} and \code{eval-lazy-env2}.
-\end{codenote}
+\codenotemark{w5n3}

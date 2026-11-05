@@ -1,7 +1,7 @@
 \section{The Problem of Recursion}
 \label{sec:recproblem}
 
-Our language has functions but no way for a function to call itself. This section adds two forms that recursion needs, shows why \code{let} cannot be used to define a recursive function under lexical scope, and gives a first implementation. The starting point is the closure interpreter of week~5 (\Cref{sec:closures}, where a \code{lambda} evaluates to a closure that saves the environment it was written in).
+Our language has functions but no way for a function to call itself. This section adds two forms that recursion needs, shows why \code{let} cannot be used to define a recursive function under lexical scope, and gives a first implementation. The starting point is the closure interpreter of week~5 (\secref{sec:closures}, where a \code{lambda} evaluates to a closure that saves the environment it was written in).
 
 \subsection{Two New Forms}
 
@@ -19,7 +19,7 @@ Our language has functions but no way for a function to call itself. This sectio
 \end{itemize}
 
 \emph{Code.} \code{lecture7a.rkt}. Compared with the closure interpreter of week~5: two new \tyname{Expr} variants, two new parser lines, and a new \code{if0C} clause. The evaluation case for \code{recC} is still missing; it falls into an \code{else} that raises \code{"Not implemented"}.
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{9,10}}]
 (define-type Expr
   [numC (n : number)]
   [plusC (e1 : Expr) (e2 : Expr)]
@@ -57,6 +57,7 @@ Our language has functions but no way for a function to call itself. This sectio
 Under lexical scope this stops with \code{lookup: No binding found}.
 
 \emph{Walkthrough.} Follow the environments:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\textwidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.3\textwidth}@{}}
 \toprule
@@ -72,7 +73,7 @@ step & what happens & environment \\
 \end{center}
 The binding of \code{fact} made in step~3 exists, but it is in the environment of the \code{let}'s body, not in the environment the closure saved in step~2.
 
-Under dynamic scope (\Cref{sec:dynscope}, where a function body runs in the environment of the \emph{call}), the same program works: at the call \code{(fact 5)}, \code{fact} is bound. This is no reason to return to dynamic scope. We want recursion and lexical scope together.
+Under dynamic scope (\secref{sec:dynscope}, where a function body runs in the environment of the \emph{call}), the same program works: at the call \code{(fact 5)}, \code{fact} is bound. This is no reason to return to dynamic scope. We want recursion and lexical scope together.
 
 \subsection{A First Solution: \code{recV}}
 
@@ -81,7 +82,7 @@ Under dynamic scope (\Cref{sec:dynscope}, where a function body runs in the envi
 \emph{Idea.} Wait until the function is called. At the call, the function value already exists: it is the value being applied. So application can bind the function's own name to it, right then, before running the body. For this, the function value must remember its own name.
 
 \emph{Code.} \code{lecture7b.rkt}. Compared with \code{lecture7a.rkt}: a new \tyname{Value} variant \code{recV}, which holds the closure's fields plus the name \code{f}; a \code{recC} clause; and an \code{appC} clause that now checks which kind of function it is applying. Everything else is the same.
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{4,6,7}}]
 (define-type Value
   [numV (n : number)]
   [closV (env : Env) (x : symbol) (e : Expr)]
@@ -108,6 +109,7 @@ Under dynamic scope (\Cref{sec:dynscope}, where a function body runs in the envi
 \end{itemize}
 
 \emph{Walkthrough.} The lecture's first test is \code{((rec fact x (if0 x 1 (* x (fact (+ x -1))))) 5)}, which gives 120. With argument 2 instead of 5, to keep the table short, and writing \code{R} for the \code{recV} that the \code{rec} evaluates to:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -138,6 +140,4 @@ Here the name the body uses for itself, \code{f}, differs from the name the rest
 A closure cannot contain itself when it is created. \code{recV} avoids the problem by binding the function's name at each \emph{call}, when the function value already exists.
 \end{keypoint}
 
-\begin{codenote}
-In \code{lecture7b.rkt}, the \code{recV} case adds \code{f} on top of \code{x}, so in \code{(rec g g \ldots)} the name \code{g} in the body means the function. The \emph{live-coded copy} \code{lec7.rkt} (defined in the reading list at the start of \Cref{ch:week7}) adds \code{x} on top instead, so there the parameter wins, as it does in Racket's \code{(letrec ([g (lambda (g) \ldots)]) \ldots)}. The two orders differ only when \code{f} and \code{x} are the same name. These notes follow \code{lecture7b.rkt}.
-\end{codenote}
+\codenotemark{w7n1}

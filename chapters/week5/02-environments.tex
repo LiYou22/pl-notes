@@ -50,7 +50,7 @@ From here on the expression type is called \tyname{Expr} rather than \tyname{Ari
 \subsection{The Data Structure}
 
 \begin{definition}[Environment]
-An \emph{environment} is a mapping from names to values. Here it is a list of \emph{bindings}, newest first. Looking a name up returns the value of the \emph{first} binding with that name.
+\index{environment}An \emph{environment} is a mapping from names to values. Here it is a list of \emph{bindings}, newest first. Looking a name up returns the value of the \emph{first} binding with that name.
 \end{definition}
 \begin{lstlisting}
 (define-type Binding
@@ -110,6 +110,7 @@ The \code{idC} row is the heart of the change. In the substitution interpreter, 
 \subsection{Traces}
 
 \subsubsection{A single \code{let}} \code{eval} starts with the empty environment:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -125,6 +126,7 @@ step & expression & env & value \\
 \end{center}
 
 \subsubsection{Shadowing comes for free} The new binding goes on the front, and \code{lookup} returns the first match, so an inner binding hides an outer one of the same name (\Cref{fig:envstack}):
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -163,6 +165,7 @@ Substitution needed an explicit test for this: \code{subst} stops at an inner \c
 \begin{lstlisting}
 (+ (let x 5 (+ 3 x)) x)       ; expected: lookup: No binding found
 \end{lstlisting}
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -227,6 +230,4 @@ The last program checks that \code{e1} is evaluated in the \emph{outer} environm
 Each binding in the environment is a substitution that has been \emph{postponed} until the name is reached. Instead of copying 5 into every \code{x} of the body up front, \code{eval-env} remembers \code{x=5} and fills it in on demand. For this language the two interpreters agree. Substitution is the reference: when a later environment interpreter disagrees with it, the environment interpreter has a scope bug.
 \end{keypoint}
 
-\begin{codenote}
-These notes follow the professor's posted files \code{lecture5a.rkt} to \code{lecture5e.rkt}, with their identifiers (\code{eval-env1}, \code{eval2}, \code{lambdaV}, \ldots). The student's live copy \code{lec5.rkt} puts all versions in one file with one expression type, so it renames them: \code{eval-lazy-env1} and \code{eval-lazy-env2} for 5b and 5c, \code{eval-clos} for 5e, and its \tyname{Binding} holds a \tyname{Value} already in 5a. Some extra tests quoted in these notes, such as \code{(+ (let x 5 (+ 3 x)) x)}, come from \code{lec5.rkt}.
-\end{codenote}
+\codenotemark{w5n2}

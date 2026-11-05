@@ -38,7 +38,7 @@ Mixing the two forms is not another way to write \code{square}: \rkt|(define (f 
 \emph{Idea.} The function value carries the bindings it needs. When \rkt|(make-adder 2)| runs, \code{x} is 2, and the \code{lambda} it returns keeps \code{x} $=$ 2 together with its code.
 
 \begin{definition}[Closure]
-A \emph{closure} is a function value together with the bindings of the variables it uses from the code around it. For example, \code{add2} is the code \rkt|(lambda (y) (+ x y))| together with the binding \code{x} $=$ 2.
+\index{closure}A \emph{closure} is a function value together with the bindings of the variables it uses from the code around it. For example, \code{add2} is the code \rkt|(lambda (y) (+ x y))| together with the binding \code{x} $=$ 2.
 \end{definition}
 
 \begin{center}
@@ -74,7 +74,9 @@ A \emph{higher-order function} takes a function as an argument or returns one. \
     [(empty? l) '()]
     [else (cons (f (first l)) (my-map f (rest l)))]))
 \end{lstlisting}
+\keepwithnext
 \rkt|(my-map add1 '(1 2 3))|, one row per call, read from the bottom up (\code{add1} adds 1):
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -166,7 +168,9 @@ With a \code{combine} such as \code{+}, \code{*}, or \code{max}, where neither g
     [(empty? l) base]
     [else (my-foldl combine (combine base (first l)) (rest l))]))
 \end{lstlisting}
+\keepwithnext
 \rkt|(my-foldl + 0 '(1 2 3 4 5))|. Nothing is pending; at every call the accumulator is a number and the list is shorter:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -189,7 +193,9 @@ call & \code{base} & \code{l} & next \code{base} \\
     [(empty? l) base]
     [else (combine (first l) (my-foldr combine base (rest l)))]))
 \end{lstlisting}
+\keepwithnext
 \rkt|(my-foldr + 0 '(1 2 3 4 5))|. In the table, \code{\_} marks the place where the result of the remaining call will go:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -241,6 +247,4 @@ So \rkt|(my-foldr cons '() '(1 2 3))| gives back \code{'(1 2 3)}: it copies the 
 The \code{combine} of \code{my-foldl} is called as \code{(combine acc elem)}, accumulator first. Racket's built-in \code{foldl} calls \code{(combine elem acc)}, element first. So (not in the lecture code) Racket's \rkt|(foldl - 0 '(1 2 3))| computes $3-(2-(1-0)) = 2$, not $-6$. Check the order before passing a \code{combine} to the built-in.
 \end{pitfall}
 
-\begin{codenote}
-In \code{lec2.rkt}, the two fold versions of \code{map} and \code{filter} appear only in a comment, under the names \code{my-map} and \code{my-filter}. The notes call them \code{map-as-fold} and \code{filter-as-fold}, so they do not clash with the recursive versions.
-\end{codenote}
+\codenotemark{w2n1}

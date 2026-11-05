@@ -12,7 +12,7 @@ Assigned reading and resources (course page):
 Further reading:
 \begin{itemize}
   \item \cite{SICP} Section 3.2 (The Environment Model of Evaluation), for the same idea drawn as frames and pointers.
-  \item \cite{Scott} Chapter 3 (Names, Scopes, and Bindings), for static and dynamic scope with assignment and for macros (\Cref{sec:rec5}).
+  \item \cite{Scott} Chapter 3 (Names, Scopes, and Bindings), for static and dynamic scope with assignment and for macros (\secref{sec:rec5}).
   \item \cite{TAPL} Sections 5.1--5.3 (the untyped lambda calculus), optional.
 \end{itemize}
 
@@ -26,11 +26,11 @@ Week~4 implemented names and functions by \emph{substitution}: rewrite the progr
 \end{enumerate}
 This chapter covers:
 \begin{itemize}
-  \item \Cref{sec:substrev}: \code{let} as function application, capture once more, the lambda calculus, and $\alpha$-equivalence;
-  \item \Cref{sec:env}: an environment interpreter for \code{let}, checked against substitution (version 5a);
-  \item \Cref{sec:dynscope}: lazy \code{let} with environments, dynamic scope, and the fix (versions 5b and 5c);
-  \item \Cref{sec:closures}: functions with environments, and closures (versions 5d and 5e);
-  \item \Cref{sec:rec5}: Recitation~5, environments as functions and their cost, one interpreter for both scopes, scope with assignment, and hygienic macros.
+  \item \secref{sec:substrev}: \code{let} as function application, capture once more, the lambda calculus, and $\alpha$-equivalence;
+  \item \secref{sec:env}: an environment interpreter for \code{let}, checked against substitution (version 5a);
+  \item \secref{sec:dynscope}: lazy \code{let} with environments, dynamic scope, and the fix (versions 5b and 5c);
+  \item \secref{sec:closures}: functions with environments, and closures (versions 5d and 5e);
+  \item \secref{sec:rec5}: Recitation~5, environments as functions and their cost, one interpreter for both scopes, scope with assignment, and hygienic macros.
 \end{itemize}
 
 \input{chapters/week5/01-subst-revisited}
@@ -38,3 +38,4 @@ This chapter covers:
 \input{chapters/week5/03-dynamic-scope}
 \input{chapters/week5/04-closures}
 \input{chapters/week5/05-recitation5}
+\input{chapters/week5/99-code-notes}

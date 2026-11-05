@@ -34,9 +34,44 @@ Each chapter covers one week: first the lecture, split into one section per topi
 (fact 2)
 ---> (* 2 (fact 1))
 \end{lstlisting}
-shows one evaluation step per line. In the interpreter chapters, $e$ ranges over expressions of the language being implemented, $\subst{e}{v}{x}$ is $e$ with $v$ substituted for the free occurrences of $x$, and $\FV(e)$ is the set of free variables of $e$. Type names such as \tyname{ArithE} are set in sans serif in prose.
+shows one evaluation step per line. In the interpreter chapters, $e$ ranges over expressions of the language being implemented, $\subst{e}{v}{x}$ is $e$ with $v$ substituted for the free occurrences of $x$, and $\FV(e)$ is the set of free variables of $e$. Type names such as \tyname{ArithE} are set in sans serif in prose. First reading: Problem / Idea / Code and the Key Points. Walkthroughs, Pitfalls and Beyond Lecture boxes are for review.
 
 \tableofcontents
+
+\chapter*{Interpreter Versions at a Glance}
+\addcontentsline{toc}{chapter}{Interpreter Versions at a Glance}
+Each row is taken from the section it points to; an empty cell means that section does not say.
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright}p{0.2\textwidth}l>{\raggedright}X>{\raggedright}p{0.13\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}@{}}
+\toprule
+version / file & section & what it adds & scope & where state lives \\
+\midrule
+\code{lecture3b.rkt} & \ref{sec:calc} & the calculator: parser and interpreter & & none (pure) \\
+\code{eval} with eager \code{let} & \ref{sec:letsubst} & \code{idC}, \code{letC}, eager substitution & & none (pure) \\
+\code{eval-lazy} & \ref{sec:lazy} & lazy substitution & capture can give the dynamic answers & none (pure) \\
+\code{lec4a.rkt} & \ref{sec:capavoid} & capture-avoiding substitution with \code{gensym} & lexical & none (pure) \\
+\code{eval-eager-v3} & \ref{sec:eagerapp} & \code{lambda}, call-by-value application & lexical & none (pure) \\
+\code{eval-lazy-v2} (\code{lec4d.rkt}) & \ref{sec:lambda} & lazy application (call-by-name) & & none (pure) \\
+5a & \ref{sec:env} & environments, eager \code{let}, numbers only & lexical & none (pure) \\
+5b & \ref{sec:dynscope} & lazy \code{let}, attempt 1 & dynamic & none (pure) \\
+5c & \ref{sec:dynscope} & lazy \code{let}, attempt 2 & lexical & none (pure) \\
+5d & \ref{sec:closures} & \code{lambda}, attempt 1 (\code{lambdaV}) & dynamic & none (pure) \\
+5e & \ref{sec:closures} & \code{lambda}, attempt 2 (closures) & lexical & none (pure) \\
+\code{lecture6c.rkt} & \ref{sec:storepass} & boxes, store-passing & lexical & the store, passed into and out of every step \\
+\code{lecture6d.rkt} & \ref{sec:mutvars} & mutable variables with \code{set!} & & the store; the environment maps names to locations \\
+\code{lecture6e.rkt} & \ref{sec:metacirc} & boxes as Racket boxes, functions as Racket functions & lexical & Racket's own boxes \\
+\code{lecture6f.rkt} & \ref{sec:rec6} & 6c written with \code{mret} and \code{mbind} & & the store, threaded by \code{mbind} \\
+\code{lecture7b.rkt} & \ref{sec:recproblem} & \code{if0}, \code{rec} with \code{recV} & lexical & \\
+\code{lecture7e.rkt} & \ref{sec:recboxes} & \code{rec} rewritten into a call to \code{fix} & & the store (backpatching a box) \\
+\code{lec7.rkt} & \ref{sec:recinline} & \code{rec} with \code{fix} inlined, fresh name from \code{gensym} & & the store (backpatching a box) \\
+Recitation 7 & \ref{sec:rec7-interp} & \code{rec} rewritten into a call to \code{Z} & & none: no mutation \\
+Recitation 8 & \ref{sec:rec8} & lambda calculus, normal-order evaluation & & \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\listofdefinitions
+\listofkeypoints
 
 \include{chapters/ch01-week1}
 \include{chapters/ch02-week2}
@@ -46,6 +81,9 @@ shows one evaluation step per line. In the interpreter chapters, $e$ ranges over
 \include{chapters/ch06-week6}
 \include{chapters/ch07-week7}
 \include{chapters/ch08-week8}
+
+\appendix
+\include{chapters/appendix-interpreters}
 
 \begin{thebibliography}{99}
 \bibitem{PLAI} S.~Krishnamurthi. \emph{Programming Languages: Application and Interpretation}, 2nd edition. 2017. \url{https://cs.brown.edu/~sk/Publications/Books/ProgLangs/}
@@ -60,5 +98,7 @@ shows one evaluation step per line. In the interpreter chapters, $e$ ranges over
 \bibitem{ClingerWand} W.~Clinger and M.~Wand. Hygienic macro technology. \emph{Proceedings of the ACM on Programming Languages} 4 (HOPL), 2020. \url{https://doi.org/10.1145/3386330}
 \bibitem{FearOfMacros} G.~Hendershott. \emph{Fear of Macros}. \url{https://www.greghendershott.com/fear-of-macros/}
 \end{thebibliography}
+
+\printindex
 
 \end{document}

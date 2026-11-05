@@ -41,7 +41,7 @@ This is hygiene doing its job, in the first direction of \Cref{sec:hygiene} (a b
 \subsection{Choosing the Context of a Name}
 
 \emph{Idea.} The macro must create an \code{it} that counts as written by the user, and bind that one.
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{4}}]
 (define-syntax (aif stx)
   (syntax-case stx ()
     [(aif test then-e else-e)

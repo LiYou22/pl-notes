@@ -75,6 +75,17 @@
 \RequirePackage{etoolbox}
 \BeforeBeginEnvironment{lstlisting}{\par\nopagebreak\noindent\begin{minipage}{\linewidth}}
 \AfterEndEnvironment{lstlisting}{\end{minipage}\par}
+% Lines marked ;; NEW or ;; CHANGED get a light background: linebackgroundcolor={\hllines{2,5}}
+\RequirePackage{lstlinebgrd}
+\definecolor{diffbg}{HTML}{FFF5C2}
+\newcommand{\hllines}[1]{\renewcommand*{\do}[1]{\ifnum\value{lstnumber}=##1\relax\color{diffbg}\fi}\docsvlist{#1}}
+% \keepwithnext: no page break here, and none at the start of the next
+% center environment (a trace table stays with the program it traces)
+\newif\ifkwn
+\makeatletter
+\newcommand{\keepwithnext}{\par\nopagebreak\global\kwntrue}
+\AtBeginEnvironment{center}{\ifkwn\global\kwnfalse\@beginparpenalty\@M\fi}
+\makeatother
 % REPL transcripts and traces: no keyword highlighting
 \lstdefinestyle{repl}{language={}, basicstyle=\ttfamily\small, frame=leftline, framerule=1.2pt, rulecolor=\color{accent!50}}
 \newcommand{\rkt}{\lstinline[language=Racket,basicstyle=\ttfamily,keywordstyle={}]}
@@ -112,8 +123,9 @@
 \makeatletter\newcommand{\runinpunct}[1]{#1\@addpunct{.}}\makeatother
 \titleformat{\subsubsection}[runin]{\normalfont\normalsize\bfseries}{}{0pt}{\runinpunct}
 
-% Global counter shared by all numbered statements
-\newcounter{stmt}
+% One counter per chapter, shared by all numbered statements (Key Point 7.3)
+\newcounter{stmt}[chapter]
+\renewcommand{\thestmt}{\thechapter.\arabic{stmt}}
 \numberwithin{equation}{chapter}
 \numberwithin{figure}{chapter}
 \numberwithin{table}{chapter}
@@ -128,10 +140,22 @@
   }
 }
 
+% Lists of Key Points and Definitions (front matter); other boxes are not listed
+\makeatletter
+\newcommand{\nmaddtolist}[2]{\ifcsname l@#1\endcsname
+  \addcontentsline{lo#1}{#1}{\protect\numberline{\thestmt}\ifx\relax#2\relax\else#2\fi}\fi}
+\newcommand*{\l@keypoint}{\@dottedtocline{1}{0em}{3.2em}}
+\newcommand*{\l@definition}{\@dottedtocline{1}{0em}{3.2em}}
+\newcommand{\listofkeypoints}{\chapter*{List of Key Points}\@starttoc{lokeypoint}}
+\newcommand{\listofdefinitions}{\chapter*{List of Definitions}\@starttoc{lodefinition}}
+\makeatother
+\RequirePackage{makeidx}
+\makeindex
+
 % \NMboxed{env}{Name}{background}{title color}
 \newcommand{\NMboxed}[4]{%
   \newenvironment{#1}[1][]{%
-    \crefalias{stmt}{#1}\refstepcounter{stmt}%
+    \crefalias{stmt}{#1}\refstepcounter{stmt}\nmaddtolist{#1}{##1}%
     \tcolorbox[nmbox, colback=#3]%
     \setlength{\parindent}{0pt}%
     {\color{#4}\bfseries #2 \thestmt\ifx\relax##1\relax\else\ (##1)\fi}\par\smallskip
@@ -151,7 +175,14 @@
 \NMboxed{keypoint}{Key Point}{thmbg}{thmtitle}
 \NMboxed{pitfall}{Pitfall}{propbg}{proptitle}
 \NMboxed{exercise}{Exercise}{exbg}{extitle}
-\NMboxed{beyond}{Beyond Lecture}{greybg}{black}
+% Key Points, Pitfalls and Exercises are usually short: keep each on one page.
+% Put \nextboxbreakable before one that is too long for that.
+\newif\ifnmbreakable
+\newcommand{\nextboxbreakable}{\global\nmbreakabletrue}
+\newcommand{\nmshortbox}{\ifnmbreakable\global\nmbreakablefalse\else\tcbset{nmbox/.append style={unbreakable}}\fi}
+\AtBeginEnvironment{keypoint}{\nmshortbox}
+\AtBeginEnvironment{pitfall}{\nmshortbox}
+\AtBeginEnvironment{exercise}{\nmshortbox}
 
 % Unboxed statements: bold run-in heading
 % \NMplain{env}{Name}{body font}
@@ -162,12 +193,40 @@
   }{\par\medskip}%
 }
 \NMplain{example}{Example}{}
-\NMplain{remark}{Remark}{}
+% Quieter statements: grey run-in heading, smaller body, no box
+\newcommand{\NMquiet}[2]{%
+  \newenvironment{#1}[1][]{%
+    \par\medskip\crefalias{stmt}{#1}\refstepcounter{stmt}\begingroup\small
+    \noindent{\color{black!60}\bfseries #2 \thestmt\ifx\relax##1\relax\else\ (##1)\fi.}\ %
+  }{\par\endgroup\medskip}%
+}
+\NMquiet{remark}{Remark}
+\NMquiet{beyond}{Beyond Lecture}
 \NMplain{codenote}{Code Note}{}
 \renewcommand{\qedsymbol}{$\square$}
 
-% Solutions to recitation exercises: unnumbered run-in heading
-\newenvironment{solution}{\par\smallskip\noindent{\bfseries\color{extitle}Solution.}\ }{\par\medskip}
+% Code Notes live in "Notes on the Code" at the end of each chapter. \codenotemark{key}
+% takes the note's number at its original place and leaves a quiet link there;
+% \begin{movedcodenote}[title]{key} prints the note under that number.
+\newcommand{\codenotemark}[1]{%
+  \par\crefalias{stmt}{codenote}\refstepcounter{stmt}%
+  \expandafter\xdef\csname cnnum@#1\endcsname{\thestmt}%
+  \expandafter\xdef\csname cnsec@#1\endcsname{\thesection}%
+  \label{cnmark:#1}%
+  {\raggedleft\footnotesize\hyperref[cn:#1]{\color{black!55}$\to$\,Code Note~\thestmt}\par}}
+\newenvironment{movedcodenote}[2][]{%
+  \par\medskip\sloppy\phantomsection\label{cn:#2}%
+  \noindent{\bfseries Code Note \csname cnnum@#2\endcsname\ifx\relax#1\relax\else\ (#1)\fi.}\ %
+  {\footnotesize\hyperref[cnmark:#2]{(\textleftarrow\ Section~\csname cnsec@#2\endcsname, p.~\pageref*{cnmark:#2})}}\ %
+}{\par\medskip}
+
+% Solutions to recitation exercises: unnumbered run-in heading. With a key, the
+% solution sits in the recitation's Solutions subsection and links back to its exercise.
+\newenvironment{solution}[1][]{\par\smallskip\noindent
+  \ifx\relax#1\relax{\bfseries\color{extitle}Solution.}%
+  \else\phantomsection\label{sol:#1}{\bfseries\color{extitle}Solution to \hyperref[ex:#1]{Exercise~\ref*{ex:#1}}.}%
+  \fi\ }{\par\medskip}
+\newcommand{\solnlink}[1]{\par{\raggedleft\footnotesize\hyperref[sol:#1]{$\to$\,Solution, p.~\pageref*{sol:#1}}\par}}
 
 % Cross references
 \RequirePackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
@@ -182,6 +241,9 @@
 \crefname{remark}{Remark}{Remarks}
 \crefname{beyond}{Beyond Lecture}{Beyond Lecture}
 \crefname{codenote}{Code Note}{Code Notes}
+% Cross-chapter section references: ``Section 4.3 (Capture-Avoiding Substitution), p. 75''
+\RequirePackage{nameref}
+\newcommand{\secref}[1]{\Cref{#1} (\nameref{#1}), p.~\pageref*{#1}}
 
 % Notation
 \newcommand{\code}[1]{\texttt{#1}}

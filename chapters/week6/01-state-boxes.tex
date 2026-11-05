@@ -5,7 +5,7 @@ Every interpreter so far has been \emph{pure}: evaluating an expression produced
 
 \subsection{Four New Constructs}
 
-A \emph{box} is a mutable cell. In Racket, \code{(box 0)} makes a cell holding 0, \code{(unbox b)} reads it, and \code{(set-box! b 5)} changes it, so that everyone holding \code{b} sees 5 from then on. We add these to the closure interpreter of week~5 (\Cref{sec:closures}), in which a function value is a closure \code{(closV env x e)}: the parameter \code{x}, the body \code{e}, and the environment \code{env} where the \code{lambda} was evaluated.
+A \emph{box} is a mutable cell. In Racket, \code{(box 0)} makes a cell holding 0, \code{(unbox b)} reads it, and \code{(set-box! b 5)} changes it, so that everyone holding \code{b} sees 5 from then on. We add these to the closure interpreter of week~5 (\secref{sec:closures}), in which a function value is a closure \code{(closV env x e)}: the parameter \code{x}, the body \code{e}, and the environment \code{env} where the \code{lambda} was evaluated.
 
 Compared with that interpreter, \tyname{Expr} gets four new variants, and the parser gets one line for each; nothing else changes yet:
 \begin{center}
@@ -20,7 +20,7 @@ concrete syntax & abstract syntax & meaning \\
 \bottomrule
 \end{tabular}
 \end{center}
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{9,10,11,12}}]
 (define-type Expr
   [numC (n : number)]
   [plusC (e1 : Expr) (e2 : Expr)]
@@ -78,7 +78,7 @@ The body must see the \emph{new} contents, so the answer is $10 + 2 = 12$. Racke
 \subsection{Attempt 1: A Box Holds Its Value}
 
 The simplest representation: a box value contains the value it holds. This is the professor's \code{lecture6b.rkt}, which is deliberately wrong. Compared with the closure interpreter, \tyname{Value} gets a variant \code{boxV}, and \code{eval-env} gets four clauses:
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{4}}]
 (define-type Value
   [numV (n : number)]
   [closV (env : Env) (x : symbol) (e : Expr)]
@@ -103,6 +103,7 @@ Meanwhile the environment still binds the box's name to the old \code{boxV}.
 
 \subsubsection{Walkthrough on \code{ex4}}
 \code{ex4} is \code{(let b (box 0) (begin (begin (set-box! b 1) (set-box! b (+ 1 (unbox b)))) (unbox b)))}.
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -120,6 +121,7 @@ Each \code{set-box!} builds a new box, and \code{begin} throws it away. The name
 
 \subsubsection{Walkthrough on \code{ex5}}
 \code{ex5} is the program above: \code{a} is \code{(box 1)}, \code{f} is \code{(lambda x (+ x (unbox a)))}, and the body is \code{(begin (set-box! a 2) (f 10))}.
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -142,7 +144,9 @@ The closure saved a copy of the box value in step~2. Nothing that happens later 
     (begin (set-box! b 3)
            (unbox a))))          ; expected 3
 \end{lstlisting}
+\keepwithnext
 \code{a} and \code{b} should name the same box, so a change through \code{b} should be visible through \code{a}. In Attempt~1:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule

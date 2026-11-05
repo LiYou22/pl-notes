@@ -13,12 +13,14 @@ Every call is written the same way: an open parenthesis, the function, its argum
 
 \subsection{Defining Functions}
 
-\rkt|(define (name argument ...) body)| gives a name to a function. The body is a single expression (for now; \Cref{sec:sideeffects} allows a sequence):
+\rkt|(define (name argument ...) body)| gives a name to a function. The body is a single expression (for now; \secref{sec:sideeffects} allows a sequence):
 \begin{lstlisting}
 (define (foo x)
   (+ 3 x))
 \end{lstlisting}
+\keepwithnext
 A call is simplified in two steps. First the call is replaced by the body, with the argument in place of \code{x}. Then the body is simplified:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -74,7 +76,9 @@ For factorial, the base case is $x = 0$, with answer 1. The recursive case uses 
     [(= x 0) 1]
     [else (* x (fact (- x 1)))]))
 \end{lstlisting}
+\keepwithnext
 To check a recursive function by hand, rewrite the expression one step at a time. Each row replaces the innermost call of \code{fact} by the clause that \code{cond} picks:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -96,7 +100,7 @@ The \code{*} sits \emph{outside} the recursive call, so no multiplication can ha
 \emph{Problem.} The language has to remember each waiting multiplication in the \code{fact} table above. It keeps one \emph{stack frame}, a record of an unfinished call, for each level, on the \emph{call stack}. So \rkt|(fact n)| needs $n$ frames at once, all waiting until the base case is reached.
 
 \emph{Idea.} Do the multiplying on the way \emph{down} instead. Pass the answer-so-far along as an extra argument, called an \emph{accumulator}, and multiply it before the recursive call. Compared with \code{fact}: \code{fact-helper} has the extra argument \code{acc}, the base case returns \code{acc}, and the multiplication moves into the argument of the recursive call:
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{3,4}}]
 (define (fact-helper x acc)
   (cond
     [(= x 0) acc]                               ;; CHANGED: was 1
@@ -105,12 +109,13 @@ The \code{*} sits \emph{outside} the recursive call, so no multiplication can ha
 (define (fact-tail x)
   (fact-helper x 1))
 \end{lstlisting}
-The accumulator starts at 1, not 0, because 1 is the value that leaves a product unchanged. \code{fact-tail} keeps the interface of \code{fact}, one argument, and hides the starting value of \code{acc}. (\Cref{sec:listsrec}, on lists and accumulators, hides such a helper inside the function with a named \code{let}.)
+The accumulator starts at 1, not 0, because 1 is the value that leaves a product unchanged. \code{fact-tail} keeps the interface of \code{fact}, one argument, and hides the starting value of \code{acc}. (\secref{sec:listsrec}, on lists and accumulators, hides such a helper inside the function with a named \code{let}.)
 
 \begin{definition}[Tail call]
 A call is a \emph{tail call} if it is the last thing the calling function does: its result is returned unchanged, with no work left waiting. Racket guarantees that a tail call reuses the caller's stack frame instead of adding a new one.
 \end{definition}
 In \code{fact-helper}, the recursive call is a tail call: its result is the result of the whole \code{cond}. In \code{fact}, the recursive call is not, because \code{*} still has to use its result. Here is \rkt|(fact-tail 3)|:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}llllll@{}}
 \toprule
@@ -131,6 +136,4 @@ Nothing is ever waiting, because \code{acc} is a finished number at every step. 
 If the work happens \emph{after} the recursive call returns, as the \code{*} in \code{fact} does, every level waits on the stack. Moving the work \emph{into an argument}, the accumulator, makes the recursive call a tail call, and the stack does not grow.
 \end{keypoint}
 
-\begin{codenote}
-The expected values in this section and the next are the tests at the end of \code{lec1.rkt}, a \code{(module+ test ...)} block of \code{check-equal?} tests from \code{rackunit}, for example \rkt|(check-equal? (fact-tail 5) 120)|. The file's comments write the traces with \code{=} between steps; these notes use tables.
-\end{codenote}
+\codenotemark{w1n2}

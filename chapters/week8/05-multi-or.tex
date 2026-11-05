@@ -59,7 +59,7 @@ The result is 3, the first true value, as with Racket's \code{or}. (The template
 \subsection{Why the \texttt{let}: \texttt{multi-or-bad}}
 
 \emph{Problem.} The template needs the first argument's value twice, once for the test and once as the answer. The lecture code also defines the version that simply writes \code{e0} twice:
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{4}}]
 (define-syntax (multi-or-bad stx)
   (syntax-case stx ()
     [(multi-or-bad e0 e1 ...)
@@ -88,6 +88,4 @@ A pattern variable in a template stands for code, not for a value. When a macro 
 
 The \code{let} has a cost of its own: it introduces a name, \code{b}, that the user never wrote. What happens when the user's arguments mention their own \code{b} is the subject of \Cref{sec:hygiene}.
 
-\begin{codenote}
-The notes follow the posted \code{lecture08.rkt}, which defines both \code{multi-or} and \code{multi-or-bad}. The live-coded \code{lec8-macros.rkt} defines only one macro, named \code{multi-or-bad}, but with the \code{let} template of \code{multi-or}. Its pattern starts with \code{multi-or}, which is just a pattern variable for the macro's name, so the recursive use in its template still refers to \code{multi-or-bad}.
-\end{codenote}
+\codenotemark{w8n5}

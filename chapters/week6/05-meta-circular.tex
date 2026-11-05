@@ -11,8 +11,8 @@ An interpreter is \emph{meta-circular} when it implements a feature of the langu
 
 \emph{Idea.} A box value holds a Racket box, a real mutable cell, instead of a location. Then there is no store to pass around: Racket keeps the contents.
 
-Compared with the closure interpreter of week~5 (\Cref{sec:closures}, no store, \code{eval-env} returns just a \tyname{Value}): \tyname{Value} gets \code{boxV}, and \code{eval-env} gets four clauses. Every old clause is unchanged.
-\begin{lstlisting}
+Compared with the closure interpreter of week~5 (\secref{sec:closures}, no store, \code{eval-env} returns just a \tyname{Value}): \tyname{Value} gets \code{boxV}, and \code{eval-env} gets four clauses. Every old clause is unchanged.
+\begin{lstlisting}[linebackgroundcolor={\hllines{4}}]
 (define-type Value
   [numV (n : number)]
   [closV (env : Env) (x : symbol) (e : Expr)]
@@ -49,6 +49,7 @@ meta-circular & \code{(boxV (b : (boxof Value)))}, a Racket box & a reference to
 The Racket box supplies the indirection that the store supplied in the store-passing interpreter.
 
 \subsubsection{Walkthrough on \code{ex5}} The program is \code{(let a (box 1) (let f (lambda x (+ x (unbox a))) (begin (set-box! a 2) (f 10))))}. Write $c$ for the one Racket box that \code{(box 1)} creates:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -68,7 +69,7 @@ The result is $10 + 2 = 12$. The five examples of \Cref{sec:boxexamples} give th
 \emph{Idea.} Apply the same shortcut to functions. A function value no longer records its parameter, body, and environment; it simply \emph{is} a Racket function from values to values.
 
 Compared with the previous version: \code{closV} holds a Racket function, and only \code{lambdaC} and \code{appC} change.
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{3}}]
 (define-type Value
   [numV (n : number)]
   [closV (f : (Value -> Value))]            ;; CHANGED: a Racket function
@@ -149,9 +150,4 @@ An interpreter explains a feature only if it implements it with something simple
 The store-passing interpreter still has one small circle: \code{new-loc} uses a Racket box as a counter. It is not essential. \code{new-loc} only has to produce a location not yet used, and a counter passed along with the store would do the same without mutation.
 \end{remark}
 
-\begin{codenote}
-\begin{itemize}
-  \item The starting file of the lecture ended \code{eval-env}'s \code{type-case} with an \code{else} clause that reported the four box variants as not yet implemented. Once every variant has a clause, that \code{else} can never be reached, and \code{plai-typed} (the course's typed language, from \Cref{ch:week3} on) rejects the program with ``the else branch of this type-case is unreachable''. Deleting the \code{else} fixes it.
-  \item In \code{lecture6e.rkt}, \code{letC} binds the value directly instead of being rewritten into an application.
-\end{itemize}
-\end{codenote}
+\codenotemark{w6n4}

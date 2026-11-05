@@ -1,7 +1,7 @@
 \section{\texttt{let} as a Macro}
 \label{sec:mylet}
 
-\emph{Problem.} In week~5 we saw that \code{let} is an application of a \code{lambda} in disguise: \code{(let x e1 e2)} means \code{((lambda x e2) e1)} (\Cref{sec:substrev}), and our interpreters used that equation to desugar \code{letC}. Racket's \code{let}, \code{let*}, and multi-binding \code{let} can be written the same way, as macros into \code{lambda}. Each needs a different shape of template.
+\emph{Problem.} In week~5 we saw that \code{let} is an application of a \code{lambda} in disguise: \code{(let x e1 e2)} means \code{((lambda x e2) e1)} (\secref{sec:substrev}), and our interpreters used that equation to desugar \code{letC}. Racket's \code{let}, \code{let*}, and multi-binding \code{let} can be written the same way, as macros into \code{lambda}. Each needs a different shape of template.
 
 \subsection{\texttt{my-let1}: One Binding}
 
@@ -45,7 +45,7 @@ which evaluates to 6. Here the user's \code{x} ends up as the parameter of a \co
 \end{lstlisting}
 \begin{itemize}
   \item The first clause is the base case, a single binding; it is \code{my-let1}.
-  \item The second clause peels off the first binding. Its pattern \code{([var val] . rest)} uses the dot of week~1 (\Cref{sec:lists}, where \code{'(3 . 4)} is a pair whose right side is not a list): \code{rest} matches the \emph{list} of the remaining bindings. The template passes that list on unchanged to a recursive use, \code{(my-let* rest body)}, which has one binding fewer. So expansion terminates.
+  \item The second clause peels off the first binding. Its pattern \code{([var val] . rest)} uses the dot of week~1 (\secref{sec:lists}, where \code{'(3 . 4)} is a pair whose right side is not a list): \code{rest} matches the \emph{list} of the remaining bindings. The template passes that list on unchanged to a recursive use, \code{(my-let* rest body)}, which has one binding fewer. So expansion terminates.
 \end{itemize}
 
 \subsubsection{Walkthrough} On the example from the start of this subsection, the two clauses apply in turn:
@@ -101,6 +101,4 @@ So the use expands to \code{((lambda (x y) (+ x y)) 1 2)}, which gives 3. The el
 \code{let} and \code{let*} desugar differently. In \code{my-let}, every right-hand side is an argument of the one application, outside the \code{lambda}, so none of them can see the new variables. In \code{my-let*}, each right-hand side is inside the \code{lambda}s of the earlier bindings, so it can see them. For example, in \code{(my-let ([x 1] [y (+ x 1)]) (* x y))} the \code{x} in \code{(+ x 1)} is not the new \code{x}.
 \end{keypoint}
 
-\begin{codenote}
-The lecture's comments write the binding lists with the parentheses inside out, as \code{[(x1 e1) (x2 e2)]}; the macros' patterns use the standard \code{([var val])}, and so do the walkthroughs here; the lecture's \code{[(x e1)]} form is still valid Racket, just unconventional. The posted file's comment for \code{my-let*} also misplaces a parenthesis, \code{((lambda (x1) ((lambda (x2) e3) e2))) e1}. The live-coded \code{lec8-macros.rkt} writes the parameter list of the \code{my-let} comment as \code{(e1 e2 e3)}; the posted \code{(x1 x2 x3)} is the correct one.
-\end{codenote}
+\codenotemark{w8n6}

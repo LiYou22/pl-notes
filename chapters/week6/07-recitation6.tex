@@ -25,7 +25,7 @@ These notes write a table as \code{\{a -> 1, b -> 2\}}. For example, \code{(get-
   \item \textbf{Tables never change.} \code{set-table} and \code{remove-table} leave \code{t} alone and return a new table, like Racket's \code{hash-set} and \code{hash-remove}.
 \end{itemize}
 Compared with \code{lecture6d.rkt}, the types add one \tyname{Expr} variant per table form, a \tyname{Value} variant \code{tableV}, and a helper type \tyname{Entry}:
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{2,17,18,19,20,22,28}}]
 (define-type Entry
   [entry (k : symbol) (e : Expr)])                          ;; NEW
 
@@ -137,15 +137,14 @@ A cell can be reached in two ways: through a \emph{name} (\code{set!}, via the e
   (res-v (eval (parse s))))
 \end{lstlisting}
 
-\begin{codenote}
-The handout names the intermediate stores \code{sto-1} and \code{sto-2}, as \code{lecture6d.rkt} does. These notes follow the interpreter written live in lecture, which writes \code{sto1} and \code{sto2}, and use that spelling everywhere, including in code taken from the handout. Also, \code{set-box!} returning the new contents is the choice of \code{lecture6d.rkt}; \Cref{rem:setboxret}, a code note in \Cref{sec:storeboxes} (the box cases), lists which lecture files return the box instead. In this section the choice shows in two places: the value of \code{(let b (box 0) (set-box! b 1))} in the warm-up, and the value stored under \code{x} in the \code{make-table} trace of the table helpers (1 here; it would be the box otherwise).
-\end{codenote}
+\codenotemark{w6n5}
 
 \subsection{Warm-up}
 
 The traces below number locations from 0 in the order \code{new-loc} hands them out, as in lecture. The actual location numbers are different, because \code{new-loc}'s counter is never reset between runs.
 
 \begin{exercise}[The lecture examples, and \code{set!}]
+\label{ex:r6s1}
 Predict the value of each program before running it.
 \begin{lstlisting}
 (define ex0 '(let v (+ 1 1) (+ v v)))
@@ -162,77 +161,8 @@ Predict the value of each program before running it.
                    (f 10)))))
 (define ex6 '(let v (+ 1 1) (begin (set! v 3) (+ v v))))
 \end{lstlisting}
+\solnlink{r6s1}
 \end{exercise}
-\begin{solution}
-\begin{lstlisting}
-(test (run ex0) (numV 4))
-(test (run ex1) (numV 4))
-(test (run ex2) (numV 1))
-(test (run ex3) (numV 0))
-(test (run ex4) (numV 2))
-(test (run ex5) (numV 12))
-(test (run ex6) (numV 6))
-\end{lstlisting}
-\begin{center}
-\small
-\begin{tabularx}{\linewidth}{@{}ll>{\raggedright\arraybackslash}X@{}}
-\toprule
-ex & result & why \\
-\midrule
-\code{ex0} & 4 & \code{v} is 2, and $2 + 2 = 4$; nothing is mutated \\
-\code{ex1} & 4 & \code{begin} throws away the value of \code{(+ 1 1)} \\
-\code{ex2} & 1 & \code{set-box!} returns the new contents \code{v2} \\
-\code{ex3} & 0 & the box still holds its initial contents \\
-\code{ex4} & 2 & the box is set to 1; then \code{(unbox b)} reads 1 from the store the first \code{set-box!} returned, and the box is set to $1 + 1$ \\
-\code{ex5} & 12 & \code{f} reads the box when it is \emph{called}, after it was set to 2: $10 + 2$ \\
-\code{ex6} & 6 & \code{set!} overrides \code{v}'s cell with 3, then $3 + 3$ \\
-\bottomrule
-\end{tabularx}
-\end{center}
-\code{ex5} is the one to understand. Here it is again, with its trace:
-\begin{lstlisting}
-(let a (box 1)
-  (let f (lambda x (+ x (unbox a)))
-    (begin
-      (set-box! a 2)
-      (f 10))))
-\end{lstlisting}
-\begin{center}
-\small
-\begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.25\linewidth}>{\raggedright}p{0.2\linewidth}>{\raggedright}X>{\raggedright\arraybackslash}p{0.11\linewidth}@{}}
-\toprule
-step & what runs & env & store after & value \\
-\midrule
-1 & \code{(box 1)}: new location 0 & \code{[]} & \code{[0:1]} & \code{(boxV 0)} \\
-2 & bind \code{a}: new location 1 & \code{[a} $\mapsto$ \code{loc 1]} & \code{[1:(boxV 0), 0:1]} & \\
-3 & \code{(lambda x ...)} & \code{[a} $\mapsto$ \code{loc 1]} & unchanged & closure \code{F} saving \code{[a} $\mapsto$ \code{loc 1]} \\
-4 & bind \code{f}: new location 2 & \code{[f} $\mapsto$ \code{loc 2, a} $\mapsto$ \code{loc 1]} & \code{[2:F, 1:(boxV 0), 0:1]} & \\
-5 & \code{(set-box! a 2)}: \code{a} gives \code{(boxV 0)} & same & \code{[0:2, 2:F, 1:(boxV 0), 0:1]} & 2 \\
-6 & \code{(f 10)}: bind \code{x} at new location 3, in \code{F}'s env & \code{[x} $\mapsto$ \code{loc 3, a} $\mapsto$ \code{loc 1]} & \code{[3:10, 0:2, 2:F, 1:(boxV 0), 0:1]} & \\
-7 & \code{(+ x (unbox a))} & same & unchanged & $10 + 2 = 12$ \\
-\bottomrule
-\end{tabularx}
-\end{center}
-In step~3 the closure \code{F} saves the environment, which maps \code{a} to location 1. It does not save the store. In step~7, \code{a} fetches location 1 and gets \code{(boxV 0)}, and \code{unbox} fetches location 0. The newest cell for location 0 is \code{0:2}, written in step~5, so the sum is $10 + 2$.
-
-\code{ex6} shows \code{set!} on its own:
-\begin{lstlisting}
-(let v (+ 1 1) (begin (set! v 3) (+ v v)))
-\end{lstlisting}
-\begin{center}
-\small
-\begin{tabular}{@{}lllll@{}}
-\toprule
-step & what runs & env & store after & value \\
-\midrule
-1 & \code{(+ 1 1)} & \code{[]} & \code{[]} & 2 \\
-2 & bind \code{v}: new location 0 & \code{[v} $\mapsto$ \code{loc 0]} & \code{[0:2]} & \\
-3 & \code{(set! v 3)}: \code{v} is at 0 & same & \code{[0:3, 0:2]} & 3 \\
-4 & \code{(+ v v)}: both fetch location 0 & same & unchanged & $3 + 3 = 6$ \\
-\bottomrule
-\end{tabular}
-\end{center}
-\end{solution}
 
 \subsection{Evaluation Order}
 \label{sec:rec6-order}
@@ -331,9 +261,7 @@ OCaml (\code{rtl.ml}) & not run here; the file name says right to left & no: uns
 Evaluation order is part of the language definition (or deliberately left out of it). In a store-passing interpreter you can read the order off the code: whichever subexpression is evaluated in \code{sto} runs first, and whichever gets \code{sto1} runs second.
 \end{keypoint}
 
-\begin{codenote}
-Each file name states the order it demonstrates: \code{arb.c} for ``arbitrary'', \code{ltr.rkt} for left to right, \code{rtl.ml} for right to left. \code{ltr.rkt} prints \code{===} around its headers and never resets \code{count}, so its second demonstration prints 12 and 22 instead of 1 and 11; the order is the same. The OCaml file was not run for these notes (OCaml is not installed), so its row in the table rests on the file's name, not on an observed run.
-\end{codenote}
+\codenotemark{w6n6}
 
 \subsection{Table Helpers}
 
@@ -350,121 +278,22 @@ A \tyname{Table} is a Racket hash, and these are the hash operations the helpers
 \end{lstlisting}
 
 \begin{exercise}[\code{expect-table}]
+\label{ex:r6s2}
 Write \code{(expect-table v)}, which returns the table inside \code{v}, or signals the error \code{"expected a table"} if \code{v} is not a table. Hint: \code{type-case} can have an \code{else} case, for ``every other kind of value''.
+\solnlink{r6s2}
 \end{exercise}
-\begin{solution}
-\begin{lstlisting}
-(define (expect-table (v : Value)) : Table
-  (type-case Value v
-    [tableV (t) t]
-    [else (error 'expect-table "expected a table")]))
-\end{lstlisting}
-\code{eval-env} returns a \tyname{Value}, and only a \code{tableV} can be used as a table. Three cases need that check, so it gets its own helper. Using the accessor \code{(tableV-t v)} directly would also fail on a non-table, but the error would be about the wrong thing:
-\begin{center}
-\small
-\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
-\toprule
-on \code{(numV 1)} & the error \\
-\midrule
-\code{(expect-table v)} & \code{expect-table: expected a table}, which names the mistake in the user's program \\
-\code{(tableV-t v)} & an error from the accessor \code{tableV-t}, saying its argument is not a \code{tableV}: a message about the interpreter's internals (its exact wording comes from \code{plai-typed}) \\
-\bottomrule
-\end{tabularx}
-\end{center}
-The handout's tests check for the text \code{"expected a table"}, so they need \code{expect-table}.
-\end{solution}
 
 \begin{exercise}[\code{make-table}]
+\label{ex:r6s3}
 Write \code{(make-table env sto entries acc)}, which evaluates each entry's expression, left to right, passing the store along, and adds each key and its value to \code{acc}. It returns the finished table, along with the final store. If a key appears twice, the later entry wins. Hint: look at how the \code{plusC} case passes the store from \code{e1} to \code{e2}.
+\solnlink{r6s3}
 \end{exercise}
-\begin{solution}
-This is the only helper that evaluates expressions. It is the \code{plusC} pattern applied along a list: evaluate one entry, then pass the store it returned to the rest. The accumulator \code{acc} holds the table built so far.
-\begin{lstlisting}
-(define (make-table (env : Env) (sto : Store) (entries : (listof Entry)) (acc : Table))
-  : Result
-  (cond
-    [(empty? entries) (res (tableV acc) sto)]
-    [else
-     (type-case Entry (first entries)
-       [entry (k e)
-              (type-case Result (eval-env env sto e)
-                [res (v sto1)
-                     (make-table env sto1 (rest entries) (hash-set acc k v))])])]))
-\end{lstlisting}
-Here is how it runs on the entries of this program, which should give 1:
-\begin{lstlisting}
-(let b (box 0)
-  (get-table (make-table (x (set-box! b 1)) (y (unbox b))) y))
-\end{lstlisting}
-The box is at location 0 and \code{b} at location 1, so \code{make-table} starts with \code{sto} $=$ \code{[1:(boxV 0), 0:0]} and \code{acc} $=$ \code{\{\}}.
-\begin{center}
-\small
-\begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.2\linewidth}l>{\raggedright}p{0.06\linewidth}>{\raggedright}p{0.28\linewidth}>{\raggedright\arraybackslash}X@{}}
-\toprule
-call & entry & runs in & value & store after & \code{acc} after \\
-\midrule
-1 & \code{(x (set-box! b 1))} & \code{sto} & 1 & \code{sto1} $=$ \code{[0:1, 1:(boxV 0), 0:0]} & \code{\{x -> 1\}} \\
-2 & \code{(y (unbox b))} & \code{sto1} & 1 & \code{sto1} & \code{\{x -> 1, y -> 1\}} \\
-3 & none left & \code{sto1} & & & returns the table with \code{sto1} \\
-\bottomrule
-\end{tabularx}
-\end{center}
-The recursive call gets \code{sto1}, not \code{sto}. Here is what would happen if it got \code{sto} instead:
-\begin{center}
-\small
-\begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.2\linewidth}lll>{\raggedright\arraybackslash}X@{}}
-\toprule
-call & entry & runs in & value & store after & \code{acc} after \\
-\midrule
-2 (if given \code{sto}) & \code{(y (unbox b))} & \code{sto} & \textbf{0} & \code{sto} & \code{\{x -> 1, y -> 0\}} \\
-3 & none left & \code{sto} & & & returns the table with \code{sto} \\
-\bottomrule
-\end{tabularx}
-\end{center}
-\begin{itemize}
-  \item With the slip, \code{y} reads 0 instead of 1, and the first entry's write \code{0:1} is missing from the store \code{make-table} returns. \Cref{sec:rec6-interp} runs this same program as a test, and that test catches the slip.
-  \item ``The later entry wins'' for a repeated key comes for free: \code{hash-set} on an existing key replaces its value, and later entries are added later.
-  \item It returns a \tyname{Result}, not a \tyname{Table}, because the caller needs the final store too.
-\end{itemize}
-\end{solution}
 
 \begin{exercise}[\code{get-table}, \code{set-table}, \code{remove-table}]
+\label{ex:r6s4}
 Write \code{(get-table t k)}, which returns the value for \code{k} in \code{t} or signals \code{(string-append "no such key: " (symbol->string k))}; \code{(set-table t k v)}, a new table with \code{k} mapped to \code{v}; and \code{(remove-table t k)}, a new table without \code{k}, which signals the same error as \code{get-table} if \code{t} has no key \code{k}. Hint: which helper already signals that error?
+\solnlink{r6s4}
 \end{exercise}
-\begin{solution}
-These three helpers are pure: they take a \tyname{Table}, not an expression, so there is nothing to evaluate and no store. \code{hash-ref} returns an \code{optionof}, which \code{type-case} takes apart into \code{some} and \code{none}:
-\begin{lstlisting}
-(define (get-table (t : Table) (k : symbol)) : Value
-  (type-case (optionof Value) (hash-ref t k)
-    [some (v) v]
-    [none () (error 'get-table
-                    (string-append "no such key: " (symbol->string k)))]))
-
-(define (set-table (t : Table) (k : symbol) (v : Value)) : Table
-  (hash-set t k v))
-
-(define (remove-table (t : Table) (k : symbol)) : Table
-  (begin (get-table t k)
-         (hash-remove t k)))
-\end{lstlisting}
-\code{hash-remove} on a missing key silently returns the same hash, but \code{remove-table} must signal an error. \code{get-table} already signals exactly that error, so \code{remove-table} calls it only for the error, and \code{begin} throws its value away.
-
-The handout's tests, where \code{t-ab} is the table \code{\{a -> 1, b -> 2\}}:
-\begin{lstlisting}
-(test (expect-table (tableV (hash empty))) (hash empty))
-(test/exn (expect-table (numV 1)) "expected a table")
-
-(define t-ab (hash (list (values 'a (numV 1)) (values 'b (numV 2)))))
-(test (get-table t-ab 'b) (numV 2))
-(test/exn (get-table t-ab 'c) "no such key: c")
-(test (get-table (set-table t-ab 'c (numV 3)) 'c) (numV 3))
-(test (get-table (set-table t-ab 'a (numV 3)) 'a) (numV 3))
-(test (get-table t-ab 'a) (numV 1))          ; t-ab itself is unchanged
-(test/exn (get-table (remove-table t-ab 'a) 'a) "no such key: a")
-(test/exn (remove-table t-ab 'c) "no such key: c")
-\end{lstlisting}
-The test marked ``unchanged'' is the immutability promise at the Racket level: the line before it called the helper \code{set-table} on \code{t-ab}, which made a new hash, and \code{t-ab} still maps \code{a} to 1.
-\end{solution}
 
 \subsection{Tables in the Interpreter}
 \label{sec:rec6-interp}
@@ -472,32 +301,10 @@ The test marked ``unchanged'' is the immutability promise at the Racket level: t
 With the helpers written, each table case of \code{eval-env} does two things: evaluate its subexpressions while threading the store, then call a helper on the values.
 
 \begin{exercise}[The four table cases]
+\label{ex:r6s5}
 Fill in the four table cases of \code{eval-env}. \code{maketableC} uses the helper \code{make-table}, starting from an empty hash. \code{gettableC}, \code{settableC}, and \code{removetableC} evaluate \code{tbl} and use \code{expect-table} on the result. In \code{settableC}, evaluate \code{tbl} \emph{before} \code{val}, and pass the store from one to the other.
+\solnlink{r6s5}
 \end{exercise}
-\begin{solution}
-\begin{lstlisting}
-    [maketableC (entries) (make-table env sto entries (hash empty))]
-    [gettableC (tbl k)
-               (type-case Result (eval-env env sto tbl)
-                 [res (v sto1) (res (get-table (expect-table v) k) sto1)])]
-    [settableC (tbl k val)
-               (type-case Result (eval-env env sto tbl)
-                 [res (v1 sto1)
-                      (let ([t (expect-table v1)])
-                        (type-case Result (eval-env env sto1 val)
-                          [res (v2 sto2) (res (tableV (set-table t k v2)) sto2)]))])]
-    [removetableC (tbl k)
-                  (type-case Result (eval-env env sto tbl)
-                    [res (v sto1) (res (tableV (remove-table (expect-table v) k)) sto1)])]
-\end{lstlisting}
-Order matters wherever more than one subexpression is evaluated:
-\begin{itemize}
-  \item \code{gettableC} and \code{removetableC} evaluate only \code{tbl}, so there is no order to choose.
-  \item \code{maketableC} evaluates one expression per entry, but it hands all of them to the helper \code{make-table}, which fixes the order: left to right, as traced in the table helpers above.
-  \item \code{settableC} is the only case that evaluates two subexpressions itself. It evaluates \code{tbl} in \code{sto}, then \code{val} in \code{sto1}, the store \code{tbl} returned.
-\end{itemize}
-This solution calls \code{expect-table} \emph{before} evaluating \code{val}. So in \code{(set-table 5 a (set-box! b 1))}, the error is signalled before the \code{set-box!} runs. Calling \code{expect-table} after evaluating \code{val} would also pass every test below; the only difference is whether \code{val}'s side effects happen before the error.
-\end{solution}
 
 The handout's tests. The first group uses each form once. In the fourth test, \code{t-ab} is the Racket hash \code{\{a -> 1, b -> 2\}} defined with the helper tests above:
 \begin{lstlisting}
@@ -537,7 +344,9 @@ In the \code{inc} test, \code{((get-table t inc) 41)} is an application whose fu
 
 We now have three forms that look like ``change'': \code{set-table}, \code{set!}, and \code{set-box!}. They change different things, and it is easy to mix them up. The six programs below separate them.
 
+\nextboxbreakable
 \begin{exercise}[What can change?]
+\label{ex:r6s6}
 Predict what each program evaluates to before running it.
 \begin{lstlisting}
 ;; a) set-table returns a new table. What happens to t?
@@ -584,110 +393,8 @@ Predict what each program evaluates to before running it.
                            (unbox b))
                 a)))
 \end{lstlisting}
+\solnlink{r6s6}
 \end{exercise}
-\begin{solution}
-\begin{lstlisting}
-(test (run ex-a) (numV 1))
-(test (run ex-b) (numV 2))
-(test (run ex-c) (numV 2))
-(test (run ex-d) (numV 1))
-(test (run ex-e) (numV 5))
-(test (run ex-f) (numV 1))
-\end{lstlisting}
-\begin{center}
-\small
-\begin{tabularx}{\linewidth}{@{}ll>{\raggedright\arraybackslash}X@{}}
-\toprule
-ex & result & why \\
-\midrule
-a & 1 & \code{set-table} makes a new table, and \code{begin} throws it away; \code{t} never changed \\
-b & 2 & \code{get-table} reads the new table directly \\
-c & 2 & \code{set!} puts the new table in \code{t}'s cell, and \code{(get-table t a)} reads that cell \\
-d & 1 & \code{u} has its own cell, which still holds the old table \\
-e & 5 & the table holds a \emph{box}; the table does not change, but the box's contents do \\
-f & 1 & the table expression runs first, so \code{(unbox b)} sees 1 \\
-\bottomrule
-\end{tabularx}
-\end{center}
-To keep these straight, ask for each program: which cell in the store changes, and which cell does the final read look at? The three programs where this is not obvious get a trace. Write \code{T1} for the table \code{\{a -> 1\}} and \code{T2} for \code{\{a -> 2\}}.
-
-\textbf{d)} Two variables, one table:
-\begin{lstlisting}
-(let t (make-table (a 1))
-  (let u t
-    (begin
-      (set! t (set-table t a 2))
-      (get-table u a))))
-\end{lstlisting}
-\begin{center}
-\small
-\begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.32\linewidth}>{\raggedright}p{0.22\linewidth}>{\raggedright}X>{\raggedright\arraybackslash}p{0.06\linewidth}@{}}
-\toprule
-step & what runs & env & store after & value \\
-\midrule
-1 & \code{(make-table (a 1))} & \code{[]} & \code{[]} & \code{T1} \\
-2 & bind \code{t}: new location 0 & \code{[t} $\mapsto$ \code{loc 0]} & \code{[0:T1]} & \\
-3 & \code{t} fetches location 0; bind \code{u}: new location 1 & \code{[u} $\mapsto$ \code{loc 1, t} $\mapsto$ \code{loc 0]} & \code{[1:T1, 0:T1]} & \\
-4 & \code{(set-table t a 2)}: fetch location 0, build a new table & same & unchanged & \code{T2} \\
-5 & \code{(set! t ...)}: \code{t} is at 0 & same & \code{[0:T2, 1:T1, 0:T1]} & \\
-6 & \code{(get-table u a)}: \code{u} is at 1, which holds \code{T1} & same & unchanged & 1 \\
-\bottomrule
-\end{tabularx}
-\end{center}
-In step~3, \code{(let u t ...)} copied the table \emph{value} \code{T1} into \code{u}'s new cell. \code{set!} in step~5 overrides location 0, the one cell its variable names, and nothing ever changes \code{T1}. Program c) is the same up to step~5 (without \code{u}), but ends with \code{(get-table t a)}, which reads location 0 and so gets \code{T2}, giving 2.
-
-\textbf{e)} A box inside a table:
-\begin{lstlisting}
-(let b (box 1)
-  (let t (make-table (a b))
-    (begin
-      (set-box! b 5)
-      (unbox (get-table t a)))))
-\end{lstlisting}
-Write \code{T} for the table \code{\{a -> (boxV 0)\}}.
-\begin{center}
-\small
-\begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.3\linewidth}>{\raggedright}p{0.22\linewidth}>{\raggedright}X>{\raggedright\arraybackslash}p{0.1\linewidth}@{}}
-\toprule
-step & what runs & env & store after & value \\
-\midrule
-1 & \code{(box 1)}: new location 0 & \code{[]} & \code{[0:1]} & \code{(boxV 0)} \\
-2 & bind \code{b}: new location 1 & \code{[b} $\mapsto$ \code{loc 1]} & \code{[1:(boxV 0), 0:1]} & \\
-3 & \code{(make-table (a b))}: \code{b} fetches location 1 & same & unchanged & \code{T} \\
-4 & bind \code{t}: new location 2 & \code{[t} $\mapsto$ \code{loc 2, b} $\mapsto$ \code{loc 1]} & \code{[2:T, 1:(boxV 0), 0:1]} & \\
-5 & \code{(set-box! b 5)}: \code{b} gives \code{(boxV 0)} & same & \code{[0:5, 2:T, 1:(boxV 0), 0:1]} & 5 \\
-6 & \code{(get-table t a)}: \code{t} fetches location 2 & same & unchanged & \code{(boxV 0)} \\
-7 & \code{(unbox ...)}: fetch location 0 & same & unchanged & 5 \\
-\bottomrule
-\end{tabularx}
-\end{center}
-The table \code{T} never changes: it maps \code{a} to \code{(boxV 0)} from step~3 on. What changes is the cell for location 0, and that is exactly what \code{unbox} reads in step~7.
-
-\textbf{f)} Which runs first:
-\begin{lstlisting}
-(let b (box 0)
-  (get-table (set-table (begin (set-box! b 1) (make-table))
-                        a
-                        (unbox b))
-             a))
-\end{lstlisting}
-\begin{center}
-\small
-\begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.34\linewidth}>{\raggedright}X>{\raggedright\arraybackslash}p{0.14\linewidth}@{}}
-\toprule
-step & what runs & store after & value \\
-\midrule
-1 & \code{(box 0)}: new location 0; bind \code{b}: new location 1 & \code{[1:(boxV 0), 0:0]} & \\
-2 & \code{settableC} evaluates \code{tbl}: \code{(set-box! b 1)} & \code{[0:1, 1:(boxV 0), 0:0]} & 1 \\
-3 & \ldots{} then \code{(make-table)} & unchanged & \code{\{\}} \\
-4 & \code{settableC} evaluates \code{val}: \code{(unbox b)} fetches location 0 & unchanged & 1 \\
-5 & new table from the helper \code{set-table} & unchanged & \code{\{a -> 1\}} \\
-6 & \code{(get-table ... a)} & unchanged & 1 \\
-\bottomrule
-\end{tabularx}
-\end{center}
-If \code{settableC} evaluated \code{val} first, \code{(unbox b)} would run in \code{[1:(boxV 0), 0:0]} and see 0, and the program would give 0. This is the \code{settableC} version of the evaluation-order example \code{(+ (begin (set-box! b 5) 4) (unbox b))} in \Cref{sec:rec6-order}.
-\end{solution}
 
 \begin{keypoint}
 A table is a \emph{value}: once made, it never changes, and copying it into another variable copies something that cannot change. A box is a \emph{reference}: the \code{boxV} never changes either, but it names a cell in the store, and that cell can. \code{set!} does not change any value; it puts a different value in a variable's cell.
@@ -696,47 +403,18 @@ A table is a \emph{value}: once made, it never changes, and copying it into anot
 The handout ends this part with two discussion questions.
 
 \begin{exercise}[Tables of locations]
+\label{ex:r6s7}
 Another design: a table maps each key to a \emph{location} in the store, and the store holds the value. Would that change any of the answers above? When would it matter?
+\solnlink{r6s7}
 \end{exercise}
-\begin{solution}
-It depends on what \code{set-table} does in that design. There are two options.
-
-\emph{Option 1: \code{set-table} allocates a fresh location for \code{k}.} Then:
-\begin{enumerate}
-  \item The new table maps \code{k} to the fresh location, and copies the old table's location for every other key.
-  \item No operation ever writes to a location that an existing table already uses, so all six answers stay the same.
-  \item But the old and new tables now \emph{share} the cells of every other key.
-  \item That sharing becomes visible as soon as we add an operation that writes to a key's cell (say, an in-place \code{update-table!}): a write through one table shows up in the other.
-\end{enumerate}
-
-\emph{Option 2: \code{set-table} overrides the existing location} for a key that is already present. That is in-place mutation, which is the next exercise.
-\end{solution}
 
 \begin{exercise}[Mutable tables]
+\label{ex:r6s8}
 Which of programs a) to f) above would change if tables could be changed in place, like Racket's mutable hash tables or JavaScript objects?
+\solnlink{r6s8}
 \end{exercise}
-\begin{solution}
-Two of them, a) and d). With in-place tables, \code{set-table} changes the one table that \code{t} (and anything that copied \code{t}) refers to:
-\begin{center}
-\small
-\begin{tabularx}{\linewidth}{@{}>{\raggedright}p{0.48\linewidth}ll>{\raggedright\arraybackslash}X@{}}
-\toprule
-program & immutable & in place & why \\
-\midrule
-a) \code{(let t (make-table (a 1)) (begin (set-table t a 2) (get-table t a)))} & 1 & 2 & the ``thrown away'' result is \code{t}'s own table, now changed \\
-d) \code{(let t (make-table (a 1)) (let u t (begin (set! t (set-table t a 2)) (get-table u a))))} & 1 & 2 & \code{t} and \code{u} hold the same table, so the change is visible through \code{u} \\
-b) and c) & 2 & 2 & they read the table \code{set-table} returns, which maps \code{a} to 2 either way \\
-e) & 5 & 5 & it never calls \code{set-table} \\
-f) & 1 & 1 & it calls \code{set-table} on a fresh table that no variable holds \\
-\bottomrule
-\end{tabularx}
-\end{center}
-Program d) is the usual \emph{aliasing} problem: two names for one mutable thing. In JavaScript, \code{let u = t; t.a = 2; u.a} gives 2. With immutable tables, copying a table and sharing it behave the same, so aliasing cannot be observed.
-\end{solution}
 
-\begin{codenote}
-The handout posts no solutions for this recitation. The answers here come from the companion notes file \code{recitation6-notes.rkt}, where each is checked by a test, with three exceptions. The tables-of-locations answer is reasoning only. The mutable-table answer was checked in a separate copy of the file, with \tyname{Table} changed to a mutable hash (\code{make-hash}, and \code{hash-set!} in the helpers \code{make-table} and \code{set-table}). The exercise that plugs \code{make-table/m} and \code{set-table/m} into \code{eval-env}, at the end of the next subsection, was also checked only in a separate copy.
-\end{codenote}
+\codenotemark{w6n7}
 
 \subsection{Challenge: Passing the Store with Monads}
 
@@ -781,7 +459,9 @@ A type of computations together with these two operations is called a \emph{mona
 (define (meval (env : Env) (e : Expr)) : Stateful
   (lambda (sto) (eval-env env sto e)))
 \end{lstlisting}
+\keepwithnext
 \code{mbind} is now the only place where an intermediate store is named. To see what it does, apply \code{(mbind (meval env e) f)} to a store \code{sto}:
+\keepwithnext
 \begin{center}
 \small
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
@@ -882,20 +562,12 @@ The state is the one just inside \code{(let b (box 0) ...)}: \code{env-b} is \co
 The first test repeats the trace of the helper \code{make-table}: entries \code{(x (set-box! b 1))} and \code{(y (unbox b))}, where \code{y} must see 1. The second runs \code{(set-table (begin (set-box! b 1) (make-table)) a (unbox b))}, the core of program f) above, and checks two things: the value stored under \code{a} is 1, so \code{tbl} ran first; and the returned store maps $-2$ to 1, so the store was passed all the way through.
 
 \begin{exercise}[Using them in \code{eval-env}]
+\label{ex:r6s9}
 Use \code{make-table/m} and \code{set-table/m} in the \code{maketableC} and \code{settableC} cases of \code{eval-env}, and check that all the tests still pass.
+\solnlink{r6s9}
 \end{exercise}
-\begin{solution}
-A \tyname{Stateful} becomes a \tyname{Result} by applying it to the current store, so the two cases become one line each:
-\begin{lstlisting}
-    [maketableC (entries) ((make-table/m env entries (hash empty)) sto)]
-    [settableC (tbl k val) ((set-table/m env tbl k val) sto)]
-\end{lstlisting}
-All the table tests pass.
-\end{solution}
 
-\begin{codenote}
-\code{lecture6f.rkt}'s \code{eval-env} returns a \tyname{Stateful} itself, so it needs no \code{meval}. The handout keeps the store-taking \code{eval-env}, so \code{meval} wraps a call to it. When trying the last exercise: the tests that call \code{run} must come after the \code{define}s of \code{make-table/m} and \code{set-table/m}. Module-level code runs top to bottom, so an earlier test fails with ``cannot reference an identifier before its definition''.
-\end{codenote}
+\codenotemark{w6n8}
 
 \subsection{Summary}
 
@@ -915,3 +587,364 @@ mutable vs.\ immutable is about aliasing & with in-place tables, \code{(let u t 
 \bottomrule
 \end{tabularx}
 \end{center}
+
+\subsection{Solutions}
+
+\begin{solution}[r6s1]
+\begin{lstlisting}
+(test (run ex0) (numV 4))
+(test (run ex1) (numV 4))
+(test (run ex2) (numV 1))
+(test (run ex3) (numV 0))
+(test (run ex4) (numV 2))
+(test (run ex5) (numV 12))
+(test (run ex6) (numV 6))
+\end{lstlisting}
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}ll>{\raggedright\arraybackslash}X@{}}
+\toprule
+ex & result & why \\
+\midrule
+\code{ex0} & 4 & \code{v} is 2, and $2 + 2 = 4$; nothing is mutated \\
+\code{ex1} & 4 & \code{begin} throws away the value of \code{(+ 1 1)} \\
+\code{ex2} & 1 & \code{set-box!} returns the new contents \code{v2} \\
+\code{ex3} & 0 & the box still holds its initial contents \\
+\code{ex4} & 2 & the box is set to 1; then \code{(unbox b)} reads 1 from the store the first \code{set-box!} returned, and the box is set to $1 + 1$ \\
+\code{ex5} & 12 & \code{f} reads the box when it is \emph{called}, after it was set to 2: $10 + 2$ \\
+\code{ex6} & 6 & \code{set!} overrides \code{v}'s cell with 3, then $3 + 3$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\code{ex5} is the one to understand. Here it is again, with its trace:
+\begin{lstlisting}
+(let a (box 1)
+  (let f (lambda x (+ x (unbox a)))
+    (begin
+      (set-box! a 2)
+      (f 10))))
+\end{lstlisting}
+\keepwithnext
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.25\linewidth}>{\raggedright}p{0.2\linewidth}>{\raggedright}X>{\raggedright\arraybackslash}p{0.11\linewidth}@{}}
+\toprule
+step & what runs & env & store after & value \\
+\midrule
+1 & \code{(box 1)}: new location 0 & \code{[]} & \code{[0:1]} & \code{(boxV 0)} \\
+2 & bind \code{a}: new location 1 & \code{[a} $\mapsto$ \code{loc 1]} & \code{[1:(boxV 0), 0:1]} & \\
+3 & \code{(lambda x ...)} & \code{[a} $\mapsto$ \code{loc 1]} & unchanged & closure \code{F} saving \code{[a} $\mapsto$ \code{loc 1]} \\
+4 & bind \code{f}: new location 2 & \code{[f} $\mapsto$ \code{loc 2, a} $\mapsto$ \code{loc 1]} & \code{[2:F, 1:(boxV 0), 0:1]} & \\
+5 & \code{(set-box! a 2)}: \code{a} gives \code{(boxV 0)} & same & \code{[0:2, 2:F, 1:(boxV 0), 0:1]} & 2 \\
+6 & \code{(f 10)}: bind \code{x} at new location 3, in \code{F}'s env & \code{[x} $\mapsto$ \code{loc 3, a} $\mapsto$ \code{loc 1]} & \code{[3:10, 0:2, 2:F, 1:(boxV 0), 0:1]} & \\
+7 & \code{(+ x (unbox a))} & same & unchanged & $10 + 2 = 12$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+In step~3 the closure \code{F} saves the environment, which maps \code{a} to location 1. It does not save the store. In step~7, \code{a} fetches location 1 and gets \code{(boxV 0)}, and \code{unbox} fetches location 0. The newest cell for location 0 is \code{0:2}, written in step~5, so the sum is $10 + 2$.
+
+\code{ex6} shows \code{set!} on its own:
+\begin{lstlisting}
+(let v (+ 1 1) (begin (set! v 3) (+ v v)))
+\end{lstlisting}
+\keepwithnext
+\begin{center}
+\small
+\begin{tabular}{@{}lllll@{}}
+\toprule
+step & what runs & env & store after & value \\
+\midrule
+1 & \code{(+ 1 1)} & \code{[]} & \code{[]} & 2 \\
+2 & bind \code{v}: new location 0 & \code{[v} $\mapsto$ \code{loc 0]} & \code{[0:2]} & \\
+3 & \code{(set! v 3)}: \code{v} is at 0 & same & \code{[0:3, 0:2]} & 3 \\
+4 & \code{(+ v v)}: both fetch location 0 & same & unchanged & $3 + 3 = 6$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{solution}
+
+\begin{solution}[r6s2]
+\begin{lstlisting}
+(define (expect-table (v : Value)) : Table
+  (type-case Value v
+    [tableV (t) t]
+    [else (error 'expect-table "expected a table")]))
+\end{lstlisting}
+\code{eval-env} returns a \tyname{Value}, and only a \code{tableV} can be used as a table. Three cases need that check, so it gets its own helper. Using the accessor \code{(tableV-t v)} directly would also fail on a non-table, but the error would be about the wrong thing:
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+on \code{(numV 1)} & the error \\
+\midrule
+\code{(expect-table v)} & \code{expect-table: expected a table}, which names the mistake in the user's program \\
+\code{(tableV-t v)} & an error from the accessor \code{tableV-t}, saying its argument is not a \code{tableV}: a message about the interpreter's internals (its exact wording comes from \code{plai-typed}) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The handout's tests check for the text \code{"expected a table"}, so they need \code{expect-table}.
+\end{solution}
+
+\begin{solution}[r6s3]
+This is the only helper that evaluates expressions. It is the \code{plusC} pattern applied along a list: evaluate one entry, then pass the store it returned to the rest. The accumulator \code{acc} holds the table built so far.
+\begin{lstlisting}
+(define (make-table (env : Env) (sto : Store) (entries : (listof Entry)) (acc : Table))
+  : Result
+  (cond
+    [(empty? entries) (res (tableV acc) sto)]
+    [else
+     (type-case Entry (first entries)
+       [entry (k e)
+              (type-case Result (eval-env env sto e)
+                [res (v sto1)
+                     (make-table env sto1 (rest entries) (hash-set acc k v))])])]))
+\end{lstlisting}
+Here is how it runs on the entries of this program, which should give 1:
+\begin{lstlisting}
+(let b (box 0)
+  (get-table (make-table (x (set-box! b 1)) (y (unbox b))) y))
+\end{lstlisting}
+\keepwithnext
+The box is at location 0 and \code{b} at location 1, so \code{make-table} starts with \code{sto} $=$ \code{[1:(boxV 0), 0:0]} and \code{acc} $=$ \code{\{\}}.
+\keepwithnext
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.2\linewidth}l>{\raggedright}p{0.06\linewidth}>{\raggedright}p{0.28\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+call & entry & runs in & value & store after & \code{acc} after \\
+\midrule
+1 & \code{(x (set-box! b 1))} & \code{sto} & 1 & \code{sto1} $=$ \code{[0:1, 1:(boxV 0), 0:0]} & \code{\{x -> 1\}} \\
+2 & \code{(y (unbox b))} & \code{sto1} & 1 & \code{sto1} & \code{\{x -> 1, y -> 1\}} \\
+3 & none left & \code{sto1} & & & returns the table with \code{sto1} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The recursive call gets \code{sto1}, not \code{sto}. Here is what would happen if it got \code{sto} instead:
+\keepwithnext
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.2\linewidth}lll>{\raggedright\arraybackslash}X@{}}
+\toprule
+call & entry & runs in & value & store after & \code{acc} after \\
+\midrule
+2 (if given \code{sto}) & \code{(y (unbox b))} & \code{sto} & \textbf{0} & \code{sto} & \code{\{x -> 1, y -> 0\}} \\
+3 & none left & \code{sto} & & & returns the table with \code{sto} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\begin{itemize}
+  \item With the slip, \code{y} reads 0 instead of 1, and the first entry's write \code{0:1} is missing from the store \code{make-table} returns. \Cref{sec:rec6-interp} runs this same program as a test, and that test catches the slip.
+  \item ``The later entry wins'' for a repeated key comes for free: \code{hash-set} on an existing key replaces its value, and later entries are added later.
+  \item It returns a \tyname{Result}, not a \tyname{Table}, because the caller needs the final store too.
+\end{itemize}
+\end{solution}
+
+\begin{solution}[r6s4]
+These three helpers are pure: they take a \tyname{Table}, not an expression, so there is nothing to evaluate and no store. \code{hash-ref} returns an \code{optionof}, which \code{type-case} takes apart into \code{some} and \code{none}:
+\begin{lstlisting}
+(define (get-table (t : Table) (k : symbol)) : Value
+  (type-case (optionof Value) (hash-ref t k)
+    [some (v) v]
+    [none () (error 'get-table
+                    (string-append "no such key: " (symbol->string k)))]))
+
+(define (set-table (t : Table) (k : symbol) (v : Value)) : Table
+  (hash-set t k v))
+
+(define (remove-table (t : Table) (k : symbol)) : Table
+  (begin (get-table t k)
+         (hash-remove t k)))
+\end{lstlisting}
+\code{hash-remove} on a missing key silently returns the same hash, but \code{remove-table} must signal an error. \code{get-table} already signals exactly that error, so \code{remove-table} calls it only for the error, and \code{begin} throws its value away.
+
+The handout's tests, where \code{t-ab} is the table \code{\{a -> 1, b -> 2\}}:
+\begin{lstlisting}
+(test (expect-table (tableV (hash empty))) (hash empty))
+(test/exn (expect-table (numV 1)) "expected a table")
+
+(define t-ab (hash (list (values 'a (numV 1)) (values 'b (numV 2)))))
+(test (get-table t-ab 'b) (numV 2))
+(test/exn (get-table t-ab 'c) "no such key: c")
+(test (get-table (set-table t-ab 'c (numV 3)) 'c) (numV 3))
+(test (get-table (set-table t-ab 'a (numV 3)) 'a) (numV 3))
+(test (get-table t-ab 'a) (numV 1))          ; t-ab itself is unchanged
+(test/exn (get-table (remove-table t-ab 'a) 'a) "no such key: a")
+(test/exn (remove-table t-ab 'c) "no such key: c")
+\end{lstlisting}
+The test marked ``unchanged'' is the immutability promise at the Racket level: the line before it called the helper \code{set-table} on \code{t-ab}, which made a new hash, and \code{t-ab} still maps \code{a} to 1.
+\end{solution}
+
+\begin{solution}[r6s5]
+\begin{lstlisting}
+    [maketableC (entries) (make-table env sto entries (hash empty))]
+    [gettableC (tbl k)
+               (type-case Result (eval-env env sto tbl)
+                 [res (v sto1) (res (get-table (expect-table v) k) sto1)])]
+    [settableC (tbl k val)
+               (type-case Result (eval-env env sto tbl)
+                 [res (v1 sto1)
+                      (let ([t (expect-table v1)])
+                        (type-case Result (eval-env env sto1 val)
+                          [res (v2 sto2) (res (tableV (set-table t k v2)) sto2)]))])]
+    [removetableC (tbl k)
+                  (type-case Result (eval-env env sto tbl)
+                    [res (v sto1) (res (tableV (remove-table (expect-table v) k)) sto1)])]
+\end{lstlisting}
+Order matters wherever more than one subexpression is evaluated:
+\begin{itemize}
+  \item \code{gettableC} and \code{removetableC} evaluate only \code{tbl}, so there is no order to choose.
+  \item \code{maketableC} evaluates one expression per entry, but it hands all of them to the helper \code{make-table}, which fixes the order: left to right, as traced in the table helpers above.
+  \item \code{settableC} is the only case that evaluates two subexpressions itself. It evaluates \code{tbl} in \code{sto}, then \code{val} in \code{sto1}, the store \code{tbl} returned.
+\end{itemize}
+This solution calls \code{expect-table} \emph{before} evaluating \code{val}. So in \code{(set-table 5 a (set-box! b 1))}, the error is signalled before the \code{set-box!} runs. Calling \code{expect-table} after evaluating \code{val} would also pass every test below; the only difference is whether \code{val}'s side effects happen before the error.
+\end{solution}
+
+\begin{solution}[r6s6]
+\begin{lstlisting}
+(test (run ex-a) (numV 1))
+(test (run ex-b) (numV 2))
+(test (run ex-c) (numV 2))
+(test (run ex-d) (numV 1))
+(test (run ex-e) (numV 5))
+(test (run ex-f) (numV 1))
+\end{lstlisting}
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}ll>{\raggedright\arraybackslash}X@{}}
+\toprule
+ex & result & why \\
+\midrule
+a & 1 & \code{set-table} makes a new table, and \code{begin} throws it away; \code{t} never changed \\
+b & 2 & \code{get-table} reads the new table directly \\
+c & 2 & \code{set!} puts the new table in \code{t}'s cell, and \code{(get-table t a)} reads that cell \\
+d & 1 & \code{u} has its own cell, which still holds the old table \\
+e & 5 & the table holds a \emph{box}; the table does not change, but the box's contents do \\
+f & 1 & the table expression runs first, so \code{(unbox b)} sees 1 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+To keep these straight, ask for each program: which cell in the store changes, and which cell does the final read look at? The three programs where this is not obvious get a trace. Write \code{T1} for the table \code{\{a -> 1\}} and \code{T2} for \code{\{a -> 2\}}.
+
+\textbf{d)} Two variables, one table:
+\begin{lstlisting}
+(let t (make-table (a 1))
+  (let u t
+    (begin
+      (set! t (set-table t a 2))
+      (get-table u a))))
+\end{lstlisting}
+\keepwithnext
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.32\linewidth}>{\raggedright}p{0.22\linewidth}>{\raggedright}X>{\raggedright\arraybackslash}p{0.06\linewidth}@{}}
+\toprule
+step & what runs & env & store after & value \\
+\midrule
+1 & \code{(make-table (a 1))} & \code{[]} & \code{[]} & \code{T1} \\
+2 & bind \code{t}: new location 0 & \code{[t} $\mapsto$ \code{loc 0]} & \code{[0:T1]} & \\
+3 & \code{t} fetches location 0; bind \code{u}: new location 1 & \code{[u} $\mapsto$ \code{loc 1, t} $\mapsto$ \code{loc 0]} & \code{[1:T1, 0:T1]} & \\
+4 & \code{(set-table t a 2)}: fetch location 0, build a new table & same & unchanged & \code{T2} \\
+5 & \code{(set! t ...)}: \code{t} is at 0 & same & \code{[0:T2, 1:T1, 0:T1]} & \\
+6 & \code{(get-table u a)}: \code{u} is at 1, which holds \code{T1} & same & unchanged & 1 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+In step~3, \code{(let u t ...)} copied the table \emph{value} \code{T1} into \code{u}'s new cell. \code{set!} in step~5 overrides location 0, the one cell its variable names, and nothing ever changes \code{T1}. Program c) is the same up to step~5 (without \code{u}), but ends with \code{(get-table t a)}, which reads location 0 and so gets \code{T2}, giving 2.
+
+\textbf{e)} A box inside a table:
+\begin{lstlisting}
+(let b (box 1)
+  (let t (make-table (a b))
+    (begin
+      (set-box! b 5)
+      (unbox (get-table t a)))))
+\end{lstlisting}
+\keepwithnext
+Write \code{T} for the table \code{\{a -> (boxV 0)\}}.
+\keepwithnext
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.3\linewidth}>{\raggedright}p{0.22\linewidth}>{\raggedright}X>{\raggedright\arraybackslash}p{0.1\linewidth}@{}}
+\toprule
+step & what runs & env & store after & value \\
+\midrule
+1 & \code{(box 1)}: new location 0 & \code{[]} & \code{[0:1]} & \code{(boxV 0)} \\
+2 & bind \code{b}: new location 1 & \code{[b} $\mapsto$ \code{loc 1]} & \code{[1:(boxV 0), 0:1]} & \\
+3 & \code{(make-table (a b))}: \code{b} fetches location 1 & same & unchanged & \code{T} \\
+4 & bind \code{t}: new location 2 & \code{[t} $\mapsto$ \code{loc 2, b} $\mapsto$ \code{loc 1]} & \code{[2:T, 1:(boxV 0), 0:1]} & \\
+5 & \code{(set-box! b 5)}: \code{b} gives \code{(boxV 0)} & same & \code{[0:5, 2:T, 1:(boxV 0), 0:1]} & 5 \\
+6 & \code{(get-table t a)}: \code{t} fetches location 2 & same & unchanged & \code{(boxV 0)} \\
+7 & \code{(unbox ...)}: fetch location 0 & same & unchanged & 5 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The table \code{T} never changes: it maps \code{a} to \code{(boxV 0)} from step~3 on. What changes is the cell for location 0, and that is exactly what \code{unbox} reads in step~7.
+
+\textbf{f)} Which runs first:
+\begin{lstlisting}
+(let b (box 0)
+  (get-table (set-table (begin (set-box! b 1) (make-table))
+                        a
+                        (unbox b))
+             a))
+\end{lstlisting}
+\keepwithnext
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.34\linewidth}>{\raggedright}X>{\raggedright\arraybackslash}p{0.14\linewidth}@{}}
+\toprule
+step & what runs & store after & value \\
+\midrule
+1 & \code{(box 0)}: new location 0; bind \code{b}: new location 1 & \code{[1:(boxV 0), 0:0]} & \\
+2 & \code{settableC} evaluates \code{tbl}: \code{(set-box! b 1)} & \code{[0:1, 1:(boxV 0), 0:0]} & 1 \\
+3 & \ldots{} then \code{(make-table)} & unchanged & \code{\{\}} \\
+4 & \code{settableC} evaluates \code{val}: \code{(unbox b)} fetches location 0 & unchanged & 1 \\
+5 & new table from the helper \code{set-table} & unchanged & \code{\{a -> 1\}} \\
+6 & \code{(get-table ... a)} & unchanged & 1 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+If \code{settableC} evaluated \code{val} first, \code{(unbox b)} would run in \code{[1:(boxV 0), 0:0]} and see 0, and the program would give 0. This is the \code{settableC} version of the evaluation-order example \code{(+ (begin (set-box! b 5) 4) (unbox b))} in \Cref{sec:rec6-order}.
+\end{solution}
+
+\begin{solution}[r6s7]
+It depends on what \code{set-table} does in that design. There are two options.
+
+\emph{Option 1: \code{set-table} allocates a fresh location for \code{k}.} Then:
+\begin{enumerate}
+  \item The new table maps \code{k} to the fresh location, and copies the old table's location for every other key.
+  \item No operation ever writes to a location that an existing table already uses, so all six answers stay the same.
+  \item But the old and new tables now \emph{share} the cells of every other key.
+  \item That sharing becomes visible as soon as we add an operation that writes to a key's cell (say, an in-place \code{update-table!}): a write through one table shows up in the other.
+\end{enumerate}
+
+\emph{Option 2: \code{set-table} overrides the existing location} for a key that is already present. That is in-place mutation, which is the next exercise.
+\end{solution}
+
+\begin{solution}[r6s8]
+Two of them, a) and d). With in-place tables, \code{set-table} changes the one table that \code{t} (and anything that copied \code{t}) refers to:
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright}p{0.48\linewidth}ll>{\raggedright\arraybackslash}X@{}}
+\toprule
+program & immutable & in place & why \\
+\midrule
+a) \code{(let t (make-table (a 1)) (begin (set-table t a 2) (get-table t a)))} & 1 & 2 & the ``thrown away'' result is \code{t}'s own table, now changed \\
+d) \code{(let t (make-table (a 1)) (let u t (begin (set! t (set-table t a 2)) (get-table u a))))} & 1 & 2 & \code{t} and \code{u} hold the same table, so the change is visible through \code{u} \\
+b) and c) & 2 & 2 & they read the table \code{set-table} returns, which maps \code{a} to 2 either way \\
+e) & 5 & 5 & it never calls \code{set-table} \\
+f) & 1 & 1 & it calls \code{set-table} on a fresh table that no variable holds \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Program d) is the usual \emph{aliasing} problem: two names for one mutable thing. In JavaScript, \code{let u = t; t.a = 2; u.a} gives 2. With immutable tables, copying a table and sharing it behave the same, so aliasing cannot be observed.
+\end{solution}
+
+\begin{solution}[r6s9]
+A \tyname{Stateful} becomes a \tyname{Result} by applying it to the current store, so the two cases become one line each:
+\begin{lstlisting}
+    [maketableC (entries) ((make-table/m env entries (hash empty)) sto)]
+    [settableC (tbl k val) ((set-table/m env tbl k val) sto)]
+\end{lstlisting}
+All the table tests pass.
+\end{solution}

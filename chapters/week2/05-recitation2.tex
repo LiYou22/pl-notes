@@ -28,21 +28,10 @@ Two things about these structs matter below:
 \end{itemize}
 
 \begin{exercise}[Syntactic equality]
+\label{ex:r2s1}
 Write \code{syn-equal?}, which checks whether two bexps are the same tree.
+\solnlink{r2s1}
 \end{exercise}
-\begin{solution}
-\code{equal?} would compare the opaque structs by identity, so we write structural equality ourselves. \code{match*} matches several values at once, with one pattern per value:
-\begin{lstlisting}
-(define (syn-equal? b1 b2)
-  (match* (b1 b2)
-    [((and-node l1 r1) (and-node l2 r2)) (and (syn-equal? l1 l2) (syn-equal? r1 r2))]
-    [((or-node l1 r1) (or-node l2 r2))   (and (syn-equal? l1 l2) (syn-equal? r1 r2))]
-    [((not-node a1) (not-node a2))       (syn-equal? a1 a2)]
-    [((leaf-node v1) (leaf-node v2))     (equal? v1 v2)]
-    [(_ _) #f]))
-\end{lstlisting}
-There is one clause per variant, for the case where both trees have that variant at the top, and a final catch-all \code{\_} (``anything'') for trees of different shapes.
-\end{solution}
 
 \begin{pitfall}[A missing variant hides behind a catch-all]
 Suppose the \code{not-node} clause is left out. Then two \code{not-node}s fall through to \rkt|[(_ _) #f]|, and \code{syn-equal?} says that a negation is not equal to itself. Nothing complains. Every later test that compares expressions containing a negation fails, even with a correct optimizer. When a catch-all clause is present, check the list of variants, not just the clauses you were given.
@@ -71,6 +60,7 @@ The third test swaps the arguments of the second. Testing both orders is cheap, 
 \end{solution}
 
 \subsubsection{Walkthrough} The call \rkt|(evaluate-bexp bexp-bool-1)|, where \code{bexp-bool-1} is the tree \code{(and-node (leaf-node \#t) (leaf-node \#f))}, one row per call, read from the bottom up:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -90,7 +80,7 @@ This is the pattern of every interpreter in these notes. Our language's $\land$ 
   (match b
     [(leaf-node v) v]))
 \end{lstlisting}
-Nothing complains when it is defined. The error appears only when it is called on a value that no clause matches: \rkt|(evaluate-bexp-m bexp-bool-1)| raises a \code{match: no matching clause} error. Racket checks patterns at run time, so a missing case is found only if some test happens to reach it. Recitation~3 (\Cref{sec:rec3}) redoes this interpreter in \code{plai-typed}, whose type checker rejects the same mistake before the program runs.
+Nothing complains when it is defined. The error appears only when it is called on a value that no clause matches: \rkt|(evaluate-bexp-m bexp-bool-1)| raises a \code{match: no matching clause} error. Racket checks patterns at run time, so a missing case is found only if some test happens to reach it. Recitation~3 (\secref{sec:rec3}) redoes this interpreter in \code{plai-typed}, whose type checker rejects the same mistake before the program runs.
 
 \subsection{An Optimization Pass: De Morgan}
 
@@ -210,6 +200,7 @@ The four negation clauses:
 \end{figure}
 
 \subsubsection{Walkthrough} \rkt|(demorgan-opt bexp-1)|, where \code{bexp-1} is $\neg(\neg P \lor Q)$ (\Cref{fig:demorgan}). In the table, $P$ stands for \rkt|(leaf-node 'P)| and $\neg e$ for \rkt|(not-node e)|. Each row is one call; read the last column from the bottom up:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xl@{}}
 \toprule
@@ -226,9 +217,7 @@ For \code{bexp-2}, $\neg\neg P \lor \neg Q$, the \code{or-node} clause matches f
 
 \subsubsection{Why it terminates} Every recursive call is on a smaller tree. In the De Morgan clauses the argument \rkt|(not-node b1)| is a new tree, but it is still smaller than the input \rkt|(not-node (and-node b1 b2))|: the input has one more node and all of \code{b2} besides.
 
-\begin{codenote}
-The handout's table listed the first row as $\neg(\neg P \land Q) \mapsto P \land Q$. That contradicts the code, where \code{bexp-1} is built with \code{or-node}, and De Morgan's law. The posted solution has the row given here, $\neg(\neg P \lor Q) \mapsto P \land \neg Q$. Trust the definitions over the prose, and check the prose by working one example by hand.
-\end{codenote}
+\codenotemark{w2n3}
 
 \subsection{Testing the Optimizer Two Ways}
 
@@ -252,6 +241,21 @@ The semantic tests check the two correctness properties, without writing the exp
 \code{bexp-4} to \code{bexp-6} are \code{bexp-1} to \code{bexp-3} with \code{\#t} and \code{\#f} in place of \code{'P} and \code{'Q}. With symbols at the leaves, \code{evaluate-bexp} gives meaningless answers: \rkt|(not 'P)| is \code{\#f} and \rkt|(or 'P #f)| is \code{'P}, because Racket treats every value except \code{\#f} as true. So a semantic check means something only on Boolean leaves.
 \end{remark}
 
-\begin{codenote}
-Two files hold this code: the posted solutions, \code{recitation2-solutions.rkt}, and my working copy, \code{recitation2.rkt}. The code is the same in both, up to comments and line breaks; my copy adds review paragraphs comparing my first attempt with the solution.
-\end{codenote}
+\codenotemark{w2n4}
+
+\subsection{Solutions}
+
+\begin{solution}[r2s1]
+\code{equal?} would compare the opaque structs by identity, so we write structural equality ourselves. \code{match*} matches several values at once, with one pattern per value:
+\begin{lstlisting}
+(define (syn-equal? b1 b2)
+  (match* (b1 b2)
+    [((and-node l1 r1) (and-node l2 r2)) (and (syn-equal? l1 l2) (syn-equal? r1 r2))]
+    [((or-node l1 r1) (or-node l2 r2))   (and (syn-equal? l1 l2) (syn-equal? r1 r2))]
+    [((not-node a1) (not-node a2))       (syn-equal? a1 a2)]
+    [((leaf-node v1) (leaf-node v2))     (equal? v1 v2)]
+    [(_ _) #f]))
+\end{lstlisting}
+There is one clause per variant, for the case where both trees have that variant at the top, and a final catch-all \code{\_} (``anything'') for trees of different shapes.
+\end{solution}
+

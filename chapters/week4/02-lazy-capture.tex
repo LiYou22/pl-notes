@@ -8,6 +8,7 @@ The eager \code{let} of \Cref{sec:letsubst} always evaluates \code{e1}, even whe
 \emph{Idea.} Do not evaluate \code{e1} first. Substitute the unevaluated tree \code{e1} into the body; it is then evaluated wherever the body uses it. This is called a \emph{lazy} \code{let}.
 
 \emph{Example.} \code{(let x (+ 1 1) (+ x 2))}, expected 4, both ways:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
 \toprule
@@ -24,7 +25,7 @@ lazy 2 & \code{4} & \code{(+ 1 1)} is evaluated inside the body \\
 \end{center}
 
 \emph{Code.} Compared with \code{subst-eager} of \Cref{sec:letsubst}: \code{v} is now an \tyname{ArithE}, the unevaluated \code{e1}, so the \code{idC} case returns it as is, with no \code{numC} wrapping. \code{eval-lazy} differs from \code{eval-eager} only in its \code{letC} line, which no longer evaluates \code{e1}.
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{1,4,18}}]
 (define (subst-lazy (v : ArithE) (x : symbol) (e : ArithE)) : ArithE  ;; CHANGED: v
   (type-case ArithE e
     [numC (n) e]
@@ -66,13 +67,14 @@ Laziness also changes which programs fail. In \code{(let x (+ y y) 10)}, the nam
 \subsection{Variable Capture}
 \label{sec:capture}
 
-\emph{Problem.} An occurrence of a name is \emph{free} in an expression if it is not inside the body of a \code{let} (later, a \code{lambda}) of that name within the expression; the \code{y} in the expression \code{y} is free. The lazy \code{let} substitutes whole expressions, and these may contain free names. Substitution can move such a name underneath an inner \code{let} of the same name:
+\emph{Problem.} An occurrence of a name is \emph{free}\index{free variable} in an expression if it is not inside the body of a \code{let} (later, a \code{lambda}) of that name within the expression; the \code{y} in the expression \code{y} is free. The lazy \code{let} substitutes whole expressions, and these may contain free names. Substitution can move such a name underneath an inner \code{let} of the same name:
 \begin{lstlisting}
 (let x y (let y 2 (+ x y)))          ; expected: unbound variable
 \end{lstlisting}
 Nothing binds the first \code{y}, so the right answer is an error. Racket agrees: the same program in \code{\#lang racket} is rejected with \code{y: unbound identifier} before it runs.
 
 \emph{Walkthrough.} \code{eval-lazy} gives 4 instead:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
 \toprule
@@ -84,7 +86,7 @@ step & expression & what happens \\
 \bottomrule
 \end{tabularx}
 \end{center}
-In step~1 the free \code{y} lands inside \code{(let y 2 ...)}, and there it refers to the inner binder (\Cref{fig:capture}). We say the inner \code{let} has \emph{captured} it.
+In step~1 the free \code{y} lands inside \code{(let y 2 ...)}, and there it refers to the inner binder (\Cref{fig:capture}). We say the inner \code{let} has \emph{captured}\index{capture} it.
 
 \begin{figure}[htbp]
 \centering
@@ -112,6 +114,7 @@ To see that 4 is a bug, rename the inner \code{y} to \code{z}. This should not c
 \begin{lstlisting}
 (let x y (let z 2 (+ x z)))          ; expected: unbound variable
 \end{lstlisting}
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
 \toprule
@@ -141,6 +144,4 @@ program & \code{eval-eager} & \code{eval-lazy} \\
 \end{center}
 Once values can be functions, the eager interpreter substitutes code too, and capture comes back (\Cref{sec:eagerapp}, eager application).
 
-\begin{codenote}
-The names \code{subst-lazy} and \code{eval-lazy} are from \code{lec4.rkt}. The posted \code{lec4a.rkt} keeps this capturing substitution only as commented-out code, named \code{subst}, with the comment that free variables of the substituted expression ``can become bound when substituted in; these variables are said to be `captured'\,''. Its live \code{subst} is the fixed version of \Cref{sec:capavoid}. Both programs of the Key Point are \code{lec4a.rkt}'s; the efficiency table and the last table are tests in \code{lec4.rkt}.
-\end{codenote}
+\codenotemark{w4n2}

@@ -1,0 +1,31 @@
+\section{Notes on the Code}
+\label{sec:codenotes8}
+
+\begin{movedcodenote}{w8n1}
+The two REPL transcripts are comments in the live-coded copy \code{lec8-macros.rkt}; the posted \code{lecture08.rkt} has only the definition of \code{my-or1}.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w8n2}
+Racket already has an \code{unless}. The lecture file's definition shadows it, because a definition in a module takes precedence over the names imported by \code{\#lang racket}. Racket's own version also accepts several body expressions; the lecture's takes exactly one.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w8n3}
+In the posted \code{lecture08.rkt}, the non-terminating attempt and the test loop are commented out. The live-coded \code{lec8-macros.rkt} runs the test loop.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w8n4}
+In the posted \code{lecture08.rkt} the two assertions are commented out; the live-coded \code{lec8-macros.rkt} runs them.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w8n5}
+The notes follow the posted \code{lecture08.rkt}, which defines both \code{multi-or} and \code{multi-or-bad}. The live-coded \code{lec8-macros.rkt} defines only one macro, named \code{multi-or-bad}, but with the \code{let} template of \code{multi-or}. Its pattern starts with \code{multi-or}, which is just a pattern variable for the macro's name, so the recursive use in its template still refers to \code{multi-or-bad}.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w8n6}
+The lecture's comments write the binding lists with the parentheses inside out, as \code{[(x1 e1) (x2 e2)]}; the macros' patterns use the standard \code{([var val])}, and so do the walkthroughs here; the lecture's \code{[(x e1)]} form is still valid Racket, just unconventional. The posted file's comment for \code{my-let*} also misplaces a parenthesis, \code{((lambda (x1) ((lambda (x2) e3) e2))) e1}. The live-coded \code{lec8-macros.rkt} writes the parameter list of the \code{my-let} comment as \code{(e1 e2 e3)}; the posted \code{(x1 x2 x3)} is the correct one.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w8n7}
+In the posted \code{lecture08.rkt}, the function \code{swap} and the example are commented out (the function would clash with the macro of the same name), and the example's last line reads \code{(swap a b)}. The live-coded \code{lec8-macros.rkt} defines \code{r} as 100 instead of 10.
+\end{movedcodenote}
+

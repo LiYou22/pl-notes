@@ -8,7 +8,7 @@ Versions~5a to 5c had only numbers and \code{let}. Versions~5d and 5e add \code{
 \emph{Idea.} As in week~4, a function value is \code{(lambdaV x e)}: the parameter and the body. A call evaluates the body in the current environment extended with the parameter, just as \code{letC} evaluates its body.
 
 Compared with 5a (\code{lecture5d.rkt}): \tyname{Expr} gets \code{lambdaC} and \code{appC} back, and \code{parse} reads a list whose head is not a keyword as an application. There is a result type \tyname{Value} again, so a binding holds a \tyname{Value}, \code{eval-env} returns one, and \code{+} and \code{*} unwrap their operands with \code{numV-n}. The new clauses are \code{lambdaC} and \code{appC}:
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{1,6,12,18}}]
 (define-type Value                                       ;; NEW
   [numV (n : number)]
   [lambdaV (x : symbol) (e : Expr)])
@@ -52,7 +52,9 @@ The four \code{let} programs of 5a still give 37, 11, 12, 20, now as \code{numV}
     (let x 5
       (addx 3))))             ; expected (lexical scope): 5
 \end{lstlisting}
+\keepwithnext
 The \code{x} in \code{addx}'s body is, in the program text, the \code{x=2} around the \code{lambda}, so the answer should be $3 + 2 = 5$. In the trace, \code{addx=}$\lambda$ stands for \code{addx=(lambdaV y (+ y x))}:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.28\linewidth}l>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -101,7 +103,7 @@ The \code{y} in \code{f}'s body is free. Capturing substitution put \code{f}'s \
 A \emph{closure} is a function value made of three parts: the parameter, the body, and the environment in which the \code{lambda} expression was evaluated. Calling it evaluates the body in that saved environment, extended with the parameter.
 \end{definition}
 Compared with 5d (\code{lecture5e.rkt}): \code{lambdaV} is replaced by \code{closV}, which has an extra \code{env} field, and the \code{lambdaC} and \code{appC} clauses change. Everything else is 5d unchanged.
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{3,5,11}}]
 (define-type Value
   [numV (n : number)]
   [closV (env : Env) (x : symbol) (e : Expr)])          ;; CHANGED: + env
@@ -124,6 +126,7 @@ Compared with 5d (\code{lecture5e.rkt}): \code{lambdaV} is replaced by \code{clo
     (let x 6
       (addx 3))))             ; expected: 5
 \end{lstlisting}
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.28\linewidth}l>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -171,9 +174,7 @@ step & evaluating & env & what happens \\
 A function value must remember the environment in which it was created. This is not an optimization or a detail of this interpreter: it is what lexical scope means for first-class functions. It is also why Racket's \code{make-adder} of week~2, \code{(define (make-adder x) (lambda (y) (+ x y)))}, returns a function that still knows its \code{x} after \code{make-adder} has returned.
 \end{keypoint}
 
-\begin{codenote}
-\code{lecture5d.rkt} still defines \code{val->expr} but never calls it; \code{lecture5e.rkt} drops it, since nothing is substituted any more and values never have to turn back into expressions. The \code{addx} program binds the inner \code{x} to 5 in \code{lecture5d.rkt} and to 6 in \code{lecture5e.rkt} and in Recitation~5. The eager-capture program and its results (7 for 5d, an error for 5e) are tests in the student's \code{lec5.rkt}.
-\end{codenote}
+\codenotemark{w5n4}
 
 \subsection{The Five Versions Side by Side}
 

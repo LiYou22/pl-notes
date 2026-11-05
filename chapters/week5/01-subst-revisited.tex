@@ -29,13 +29,12 @@ We start from the eager substitution interpreter with functions of week~4. \emph
 \end{itemize}
 For example, \code{((lambda x (+ 3 x)) 4)} evaluates the function, then the argument 4, then the body with 4 put in for \code{x}: \code{(+ 3 4)}, which is \code{(numV 7)}.
 
-\begin{codenote}
-The code follows the student's live copy \code{lec5.rkt}, which calls this interpreter \code{eval-subst}. In class it was called \code{eval}, and its \code{letC} line was the lazy \code{(eval (subst e1 y e2))}, which substitutes \code{e1} unevaluated. \code{lec5.rkt} makes \code{let} eager, like the call, so that the equation of the next subsection holds. The posted \code{lecture5a.rkt} also keeps an \code{eval-subst}, for numbers only (\Cref{sec:envcheck}).
-\end{codenote}
+\codenotemark{w5n1}
 
 \subsection{\texttt{let} Is Function Application}
 
 \emph{Problem.} The interpreter has two binding forms, \code{letC} and \code{appC}, and they do the same work: evaluate a value, substitute it for a name, and evaluate the result. For example:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -53,9 +52,10 @@ evaluate & 10 & 10 \\
 \code{(let x e1 e2)} means \code{((lambda x e2) e1)}. ``Call \code{e1} by the name \code{x} while computing \code{e2}'' is the same as ``make the function with parameter \code{x} and body \code{e2}, and call it on \code{e1}''. This holds when \code{let} and calls use the same strategy, both eager or both lazy.
 \end{keypoint}
 
-So the core language does not need \code{letC}: \code{parse} could turn every \code{let} into an \code{appC} of a \code{lambdaC}. Rewriting a convenient form into forms the language already has is called \emph{desugaring}.
+So the core language does not need \code{letC}: \code{parse} could turn every \code{let} into an \code{appC} of a \code{lambdaC}. Rewriting a convenient form into forms the language already has is called \emph{desugaring}\index{desugaring}.
 
 \subsubsection{Step by step} Under eager evaluation, both sides do the same work in the same order:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -135,7 +135,9 @@ Desugaring a multi-binding \code{let} into nested one-parameter \code{lambda}s c
 \begin{lstlisting}
 (let x (+ 1 y) (let y 2 (+ x y)))     ; expected: unbound variable y
 \end{lstlisting}
+\keepwithnext
 Nothing binds the \code{y} in \code{(+ 1 y)}, so the right answer is an error (\Cref{fig:capture5}). The two substitutions of week~4 differ on it:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -201,7 +203,7 @@ A use of a name is \emph{bound} if some enclosing binder (a \code{let}, a \code{
 For example, in \code{(let y 2 (+ x y))} the \code{y} in the body is bound and the \code{x} is free, so $\FV = \{\code{x}\}$.
 
 \begin{definition}[$\alpha$-equivalence]
-Two expressions are \emph{$\alpha$-equivalent}, written $e_1 \equiv_\alpha e_2$, if they differ only in the names of bound variables, each renamed consistently at its binder and at all its uses. Free variables keep their names.
+\index{alpha-equivalence@$\alpha$-equivalence}Two expressions are \emph{$\alpha$-equivalent}, written $e_1 \equiv_\alpha e_2$, if they differ only in the names of bound variables, each renamed consistently at its binder and at all its uses. Free variables keep their names.
 \end{definition}
 \begin{center}
 \begin{tabular}{@{}lll@{}}

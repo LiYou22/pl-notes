@@ -50,7 +50,7 @@ Without the parentheses, \code{(lambda m body)} takes any number of arguments an
 
 \emph{Problem.} Without mutation, a field captured this way cannot change. A counter object needs a field that its methods can update.
 
-\emph{Idea.} The constructor puts the field's value in a box, a mutable container with one slot that \code{set-box!} overwrites (\Cref{sec:scopestate}). The methods share that box.
+\emph{Idea.} The constructor puts the field's value in a box, a mutable container with one slot that \code{set-box!} overwrites (\secref{sec:scopestate}). The methods share that box.
 
 \emph{Code.}
 \begin{lstlisting}
@@ -109,7 +109,7 @@ Objects share the box only if they come from the \emph{same} \code{mk}; a second
 
 The sharing is deliberate: the live-coded file defines \code{obj-counter-share} right after a private version, to show that moving the box out of the object makes it shared. But this design shares \emph{everything}, including the count, so it is not a useful counter: every new object resets the count of all the others. \code{o-static-1} below separates the two kinds of state.
 
-\subsubsection{Static fields} The usual way to share state among all objects of a class is to create it once, when the constructor itself is defined. Such shared state is a \emph{static field}; state that belongs to one object is an \emph{instance field}. \code{lecture7f.rkt} writes this version with Racket's \code{set!} instead of boxes. \code{(set! x e)} is Racket's assignment to a variable: it changes what the variable \code{x} itself holds, as in the \code{set!} of week~6 (\Cref{sec:mutvars}).
+\subsubsection{Static fields} The usual way to share state among all objects of a class is to create it once, when the constructor itself is defined. Such shared state is a \emph{static field}; state that belongs to one object is an \emph{instance field}. \code{lecture7f.rkt} writes this version with Racket's \code{set!} instead of boxes. \code{(set! x e)} is Racket's assignment to a variable: it changes what the variable \code{x} itself holds, as in the \code{set!} of week~6 (\secref{sec:mutvars}).
 \begin{lstlisting}
 (define o-static-1
   (let ([numobj 0])                     ; runs once: static field
@@ -134,15 +134,13 @@ expression & \code{numobj} after & new object's \code{amount} \\
 \bottomrule
 \end{tabular}
 \end{center}
-\code{set!} changes a variable, while \code{set-box!} changes a box that a variable names. The behavior here is the same as with a \code{(box 0)} for \code{numobj} and a \code{(box amount)} for \code{amount}, because an assigned variable is in effect a box the language creates for us. In the terms of week~6 (\Cref{sec:mutvars}), the environment maps the name to a location, and \code{set!} writes to that location.
+\code{set!} changes a variable, while \code{set-box!} changes a box that a variable names. The behavior here is the same as with a \code{(box 0)} for \code{numobj} and a \code{(box amount)} for \code{amount}, because an assigned variable is in effect a box the language creates for us. In the terms of week~6 (\secref{sec:mutvars}), the environment maps the name to a location, and \code{set!} writes to that location.
 
 \begin{keypoint}[Where a binding is made decides how widely it is shared]
 State created outside the constructor is shared by all objects; state created inside it, including the constructor's own parameters, belongs to one object. Static versus instance fields is just the question of which \code{let} or \code{lambda} binds the variable.
 \end{keypoint}
 
-\begin{codenote}
-\code{obj-counter-share} is only in the live-coded copy \code{objects.rkt}. That copy also uses other names: \code{incr} and \code{decr} for \code{inc} and \code{dec}, \code{numCopies} for \code{count}, and \code{o-self-box} and \code{o-self-arg} for the two objects of the next subsection; and its static counter uses boxes. These notes use the names of \code{lecture7f.rkt}.
-\end{codenote}
+\codenotemark{w7n5}
 
 \subsection{\texttt{self}}
 
@@ -290,6 +288,4 @@ The lecture code has no example of this; it follows from how the parent is built
 Inheritance in the usual sense makes \code{self} mean the child, for example by passing the child as \code{self} in the style of \code{o-self}.
 \end{beyond}
 
-\begin{codenote}
-In the live-coded copy \code{objects.rkt}, \code{node} answers both \code{add} and \code{size} directly, and the empty tree is replaced by a \code{leaf} constructor with a value; inheritance is not there. These notes follow \code{lecture7f.rkt}.
-\end{codenote}
+\codenotemark{w7n6}

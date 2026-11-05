@@ -37,7 +37,7 @@ A macro whose template uses the macro again must make the recursive use \emph{sm
 \subsection{Fix: Generate a Recursive Function}
 
 \emph{Idea.} Move the recursion from expansion time to run time. The macro expands, once, into the definition of a recursive function \code{loop} and a call to it. Compared with the attempt, the template is new; the pattern is the same:
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{2}}]
 (define-syntax-rule (my-while test body)
   (begin (define (loop)                              ;; NEW
            (if test (begin body (loop)) (void)))
@@ -55,7 +55,9 @@ The \code{(loop)} inside the template is an ordinary function call, not a macro 
              (void)))
        (loop))
 \end{lstlisting}
+\keepwithnext
 and then runs:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}lllll@{}}
 \toprule
@@ -72,6 +74,4 @@ The template \code{(begin (define (loop) \ldots) (loop))} only expands where a d
 
 The template introduces the name \code{loop}, which the user never wrote. If the user's \code{test} or \code{body} mentions a \code{loop} of their own, the two do not get mixed up; \Cref{sec:hygiene} (hygiene) explains why.
 
-\begin{codenote}
-In the posted \code{lecture08.rkt}, the non-terminating attempt and the test loop are commented out. The live-coded \code{lec8-macros.rkt} runs the test loop.
-\end{codenote}
+\codenotemark{w8n3}

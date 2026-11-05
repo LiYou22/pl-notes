@@ -130,6 +130,7 @@ The operands of \code{plusC} have type \tyname{ArithE}, not \code{number}. That 
 A number becomes a \code{numC}. A list is \emph{dispatched} on its first element, meaning the code chooses what to do by looking at it, using \code{case}. \code{case} compares a value against literal values: the clause \code{[(+) ...]} runs when the symbol is \code{+}. Each operand is then parsed recursively.
 
 \emph{Walkthrough.} \rkt|(parse '(+ 2 3))|. The list \code{l} has three s-expressions, \code{'+}, \code{2}, and \code{3}:
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -158,6 +159,7 @@ Our language's \code{+} is implemented by Racket's \code{+}, and its \code{*} by
 $A$ = \code{(plusC (numC 2) (numC 3))}, \quad $C$ = \code{(plusC (numC 6) (numC 7))}, \quad $B$ = \code{(timesC (numC 5) }$C$\code{)},
 \end{center}
 so the whole tree is \code{(timesC }$A$\code{ }$B$\code{)}. The recursion unfolds like this (a call on \code{(numC }$n$\code{)} just returns $n$):
+\keepwithnext
 \begin{center}
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -225,8 +227,6 @@ This version is not from lecture. Each check in it handles one kind of bad input
 
 \subsection{Next: Names}
 
-The lecture ended by starting to add names to the calculator, with a new form \code{(let x e1 e2)}: compute \code{e1}, replace every \code{x} in \code{e2} by the result, then compute \code{e2}. For example, \code{(let x 5 (+ x x))} becomes \code{(+ 5 5)}, which is 10. \Cref{sec:letsubst}, the first section of week~4, develops this from the start: two new variants \code{idC} and \code{letC}, and a substitution function.
+The lecture ended by starting to add names to the calculator, with a new form \code{(let x e1 e2)}: compute \code{e1}, replace every \code{x} in \code{e2} by the result, then compute \code{e2}. For example, \code{(let x 5 (+ x x))} becomes \code{(+ 5 5)}, which is 10. \secref{sec:letsubst}, the first section of week~4, develops this from the start: two new variants \code{idC} and \code{letC}, and a substitution function.
 
-\begin{codenote}
-The calculator here is the posted \code{lecture3b.rkt} (saved locally as \code{lec3b.rkt}), which has only \code{numC}, \code{plusC}, and \code{timesC} and no error checks in \code{parse}. The student's live copy \code{lec3.rkt} goes further: it records the malformed-input results in the table above, has its own error-checking \code{parse} (slightly different from the one in the box: it checks the length separately for each operator), and already contains the \code{let} extension. These notes follow \code{lecture3b.rkt} and present \code{let} in week~4.
-\end{codenote}
+\codenotemark{w3n3}

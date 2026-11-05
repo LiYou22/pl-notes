@@ -1,7 +1,7 @@
 \section{Recitation 4: Pattern Matching in the Interpreter}
 \label{sec:rec4}
 
-Our language cannot yet choose between alternatives: every expression is evaluated the same way whatever its operands are. In Recitation~3 (\Cref{sec:rec3}, where \code{factorial} and \code{fibonacci} were written with Racket's \code{match}), choosing a clause by the value of a number was exactly what we needed. This recitation \emph{implements} a small \code{match} in the calculator with \code{let}. Each part of the interpreter is extended in turn: the types, \code{parse}, \code{subst}, and \code{eval}. The \code{let} is the lazy one with capture-avoiding substitution (\Cref{sec:capavoid}, where an inner binder is renamed to a fresh \code{gensym} before substituting), so the file starts with the \code{gensym} import.
+Our language cannot yet choose between alternatives: every expression is evaluated the same way whatever its operands are. In Recitation~3 (\secref{sec:rec3}, where \code{factorial} and \code{fibonacci} were written with Racket's \code{match}), choosing a clause by the value of a number was exactly what we needed. This recitation \emph{implements} a small \code{match} in the calculator with \code{let}. Each part of the interpreter is extended in turn: the types, \code{parse}, \code{subst}, and \code{eval}. The \code{let} is the lazy one with capture-avoiding substitution (\Cref{sec:capavoid}, where an inner binder is renamed to a fresh \code{gensym} before substituting), so the file starts with the \code{gensym} import.
 
 \subsection{The New Form}
 
@@ -21,7 +21,7 @@ For example, \code{(match (+ 1 2) (3 1) (\_ x))} is 1. This is Racket's \code{ma
 \subsection{Types}
 
 A clause pairs a pattern with an expression. The two kinds of clause carry different data: a number pattern has a number, and the wildcard has nothing. So each kind gets its own variant:
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{11}}]
 (define-type PatternE
   [numP (n : number) (e : ArithE)]
   [anyP (e : ArithE)])
@@ -77,7 +77,7 @@ The concrete syntax is \code{(match e clause ...)}. After the \code{match} keywo
           (list (anyP (parse (second s-pat))))]))]))
 \end{lstlisting}
 \code{parse} gets one new line. \code{match} is a symbol in \emph{our} language, and \code{case} matches it the same way it matches \code{+} and \code{let}:
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{1}}]
          [(match) (patternC (parse (second l)) (parse-patterns (rest (rest l))))]  ;; NEW
 \end{lstlisting}
 Three details of this parser:
@@ -90,11 +90,10 @@ Three details of this parser:
 \subsection{Substitution}
 
 \begin{exercise}[Why substitute into \code{match}?]
+\label{ex:r4s1}
 Why do we need to define substitution for pattern-matching expressions?
+\solnlink{r4s1}
 \end{exercise}
-\begin{solution}
-Because \code{let} is implemented by substitution, and the body of a \code{let} can contain a \code{match}. In example~4, \code{(let x 1 (let y 1 (match x (0 z) (\_ (match y (0 x) (1 (+ 1 y)))))))}, the \code{x} and \code{y} bound by the \code{let}s are used both in the scrutinees and in the clause bodies. If \code{subst} stopped at a \code{patternC}, those \code{idC}s would never be replaced, and \code{eval} would report them as unbound. (In \code{plai-typed} the question does not really arise: \code{type-case} rejects a \code{subst} that has no \code{patternC} case.)
-\end{solution}
 
 \emph{Code.} Substituting into a clause means substituting into its expression. The pattern itself is a number or \code{\_}, so it contains no names:
 \begin{lstlisting}
@@ -105,7 +104,7 @@ Because \code{let} is implemented by substitution, and the body of a \code{let} 
       [anyP (e) (anyP (subst erep x e))])))
 \end{lstlisting}
 \code{subst-pattern} is \emph{curried}: it takes \code{erep} and \code{x}, and returns a function from one clause to one clause. That is the shape \code{map} wants, so the \code{patternC} case of \code{subst} is one line. The \code{letC} case is \code{subst-lazy-v2} of \Cref{sec:capavoid}: stop at a \code{let} that rebinds \code{x}, otherwise rename the binder to a fresh \code{gensym} first.
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{7}}]
 (define (subst (erep : ArithE) (x : symbol) (e : ArithE)) : ArithE
   (type-case ArithE e
     [idC (y) (if (equal? x y) erep (idC y))]
@@ -125,7 +124,7 @@ The \code{patternC} case needs no shadowing check and no renaming. \code{letC} n
 \subsection{Evaluation}
 
 \emph{Code.} The helper \code{get-pat-expr} takes the number the scrutinee evaluated to, and the clauses. It returns the \emph{expression} of the first clause that matches:
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{13}}]
 (define (get-pat-expr (num : number) (pats : (listof PatternE))) : ArithE
   (cond
     [(empty? pats) (error 'get-pat-expr "unmatched expression")]
@@ -150,7 +149,9 @@ The \code{patternC} case needs no shadowing check and no renaming. \code{letC} n
 \begin{lstlisting}
 (let x 1 (let y 1 (match x (0 z) (_ (match y (0 x) (1 (+ 1 y)))))))   ; expected 2
 \end{lstlisting}
+\keepwithnext
 In the trace, \code{g1} stands for whatever name \code{gensym} returns.
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.3\linewidth}@{}}
 \toprule
@@ -177,8 +178,12 @@ Example~3, \code{(match x (0 z) (\_ (match y (0 x) (1 y))))}, fails at its very 
 (test (eval (parse '(match (* 2 3) (5 0) (6 1) (_ 2)))) 1)
 (test/exn (eval (parse '(match 7 (5 0) (6 1)))) "unmatched expression")
 \end{lstlisting}
-The last test is the run-time ``no matching clause'' error of Racket's \code{match} (\Cref{sec:rec3}), now in our own language. Our interpreter does not check for this error before running: which clause matches depends on a number known only at run time. (A checker could still warn conservatively: a \code{match} on numbers without a \code{\_} clause can always fail.)
+The last test is the run-time ``no matching clause'' error of Racket's \code{match} (\secref{sec:rec3}), now in our own language. Our interpreter does not check for this error before running: which clause matches depends on a number known only at run time. (A checker could still warn conservatively: a \code{match} on numbers without a \code{\_} clause can always fail.)
 
-\begin{codenote}
-The handout \code{recitation4.rkt} and \code{recitation4-solutions.rkt} are identical in this copy. The parse tests for the wildcard and bad patterns, and the clause-order tests, are from \code{recitation4-notes.rkt}. That file also has a section beyond the handout, variable patterns such as \code{(n (* n 2))}, which make a clause a binder and so need the shadowing check and renaming of \code{letC}.
-\end{codenote}
+\codenotemark{w4n5}
+
+\subsection{Solutions}
+
+\begin{solution}[r4s1]
+Because \code{let} is implemented by substitution, and the body of a \code{let} can contain a \code{match}. In example~4, \code{(let x 1 (let y 1 (match x (0 z) (\_ (match y (0 x) (1 (+ 1 y)))))))}, the \code{x} and \code{y} bound by the \code{let}s are used both in the scrutinees and in the clause bodies. If \code{subst} stopped at a \code{patternC}, those \code{idC}s would never be replaced, and \code{eval} would report them as unbound. (In \code{plai-typed} the question does not really arise: \code{type-case} rejects a \code{subst} that has no \code{patternC} case.)
+\end{solution}

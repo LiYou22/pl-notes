@@ -16,7 +16,7 @@ None of the examples in this section are in the lecture code. They test the rule
              [(equal? (res-v rguard) (boolV #f)) re2]
              [else (error 'eval-env "guard non-bool")]))]
 \end{lstlisting}
-The store is threaded correctly. Both branches start in the store after the guard, and the clause returns the chosen branch's whole \tyname{Result}, store included. The bug is in \emph{when} things run. \code{let*} evaluates all its right-hand sides before it enters its body, so \code{re1} and \code{re2} are both computed before \code{cond} chooses between them. Writing \code{let} instead changes nothing, because it also evaluates every right-hand side first. A pure interpreter without a store would have the same bug. It is the same problem that \Cref{sec:myor} meets with \code{my-if}: a conditional written as a function receives both branches already evaluated, now inside the interpreter.
+The store is threaded correctly. Both branches start in the store after the guard, and the clause returns the chosen branch's whole \tyname{Result}, store included. The bug is in \emph{when} things run. \code{let*} evaluates all its right-hand sides before it enters its body, so \code{re1} and \code{re2} are both computed before \code{cond} chooses between them. Writing \code{let} instead changes nothing, because it also evaluates every right-hand side first. A pure interpreter without a store would have the same bug. It is the same problem that \secref{sec:myor} meets with \code{my-if}: a conditional written as a function receives both branches already evaluated, now inside the interpreter.
 
 \emph{Code.} Evaluate the guard, and then evaluate only the branch it selects:
 \begin{lstlisting}
@@ -67,7 +67,7 @@ Take \code{b} bound to \code{(box 0)}:
 \begin{lstlisting}
 (if (begin (set-box! b 1) #t) (unbox b) 2)           ; expected 1, gives 0
 \end{lstlisting}
-The branch cannot see the guard's write. Worse, the clause returns the branch's store, which grew from \code{sto}, so the write is lost for the rest of the program as well. This is slip~1 of the pitfall in \Cref{sec:storepass}. Week~7 meets the same clause with \code{if0} (\Cref{sec:recboxes}). The clause also has a smaller bug. It tests only for \code{(boolV \#t)}, so a guard such as \code{(numV 5)} silently takes the else branch instead of reporting ``guard non-bool''.
+The branch cannot see the guard's write. Worse, the clause returns the branch's store, which grew from \code{sto}, so the write is lost for the rest of the program as well. This is slip~1 of the pitfall in \Cref{sec:storepass}. Week~7 meets the same clause with \code{if0} (\secref{sec:recboxes}). The clause also has a smaller bug. It tests only for \code{(boolV \#t)}, so a guard such as \code{(numV 5)} silently takes the else branch instead of reporting ``guard non-bool''.
 
 \subsection{\texttt{begin} in the Wrong Store}
 
@@ -142,6 +142,7 @@ With one box, \code{b1} and \code{b2} are two names for the same location. In \c
 Each call of \code{f} adds 1 to the box and returns the new contents. The parameter \code{x} is unused; it is there because a \code{lambda} in our language takes exactly one argument.
 
 \emph{Walkthrough.} In a fresh session, so that the box takes location 0:
+\keepwithnext
 \begin{center}
 \begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -181,7 +182,7 @@ step & what happens \\
 \end{tabular}
 \end{center}
 
-\subsubsection{Under dynamic scope} Suppose the call rule ran the body in the caller's environment instead of the closure's (\Cref{sec:dynscope}). With the box inside, the final \code{(f 0)} fails: its body runs in \code{[f = }closure\code{]} plus \code{x}, where \code{b} is not bound. With the box outside, the final call finds the outer \code{b} at the call site, so the answer is the same as under lexical scope. The two rules differ only when \code{f} is called where another \code{b} is visible, as in
+\subsubsection{Under dynamic scope} Suppose the call rule ran the body in the caller's environment instead of the closure's (\secref{sec:dynscope}). With the box inside, the final \code{(f 0)} fails: its body runs in \code{[f = }closure\code{]} plus \code{x}, where \code{b} is not bound. With the box outside, the final call finds the outer \code{b} at the call site, so the answer is the same as under lexical scope. The two rules differ only when \code{f} is called where another \code{b} is visible, as in
 \begin{lstlisting}
 e = (let b (box 100) (f 0))
 \end{lstlisting}
@@ -211,7 +212,7 @@ under dynamic scope & error & same as lexical for the final call \\
 \end{tabular}
 \end{center}
 \end{keypoint}
-Week~7 builds objects from this idea, with private and shared state (\Cref{sec:objects}).
+Week~7 builds objects from this idea, with private and shared state (\secref{sec:objects}).
 
 \begin{remark}[Closures and lexical scope are not the same thing]
 Lexical scope is a rule about meaning; a closure is one way to implement it. In an environment interpreter where functions are values, a function can be called far from where it was defined, so it must carry its defining environment along, and the closure is the standard way to do that. But the two can come apart:

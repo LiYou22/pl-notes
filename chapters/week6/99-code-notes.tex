@@ -1,0 +1,34 @@
+\section{Notes on the Code}
+\label{sec:codenotes6}
+
+\begin{movedcodenote}{w6n1}
+The notes write \code{sto1}, \code{sto2}, following the interpreter written in lecture. The posted \code{lecture6c.rkt} and \code{lecture6d.rkt} write \code{sto-1}, \code{sto-2} for the same stores.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w6n3}
+\code{lecture6d.rkt} starts from \code{lecture6c.rkt}, so its \code{set-box!} returns the new contents, not the box (\Cref{rem:setboxret}, the table of what each lecture file's \code{set-box!} returns), and it writes \code{sto-1} where these notes write \code{sto1}. Its last test is \code{ex6}.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w6n4}
+\begin{itemize}
+  \item The starting file of the lecture ended \code{eval-env}'s \code{type-case} with an \code{else} clause that reported the four box variants as not yet implemented. Once every variant has a clause, that \code{else} can never be reached, and \code{plai-typed} (the course's typed language, from \Cref{ch:week3} on) rejects the program with ``the else branch of this type-case is unreachable''. Deleting the \code{else} fixes it.
+  \item In \code{lecture6e.rkt}, \code{letC} binds the value directly instead of being rewritten into an application.
+\end{itemize}
+\end{movedcodenote}
+
+\begin{movedcodenote}{w6n5}
+The handout names the intermediate stores \code{sto-1} and \code{sto-2}, as \code{lecture6d.rkt} does. These notes follow the interpreter written live in lecture, which writes \code{sto1} and \code{sto2}, and use that spelling everywhere, including in code taken from the handout. Also, \code{set-box!} returning the new contents is the choice of \code{lecture6d.rkt}; \Cref{rem:setboxret}, a code note in \Cref{sec:storeboxes} (the box cases), lists which lecture files return the box instead. In this section the choice shows in two places: the value of \code{(let b (box 0) (set-box! b 1))} in the warm-up, and the value stored under \code{x} in the \code{make-table} trace of the table helpers (1 here; it would be the box otherwise).
+\end{movedcodenote}
+
+\begin{movedcodenote}{w6n6}
+Each file name states the order it demonstrates: \code{arb.c} for ``arbitrary'', \code{ltr.rkt} for left to right, \code{rtl.ml} for right to left. \code{ltr.rkt} prints \code{===} around its headers and never resets \code{count}, so its second demonstration prints 12 and 22 instead of 1 and 11; the order is the same. The OCaml file was not run for these notes (OCaml is not installed), so its row in the table rests on the file's name, not on an observed run.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w6n7}
+The handout posts no solutions for this recitation. The answers here come from the companion notes file \code{recitation6-notes.rkt}, where each is checked by a test, with three exceptions. The tables-of-locations answer is reasoning only. The mutable-table answer was checked in a separate copy of the file, with \tyname{Table} changed to a mutable hash (\code{make-hash}, and \code{hash-set!} in the helpers \code{make-table} and \code{set-table}). The exercise that plugs \code{make-table/m} and \code{set-table/m} into \code{eval-env}, at the end of the next subsection, was also checked only in a separate copy.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w6n8}
+\code{lecture6f.rkt}'s \code{eval-env} returns a \tyname{Stateful} itself, so it needs no \code{meval}. The handout keeps the store-taking \code{eval-env}, so \code{meval} wraps a call to it. When trying the last exercise: the tests that call \code{run} must come after the \code{define}s of \code{make-table/m} and \code{set-table/m}. Module-level code runs top to bottom, so an earlier test fails with ``cannot reference an identifier before its definition''.
+\end{movedcodenote}
+

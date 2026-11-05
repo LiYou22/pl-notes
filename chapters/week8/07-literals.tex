@@ -6,7 +6,7 @@
 \emph{Example} (not in the lecture code). \code{(my-if2 (> 2 1) then "yes" else "no")} should give \code{"yes"}, and a use without the keywords, such as \code{(my-if2 (> 2 1) "yes" "no")}, should be rejected.
 
 \emph{Idea.} The list after \code{stx} in \code{syntax-case}, empty so far, names the \emph{literals}: identifiers that a pattern matches exactly, instead of binding them as pattern variables.
-\begin{lstlisting}
+\begin{lstlisting}[linebackgroundcolor={\hllines{2}}]
 (define-syntax (my-if2 stx)
   (syntax-case stx (then else)                    ;; CHANGED: literals
     [(my-if2 e1 then e2 else e3)

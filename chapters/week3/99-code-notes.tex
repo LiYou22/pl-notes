@@ -1,0 +1,23 @@
+\section{Notes on the Code}
+\label{sec:codenotes3}
+
+\begin{movedcodenote}{w3n1}
+The posted file \code{lecture3a.rkt} (saved locally as \code{lec3a.rkt}) contains only the expressions; the REPL answers shown in this section (types, values, error messages) are the ones recorded in the student's live copy \code{lec3.rkt}. Error messages are shortened to their first line.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w3n2}
+In \code{lecture3a.rkt}, \code{area-v3} is commented out, since the file would not run with it; \code{area-v4} is left in, because it is accepted.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w3n3}
+The calculator here is the posted \code{lecture3b.rkt} (saved locally as \code{lec3b.rkt}), which has only \code{numC}, \code{plusC}, and \code{timesC} and no error checks in \code{parse}. The student's live copy \code{lec3.rkt} goes further: it records the malformed-input results in the table above, has its own error-checking \code{parse} (slightly different from the one in the box: it checks the length separately for each operator), and already contains the \code{let} extension. These notes follow \code{lecture3b.rkt} and present \code{let} in week~4.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w3n4}
+In the handout \code{recitation3a.rkt}, question~(a) uses the leaf \rkt|(leaf-node-b 's)|; the solutions file uses \rkt|(leaf-node-b 'x)| and \rkt|(leaf-node-b 'y)|, as above. Both are rejected for the same reason.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w3n5}
+The handout \code{recitation3b.rkt} names the \code{if} versions \code{factorial2} and \code{fibonacci2}; the solutions file, which these notes follow, names them \code{factorial-if} and \code{fibonacci-if}.
+\end{movedcodenote}
+

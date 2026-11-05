@@ -1,0 +1,24 @@
+\contentsline {definition}{\numberline {1.5}Tail call}{18}{stmt.1.5}%
+\contentsline {definition}{\numberline {1.8}List}{19}{stmt.1.8}%
+\contentsline {definition}{\numberline {2.5}Closure}{37}{stmt.2.5}%
+\contentsline {definition}{\numberline {2.6}Higher-order function}{38}{stmt.2.6}%
+\contentsline {definition}{\numberline {2.12}Lexical scope}{43}{stmt.2.12}%
+\contentsline {definition}{\numberline {2.13}Side effect}{44}{stmt.2.13}%
+\contentsline {definition}{\numberline {3.1}Type, static checking}{54}{stmt.3.1}%
+\contentsline {definition}{\numberline {3.2}Type inference}{55}{stmt.3.2}%
+\contentsline {definition}{\numberline {3.4}Type variable, parametric polymorphism}{58}{stmt.3.4}%
+\contentsline {definition}{\numberline {3.8}Exhaustive}{62}{stmt.3.8}%
+\contentsline {definition}{\numberline {4.4}Uninterned symbol}{83}{stmt.4.4}%
+\contentsline {definition}{\numberline {5.5}Free and bound variables}{103}{stmt.5.5}%
+\contentsline {definition}{\numberline {5.6}$\alpha $-equivalence}{103}{stmt.5.6}%
+\contentsline {definition}{\numberline {5.11}Environment}{106}{stmt.5.11}%
+\contentsline {definition}{\numberline {5.14}Lexical and dynamic scope}{112}{stmt.5.14}%
+\contentsline {definition}{\numberline {5.18}Closure}{116}{stmt.5.18}%
+\contentsline {definition}{\numberline {5.41}Preserving $\alpha $-equivalence}{126}{stmt.5.41}%
+\contentsline {definition}{\numberline {6.3}Location, store}{139}{stmt.6.3}%
+\contentsline {definition}{\numberline {6.16}Meta-circular interpreter}{152}{stmt.6.16}%
+\contentsline {definition}{\numberline {7.4}Backpatching}{188}{stmt.7.4}%
+\contentsline {definition}{\numberline {7.22}Fixed point, combinator}{206}{stmt.7.22}%
+\contentsline {definition}{\numberline {8.11}Hygienic macro system}{225}{stmt.8.11}%
+\contentsline {definition}{\numberline {8.20}Alpha-equivalence}{234}{stmt.8.20}%
+\contentsline {definition}{\numberline {8.21}Redex, normal form}{236}{stmt.8.21}%

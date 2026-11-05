@@ -1,0 +1,43 @@
+\begin{theindex}
+
+  \item $\alpha$-equivalence, \hyperpage{103}
+
+  \indexspace
+
+  \item call-by-name, \hyperpage{90}
+  \item call-by-value, \hyperpage{87}
+  \item capture, \hyperpage{81}
+  \item closure, \hyperpage{37}
+
+  \indexspace
+
+  \item desugaring, \hyperpage{100}
+
+  \indexspace
+
+  \item environment, \hyperpage{106}
+  \item $\eta$-expansion, \hyperpage{195}
+
+  \indexspace
+
+  \item forwarding function, \hyperpage{191}
+  \item free variable, \hyperpage{80}
+
+  \indexspace
+
+  \item hygiene, \hyperpage{225}
+
+  \indexspace
+
+  \item location, \hyperpage{139}
+
+  \indexspace
+
+  \item normal order, \hyperpage{236}
+
+  \indexspace
+
+  \item store, \hyperpage{139}
+  \item store-passing, \hyperpage{141}
+
+\end{theindex}
