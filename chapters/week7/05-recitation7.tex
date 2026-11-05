@@ -1,7 +1,7 @@
 \section{Recitation 7: Recursion}
 \label{sec:rec7}
 
-This recitation asks two closely related questions: how to build a \emph{circular} data structure, and how to let something refer to \emph{itself} in its own definition. A plain \code{let} answers neither, because the right-hand side is evaluated before the name is bound. Both of these programs fail with an unbound identifier:
+This recitation asks two closely related questions: how to build a \emph{circular} data structure, and how to let something refer to \emph{itself} in its own definition. A plain \code{let} answers neither, because the right-hand side is outside the scope of the name. Both of these programs fail with an unbound identifier:
 \begin{lstlisting}
 (let ([b b])
   b)
@@ -337,7 +337,7 @@ The Racket \code{Z} already uses one-argument functions only, so only the syntax
 (test (eval (appC (appC Z fact-gen) (numC 0))) (numV 1))
 (test (eval (appC (appC Z fact-gen) (numC 5))) (numV 120))
 \end{lstlisting}
-In \code{fact-gen}, which the handout provides, the parameter is called \code{self} and not \code{rec}, because \code{rec} is a keyword of our language: \code{(rec (+ n -1))} would parse as a \code{rec} expression.
+In \code{fact-gen}, which the handout provides, the parameter is called \code{self} and not \code{rec}, because \code{rec} is a keyword of our language: \code{parse} would treat \code{(rec (+ n -1))} as the \code{rec} form and fail, since \code{(+ n -1)} is not a symbol.
 \end{solution}
 
 \begin{exercise}[\code{rec}]

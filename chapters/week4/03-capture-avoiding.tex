@@ -30,7 +30,7 @@ The remaining question is where the fresh name comes from.
 
 \emph{Problem.} A name chosen by hand, such as \code{'tmp}, is not safe: the program might already use \code{tmp}, and then the renaming would cause exactly the capture it was meant to avoid. We need a name that is guaranteed to be new.
 
-\emph{Idea.} \code{gensym} (``generate symbol'') is a Racket function that returns a brand-new symbol every time it is called:
+\emph{Idea.} \code{gensym} (``generate symbol'') is a Racket function that returns a brand-new symbol every time it is called (in \code{\#lang racket}):
 \begin{lstlisting}[style=repl]
 > (gensym)
 'g3189

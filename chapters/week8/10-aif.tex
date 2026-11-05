@@ -84,5 +84,6 @@ use & \code{it} bound to & branch & result \\
 The \code{else} branch looks as if it uses the user's \code{it}. But it sits inside the \code{let} that \code{aif} wrote, which binds an \code{it} in the user's context, so it gets the test value. The result is \code{\#f}, not \code{"user's it"}. This is the capture of the text-pasting expansion in \Cref{sec:hygiene}, where \code{multi-or}'s \code{b} captured the user's \code{b}, now created on purpose.
 
 \begin{keypoint}
-In a hygienic system, capture is the exception, and it has to be asked for explicitly, one name at a time, with \code{datum->syntax}. A macro that does so makes that name part of its interface: users must know that \code{aif} binds \code{it}, just as they know that \code{lambda} binds its parameters.
+In a hygienic system, capture is the exception, and it has to be asked for explicitly, one name at a time, for example with \code{datum->syntax}. A macro that does so makes that name part of its interface: users must know that \code{aif} binds \code{it}, just as they know that \code{lambda} binds its parameters.
 \end{keypoint}
+Racket's preferred tool for \code{aif} is a syntax parameter (\code{define-syntax-parameter} / \code{syntax-parameterize}, see \cite{FearOfMacros}); \code{(datum->syntax stx 'it)} breaks when \code{aif} is used inside another macro's template.

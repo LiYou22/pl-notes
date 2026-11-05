@@ -1,7 +1,7 @@
 \section{Worked Examples: Store and Scope}
 \label{sec:storeexamples}
 
-None of the examples in this section are in the lecture code. They test the two rules of \Cref{sec:storeboxes}: the store is threaded through every step and returned in the \tyname{Result}, while the environment is only passed down and is never returned. Some of them use constructs that the lecture~6 language does not have, such as booleans, \code{if}, \code{equal?}, and \code{pair}/\code{fst}/\code{snd}. Their clauses thread the store exactly as \code{plusC} does (\Cref{sec:storepass}).
+None of the examples in this section are in the lecture code. They test the rules of \Cref{sec:storesummary} (\Cref{kp:envstore}): the store is threaded through every step and returned in the \tyname{Result}, while the environment is only passed down and is never returned. Some of them use constructs that the lecture~6 language does not have, such as booleans, \code{if}, \code{equal?}, and \code{pair}/\code{fst}/\code{snd}. Their clauses thread the store exactly as \code{plusC} does (\Cref{sec:storepass}).
 
 \subsection{\texttt{if} Must Evaluate One Branch Only}
 
@@ -9,8 +9,8 @@ None of the examples in this section are in the lecture code. They test the two 
 \begin{lstlisting}
     [ifC (guard e1 e2)
          (let* ([rguard (eval-env env sto guard)]
-                [re1 (eval-env env (res-s rguard) e1)]       ; always runs
-                [re2 (eval-env env (res-s rguard) e2)])      ; always runs
+                [re1 (eval-env env (res-sto rguard) e1)]       ; always runs
+                [re2 (eval-env env (res-sto rguard) e2)])      ; always runs
            (cond
              [(equal? (res-v rguard) (boolV #t)) re1]
              [(equal? (res-v rguard) (boolV #f)) re2]
@@ -124,7 +124,7 @@ With one box, \code{b1} and \code{b2} are two names for the same location. In \c
 \begin{itemize}
   \item Once there is mutation and aliasing, regrouping code is no longer always safe. Whether \code{b1} and \code{b2} are related cannot be seen in the function body; it depends on the caller. Recitation~6 shows the same effect with tables (\Cref{sec:rec6-vs}).
   \item Tests of store-related code should include aliased arguments. Two distinct boxes cannot tell \code{f1} from \code{f2}.
-  \item \code{f2} also depends on \code{+} threading the store: its right operand must run in the store left by the left operand.
+  \item \code{f2} depends on \code{begin} threading the store: each \code{unbox} must run in the store its own \code{set-box!} returned.
 \end{itemize}
 
 \subsection{Private State in a Closure}

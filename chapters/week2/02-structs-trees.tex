@@ -96,6 +96,7 @@ call & computes & returns \\
 Tree recursion is usually not made tail-recursive. With two recursive calls, at most one of them can be the last thing the function does, and the other one still has to be remembered.
 
 \subsection{\texttt{match}}
+\label{sec:match}
 
 \emph{Problem.} Most of \code{sum-bt} is bookkeeping: test the shape with \code{bt?}, then take the node apart with \code{bt-label}, \code{bt-left}, and \code{bt-right}.
 

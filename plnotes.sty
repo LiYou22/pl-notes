@@ -108,7 +108,9 @@
 \RequirePackage{needspace}
 \newcommand{\sectionbreak}{\Needspace{8\baselineskip}}
 \titleformat{\subsection}{\normalfont\large\bfseries}{\thesubsection}{1em}{}
-\titleformat{\subsubsection}[runin]{\normalfont\normalsize\bfseries}{}{0pt}{}[.]
+% Run-in headings end with a period, unless the title already ends with ? or !
+\makeatletter\newcommand{\runinpunct}[1]{#1\@addpunct{.}}\makeatother
+\titleformat{\subsubsection}[runin]{\normalfont\normalsize\bfseries}{}{0pt}{\runinpunct}
 
 % Global counter shared by all numbered statements
 \newcounter{stmt}

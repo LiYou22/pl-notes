@@ -196,7 +196,7 @@ For example, $(\lambda x.\,x\ x)\ y \step y\ y$. This is the \code{appC} case of
 
 \begin{definition}[Free and bound variables]
 \label{def:freevars}
-A use of a name is \emph{bound} if some enclosing binder (a \code{let}, a \code{lambda}, or any other form that introduces names) binds that name; it refers to the nearest such binder. A use with no enclosing binder of its name is \emph{free}. $\FV(e)$ is the set of names that occur free in $e$.
+A use of a name is \emph{bound} if some enclosing binder (a \code{let}, a \code{lambda}, or any other form that introduces names) binds that name; it refers to the nearest binder of that name whose scope contains the use (for \code{(let x e1 e2)} the scope is \code{e2} only; for \code{(lambda x e)} it is \code{e}). A use with no enclosing binder of its name is \emph{free}. $\FV(e)$ is the set of names that occur free in $e$.
 \end{definition}
 For example, in \code{(let y 2 (+ x y))} the \code{y} in the body is bound and the \code{x} is free, so $\FV = \{\code{x}\}$.
 
@@ -216,7 +216,7 @@ $e_1$ & $e_2$ & $\alpha$-equivalent? \\
 \end{tabular}
 \end{center}
 
-To check two expressions, draw an arrow from each variable use to the binder it refers to, and mark the uses with no binder as free. The expressions are $\alpha$-equivalent exactly when their free variables have the same names in the same places, and every arrow points to the binder in the corresponding place. A rename is safe when the new name is \emph{fresh}: it does not occur free in the binder's scope, so no use that pointed outward gets captured.
+To check two expressions, draw an arrow from each variable use to the binder it refers to, and mark the uses with no binder as free. The expressions are $\alpha$-equivalent exactly when their free variables have the same names in the same places, and every arrow points to the binder in the corresponding place. A rename is safe when the new name is \emph{fresh}: it does not occur anywhere in the binder's scope, neither free nor as an inner binder, so no use that pointed outward gets captured.
 
 \begin{exercise}[Checking renamings]
 (Not in the lecture code.) Which of the following are $\alpha$-equivalent to \code{(* a ((lambda (b) (+ a b)) 3))}?
@@ -238,7 +238,7 @@ In the original, \code{a} is free (both uses) and \code{b} is bound by the \code
 \begin{keypoint}[What $\alpha$-equivalence is for]
 $\alpha$-equivalent programs must give the same answer. This does two jobs:
 \begin{itemize}
-  \item It \emph{detects} scope bugs. \code{(let x y (let y 2 (+ x y)))} and \code{(let x y (let z 2 (+ x z)))} are $\alpha$-equivalent, yet capturing substitution gives 4 for the first and an error for the second.
+  \item It \emph{detects} scope bugs. \code{(let x y (let y 2 (+ x y)))} and \code{(let x y (let z 2 (+ x z)))} are $\alpha$-equivalent, yet capturing lazy substitution (\code{subst-lazy}) gives 4 for the first and an error for the second.
   \item It \emph{licenses} the fix. Renaming a bound \code{y} to a fresh \code{gensym} name gives an $\alpha$-equivalent program, so \code{subst} may rename whenever it likes.
 \end{itemize}
 \end{keypoint}
@@ -262,7 +262,7 @@ $\subst{C}{e_1}{x} \equiv_\alpha \subst{C}{e_2}{x}$ & $e_1 \equiv_\alpha e_2$ & 
 $\subst{e_1}{v}{x} \equiv_\alpha \subst{e_2}{v}{x}$ & $e_1 \equiv_\alpha e_2$ & not in general; yes if $v$ is a fresh variable \\
 \bottomrule
 \end{tabular}
-\captionsetup{hypcap=false}\captionof{table}{Capture-avoiding substitution and $\alpha$-equivalence ($C$ is any expression). The first two rows fail for capturing substitution.}
+\captionsetup{hypcap=false}\captionof{table}{Capture-avoiding substitution and $\alpha$-equivalence ($C$ is any expression). Row~2 fails for capturing substitution.}
 \label{tab:substalpha}
 \end{center}
 Row~3 needs $x$ free in $C$: with $C = \code{(+ 1 2)}$, $\subst{C}{5}{x}$ and $\subst{C}{7}{x}$ are both \code{(+ 1 2)}, yet 5 and 7 differ. Row~4 fails because substitution can forget where something came from: with $e_1 = \code{x}$, $e_2 = \code{5}$, $v = \code{5}$, both results are \code{5}. A fresh variable \code{z} occurs nowhere else, so every \code{z} in the result was an \code{x}, and the rename can be undone. These are sketches; a full proof goes by induction on expressions \cite[Section~5.3]{TAPL}.

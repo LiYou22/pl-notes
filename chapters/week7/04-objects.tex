@@ -48,7 +48,7 @@ Without the parentheses, \code{(lambda m body)} takes any number of arguments an
 
 \subsection{State}
 
-\emph{Problem.} A field captured this way cannot change. A counter object needs a field that its methods can update.
+\emph{Problem.} Without mutation, a field captured this way cannot change. A counter object needs a field that its methods can update.
 
 \emph{Idea.} The constructor puts the field's value in a box, a mutable container with one slot that \code{set-box!} overwrites (\Cref{sec:scopestate}). The methods share that box.
 
@@ -109,7 +109,7 @@ Objects share the box only if they come from the \emph{same} \code{mk}; a second
 
 The sharing is deliberate: the live-coded file defines \code{obj-counter-share} right after a private version, to show that moving the box out of the object makes it shared. But this design shares \emph{everything}, including the count, so it is not a useful counter: every new object resets the count of all the others. \code{o-static-1} below separates the two kinds of state.
 
-\subsubsection{Static fields} The usual way to share state among all objects of a class is to create it once, when the constructor itself is defined. Such shared state is a \emph{static field}; state that belongs to one object is an \emph{instance field}. The lecture writes this version with Racket's \code{set!} instead of boxes. \code{(set! x e)} is Racket's assignment to a variable: it changes what the variable \code{x} itself holds, as in the \code{set!} of week~6 (\Cref{sec:mutvars}).
+\subsubsection{Static fields} The usual way to share state among all objects of a class is to create it once, when the constructor itself is defined. Such shared state is a \emph{static field}; state that belongs to one object is an \emph{instance field}. \code{lecture7f.rkt} writes this version with Racket's \code{set!} instead of boxes. \code{(set! x e)} is Racket's assignment to a variable: it changes what the variable \code{x} itself holds, as in the \code{set!} of week~6 (\Cref{sec:mutvars}).
 \begin{lstlisting}
 (define o-static-1
   (let ([numobj 0])                     ; runs once: static field
@@ -235,7 +235,7 @@ The node never asks whether a subtree is a node or an empty tree. It sends the m
 
 \emph{Problem.} Add a message \code{size}, which counts the nodes, without editing \code{node} and \code{mt}.
 
-\emph{Idea.} A new constructor takes the old one as an argument, the \emph{parent}, and builds a parent object with the same fields. The new object answers \code{size} itself and passes every other message on to the parent object. Passing an unknown message on to another object is called \emph{delegation}.
+\emph{Idea.} A new constructor takes the old one as an argument, the \emph{parent}, and builds a parent object with the same fields. The new object answers \code{size} itself and passes every other message on to the parent object. Passing an unknown message on to another object is called \emph{delegation}. (Strictly, passing only the message is often called forwarding; in delegation as in Self or JavaScript, the parent's methods run with \code{self} bound to the original object, which the \code{o-self} style makes possible.)
 
 \emph{Code.}
 \begin{lstlisting}

@@ -68,6 +68,7 @@ call & \code{(unbox b)} & test & prints & \code{b} holds afterwards \\
 \bottomrule
 \end{tabular}
 \end{center}
+The template \code{(begin (define (loop) \ldots) (loop))} only expands where a definition is allowed. In an expression position, e.g.\ \code{(if c (my-while \ldots) 0)}, Racket reports ``define: not allowed in an expression context''; a version that works anywhere is \code{(let loop () (when test body (loop)))}, and hygiene still keeps \code{loop} private.
 
 The template introduces the name \code{loop}, which the user never wrote. If the user's \code{test} or \code{body} mentions a \code{loop} of their own, the two do not get mixed up; \Cref{sec:hygiene} (hygiene) explains why.
 

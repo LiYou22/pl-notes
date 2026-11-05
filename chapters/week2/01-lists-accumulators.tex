@@ -3,11 +3,11 @@
 
 This section writes four small list functions. Along the way it shows two costs of plain recursion: adding to the end of a list means rebuilding the list, and work left for after a recursive call piles up on the stack. The fix for the second cost is an \emph{accumulator}: an extra argument that carries the answer so far, as \code{fact-helper} did in week~1 (\Cref{sec:exprrec}).
 
-Throughout this chapter we use the names \code{empty?}, \code{first}, and \code{rest} rather than \code{null?}, \code{car}, and \code{cdr}. They mean the same thing.
+Throughout this chapter we use the names \code{empty?}, \code{first}, and \code{rest} rather than \code{null?}, \code{car}, and \code{cdr}. They do the same thing on lists; \code{first} and \code{rest} reject a pair that is not a list, such as \code{(cons 3 4)}, where \code{car} and \code{cdr} still work.
 
 \subsection{\texttt{snoc}: Adding to the End}
 
-\emph{Problem.} \rkt|(cons x l)| adds \code{x} to the \emph{front} of \code{l}. It builds one new pair, whose head is \code{x} and whose tail is the old list \code{l}, and copies nothing. So it costs $O(1)$, however long \code{l} is. Racket has no function that adds to the \emph{back} of a list, and reversing a list (next subsection) needs one.
+\emph{Problem.} \rkt|(cons x l)| adds \code{x} to the \emph{front} of \code{l}. It builds one new pair, whose head is \code{x} and whose tail is the old list \code{l}, and copies nothing. So it costs $O(1)$, however long \code{l} is. Racket has no function that adds to the \emph{back} of a list, and the direct way of reversing a list (next subsection) needs one.
 
 \emph{Example.} We want a function \code{snoc}, ``cons'' spelled backwards, with
 \begin{lstlisting}
@@ -120,7 +120,7 @@ Swapping the arguments back does not help either. \rkt|(cons (first l) (rev-alt 
     [(empty? l) 0]
     [else (+ (first l) (sum-list (rest l)))]))
 \end{lstlisting}
-The \code{+} sits \emph{outside} the recursive call, so it cannot happen until the recursive call returns. Every level must be remembered until then. The table shows \rkt|(sum-list '(1 2 3))| step by step; the pending additions are the stack, and a long enough list runs out of it.
+The \code{+} sits \emph{outside} the recursive call, so it cannot happen until the recursive call returns. Every level must be remembered until then. The table shows \rkt|(sum-list '(1 2 3))| step by step; the pending additions take $O(n)$ space; in many languages a long enough list overflows the stack (Racket keeps growing it until memory runs out).
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule

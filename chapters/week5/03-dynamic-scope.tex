@@ -97,11 +97,11 @@ the \code{y} in \code{(let x y ...)} is free, so the answer should be an error. 
 The two answers 2 and 4 come from two rules for deciding which binding a name refers to.
 
 \begin{definition}[Lexical and dynamic scope]
-Under \emph{lexical} (static) scope, the binding a name refers to is determined by the program text: the nearest enclosing binder of that name, which can be found without running the program. Under \emph{dynamic} scope, it is determined by the execution history: the most recent binding of that name that is still active when the name is evaluated.
+Under \emph{lexical} (static) scope, the binding a name refers to is determined by the program text: the nearest binder of that name whose scope contains the use (\Cref{def:freevars}), which can be found without running the program. Under \emph{dynamic} scope, it is determined by the execution history: the most recent binding of that name that is still active when the name is evaluated.
 \end{definition}
 In \code{(let x 1 (let y x (let x 2 (+ y y))))}, the \code{x} stored in \code{y} is the outer \code{x} lexically, because that is the binder around it in the text. Dynamically it is the inner \code{x}, because \code{x=2} is the most recent binding when \code{y} is used. (The lecture code calls this definition ``slightly informal; we could give a more precise definition''.)
 \begin{itemize}
-  \item Substitution gives lexical scope. It replaces a name inside its binder's body at the moment the binder is processed, so a name can only be replaced by the value of its own binder.
+  \item Capture-avoiding substitution gives lexical scope. It replaces a name inside its binder's body at the moment the binder is processed, so a name can only be replaced by the value of its own binder. (Capturing substitution can give the dynamic answers, \Cref{sec:capture}.)
   \item \code{eval-env1} gives dynamic scope. It evaluates the stored expression in whatever environment exists when the name is used, and by then other bindings may have been pushed.
 \end{itemize}
 

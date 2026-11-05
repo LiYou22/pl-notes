@@ -5,7 +5,7 @@ This section has two halves. Part~A redoes, in \code{plai-typed}, the two progra
 
 \subsection{Part A: Boolean Expressions, Typed}
 
-\emph{Problem.} In Recitation~2, a Boolean expression was built from four separate structs, \code{leaf-node}, \code{and-node}, \code{or-node}, and \code{not-node}. Nothing tied them together: ``a bexp'' existed only in our heads, and no field had a type. Two kinds of mistakes went unnoticed until run time:
+\emph{Problem.} In Recitation~2, a Boolean expression was built from four separate structs, \code{leaf-node}, \code{and-node}, \code{or-node}, and \code{not-node}. Nothing tied them together: ``a bexp'' existed only in our heads, and no field had a type. Two kinds of mistakes went unnoticed before the program ran:
 \begin{itemize}
   \item a leaf holding something other than a boolean, such as \rkt|(and-node (leaf-node 'x) (leaf-node 'y))|;
   \item a function that forgets a case, such as an evaluator with a clause for leaves only.
@@ -270,7 +270,7 @@ The two halves used two tools for taking values apart. Each is strong where the 
 \midrule
 language & \code{racket} & \code{plai-typed} \\
 nested patterns & yes: \rkt|(not-node (and-node b1 b2))| & no: one level; nest another \code{type-case} \\
-literals, wildcards, lists & yes & no \\
+literals, wildcards, lists & yes & only \code{else} \\
 missing case & run-time error, only if reached & rejected before the program runs \\
 \bottomrule
 \end{tabularx}

@@ -60,7 +60,7 @@ There are two strategies for implementing a language (\Cref{fig:implstrat}):
   \item A \emph{compiler} translates a program in one language into another language that can be executed.
   \item An \emph{interpreter} is a program that takes a program as input and directly executes it.
 \end{itemize}
-This course writes interpreters; compilers are the subject of Compiler Construction (CSCI-GA 2130). For example, the first interpreter of the course (\Cref{sec:calc}, the arithmetic calculator) is a Racket function \code{eval}: given the program \code{(+ 2 3)} as data, it returns the number 5.
+This course writes interpreters; compilers are the subject of Compiler Construction (CSCI-GA 2130). For example, the calculator of \Cref{sec:calc} is a pair of Racket functions: \code{parse} turns the program \code{(+ 2 3)} into a tree, and \code{eval} turns that tree into 5.
 
 \begin{figure}[htbp]
 \centering

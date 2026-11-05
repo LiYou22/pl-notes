@@ -157,7 +157,7 @@ step & expression & result \\
 \end{center}
 
 \begin{pitfall}[\code{ex2} looks right]
-A test that only looks at what \code{set-box!} returns cannot detect Attempt~1's bug. \code{ex2}, \code{(let b (box 0) (set-box! b 1))}, gives \code{(boxV (numV 1))}: exactly what a working \code{set-box!} would return. Even \code{(unbox (set-box! (box 0) 7))} gives \code{(numV 7)}. Both read the new box that \code{set-box!} built and returned. That is functional update, like \code{cons} building a new list, not mutation. A test of mutation must change the box and then read it again \emph{through another path}: through its name, as \code{ex4} does, or through a closure, as \code{ex5} does.
+A test that only looks at what \code{set-box!} returns cannot detect Attempt~1's bug. \code{ex2}, \code{(let b (box 0) (set-box! b 1))}, gives \code{(boxV (numV 1))}: it looks like what a working \code{set-box!} returns, a box whose contents are now 1. Even \code{(unbox (set-box! (box 0) 7))} gives \code{(numV 7)}. Both read the new box that \code{set-box!} built and returned. That is functional update, like \code{cons} building a new list, not mutation. A test of mutation must change the box and then read it again \emph{through another path}: through its name, as \code{ex4} does, or through a closure, as \code{ex5} does.
 \end{pitfall}
 
 \subsubsection{The root cause}

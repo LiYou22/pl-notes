@@ -10,7 +10,7 @@ The \code{recV} solution (\Cref{sec:recproblem}, which binds a function's own na
 (let ([b b])
   b)                    ; b: unbound identifier
 \end{lstlisting}
-The right-hand side \code{b} is evaluated before \code{let} binds \code{b}. This is the same reason why \code{(let fact (lambda n \ldots (fact \ldots)) \ldots)} failed in \Cref{sec:recproblem}.
+The right-hand side is outside the scope of \code{b}: a \code{let}'s names are visible only in its body. This is the same reason why \code{(let fact (lambda n \ldots (fact \ldots)) \ldots)} failed in \Cref{sec:recproblem}.
 
 \emph{Idea.} Create the box first, holding a placeholder. Once the box exists, it can be put inside itself.
 

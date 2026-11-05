@@ -851,7 +851,7 @@ To test these without going through \code{run}, we need an environment and a sto
 \begin{itemize}
   \item \code{(bind 'b -1)} is a binding of the name \code{b} to location $-1$, and \code{extend-env} adds a binding to the front of an environment;
   \item \code{(cell -1 v)} is a cell, and \code{override-store} adds a cell to the front of a store;
-  \item \code{res-v} and \code{res-s} are the accessors of \code{res}: they take a \tyname{Result} apart into its value and its store.
+  \item \code{res-v} and \code{res-s} are the accessors of \code{res}: they take a \tyname{Result} apart into its value and its store. The handout defines \code{(define-type Result [res (v : Value) (s : Store)])}; its store field is named \code{s}, unlike the \code{sto} of the lecture's \tyname{Result} in \Cref{sec:storepass}.
 \end{itemize}
 The state is the one just inside \code{(let b (box 0) ...)}: \code{env-b} is \code{[b} $\mapsto$ \code{loc -1]} and \code{sto-b} is \code{[-1:(boxV -2), -2:0]}. So \code{b} lives at location $-1$, whose cell holds a box pointing at $-2$, whose cell holds 0. Negative locations cannot clash with the ones \code{new-loc} hands out, which start at 0.
 \begin{lstlisting}

@@ -44,7 +44,7 @@ lazy 2 & \code{4} & \code{(+ 1 1)} is evaluated inside the body \\
     [timesC (e1 e2) (* (eval-lazy e1) (eval-lazy e2))]
     [letC (y e1 e2) (eval-lazy (subst-lazy e1 y e2))]))     ;; CHANGED: e1 unevaluated
 \end{lstlisting}
-(\code{numC (n) e} and \code{numC (n) (numC n)} build the same node; the two functions just happen to be written differently.)
+(\code{[numC (n) e]} and \code{[numC (n) (numC n)]} build the same node; the two functions just happen to be written differently.)
 
 \subsection{Is Lazy More Efficient?}
 
@@ -59,13 +59,14 @@ program & eager & lazy \\
 \bottomrule
 \end{tabularx}
 \end{center}
-Both give 10 and 33. So lazy wins when the name is unused and loses when it is used more than once.
+Eager and lazy agree on both programs: 10 and 33. So lazy wins when the name is unused and loses when it is used more than once.
 
 Laziness also changes which programs fail. In \code{(let x (+ y y) 10)}, the name \code{y} is unbound. The eager \code{let} evaluates \code{(+ y y)} and reports \code{unbound variable}; the lazy one never looks at it and returns 10. (Likewise, if the language had division, \code{(let x (/ 5 0) 10)} would not be an error under the lazy \code{let}.) This difference is harmless. The next one is not.
 
 \subsection{Variable Capture}
+\label{sec:capture}
 
-\emph{Problem.} A name is \emph{free} in an expression if no \code{let} in that expression binds it; the \code{y} in the expression \code{y} is free. The lazy \code{let} substitutes whole expressions, and these may contain free names. Substitution can move such a name underneath an inner \code{let} of the same name:
+\emph{Problem.} An occurrence of a name is \emph{free} in an expression if it is not inside the body of a \code{let} (later, a \code{lambda}) of that name within the expression; the \code{y} in the expression \code{y} is free. The lazy \code{let} substitutes whole expressions, and these may contain free names. Substitution can move such a name underneath an inner \code{let} of the same name:
 \begin{lstlisting}
 (let x y (let y 2 (+ x y)))          ; expected: unbound variable
 \end{lstlisting}

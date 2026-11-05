@@ -23,6 +23,7 @@ This section answers two questions. First, where is a name visible: \code{let} a
       [y (+ 1 x)])     ; x is not bound here
   (+ x y))
 ;; x: undefined; cannot reference an identifier before its definition
+;; (at the REPL; in a file, Racket rejects the program before it runs with x: unbound identifier)
 \end{lstlisting}
 Read the message as ``that name is not in scope here''.
 
@@ -103,8 +104,9 @@ The same rule makes closures work (\Cref{sec:hof}, where \code{make-adder} retur
 the \code{x} in the body of the \code{lambda} is written inside \code{make-adder}, so it refers to \code{make-adder}'s parameter \code{x}, wherever the returned function is later called.
 
 \subsection{Pure Code and Side Effects}
+\label{sec:sideeffects}
 
-\emph{Problem.} Everything so far is \emph{pure}: a call depends only on its arguments, and does nothing but return a value. \rkt|(square 4)| is 16 every time, so it can be replaced by 16 anywhere in a program without changing what the program does. That is why the trace tables of this chapter are valid reasoning: each row replaces an expression by its value. But some programs must do something besides return a value, such as print.
+\emph{Problem.} Everything so far is \emph{pure}, apart from raising errors: a call depends only on its arguments, and does nothing but return a value. \rkt|(square 4)| is 16 every time, so it can be replaced by 16 anywhere in a program without changing what the program does. That is why the trace tables of this chapter are valid reasoning: each row replaces an expression by its value. But some programs must do something besides return a value, such as print.
 
 \begin{definition}[Side effect]
 A \emph{side effect} is anything a call does besides returning a value: printing, changing a variable or a box, reading input, raising an error.
@@ -136,7 +138,7 @@ step & expression & console afterwards & value \\
 \end{center}
 The returned number is perfectly predictable; the printing is what makes \code{foo} impure.
 
-\code{begin} is the same sequencing as a single expression. It is needed where only one expression is allowed, such as a \code{cond} branch or an arm of \code{if}:
+\code{begin} is the same sequencing as a single expression. It is needed where only one expression is allowed, such as an arm of \code{if} (a \code{cond} clause already allows several expressions):
 \begin{lstlisting}
 (begin
   (print "Hello")

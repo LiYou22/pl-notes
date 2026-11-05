@@ -102,5 +102,5 @@ So the use expands to \code{((lambda (x y) (+ x y)) 1 2)}, which gives 3. The el
 \end{keypoint}
 
 \begin{codenote}
-The lecture's comments write the binding lists with the parentheses inside out, as \code{[(x1 e1) (x2 e2)]}; the macros' patterns use the standard \code{([var val])}, and so do the examples here. The posted file's comment for \code{my-let*} also misplaces a parenthesis, \code{((lambda (x1) ((lambda (x2) e3) e2))) e1}. The live-coded \code{lec8-macros.rkt} writes the parameter list of the \code{my-let} comment as \code{(e1 e2 e3)}; the posted \code{(x1 x2 x3)} is the correct one.
+The lecture's comments write the binding lists with the parentheses inside out, as \code{[(x1 e1) (x2 e2)]}; the macros' patterns use the standard \code{([var val])}, and so do the walkthroughs here; the lecture's \code{[(x e1)]} form is still valid Racket, just unconventional. The posted file's comment for \code{my-let*} also misplaces a parenthesis, \code{((lambda (x1) ((lambda (x2) e3) e2))) e1}. The live-coded \code{lec8-macros.rkt} writes the parameter list of the \code{my-let} comment as \code{(e1 e2 e3)}; the posted \code{(x1 x2 x3)} is the correct one.
 \end{codenote}

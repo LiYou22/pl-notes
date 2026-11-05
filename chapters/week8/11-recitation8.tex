@@ -381,15 +381,15 @@ step & term & redex reduced \\
 0 & $Y\ G\ \bar 0$ & --- \\
 1 & $(W\ W)\ \bar 0$ & $Y\ G$, with $h := G$ \\
 2 & $G\ (W\ W)\ \bar 0$ & $W\ W$, with $x := W$ \\
-3 & $(\lambda n.\, \mathit{if}\ (\mathit{iszero}\ n)\ \bar 1\ (n \times (W\ W)\ (\mathit{pred}\ n)))\ \bar 0$ & $G\ (W\ W)$, with $\mathit{fact} := W\ W$ \\
-4 & $\mathit{if}\ (\mathit{iszero}\ \bar 0)\ \bar 1\ (\bar 0 \times (W\ W)\ (\mathit{pred}\ \bar 0))$ & $n := \bar 0$ \\
-5--11 & $(\lambda y.\, \bar 1)\ (\bar 0 \times (W\ W)\ (\mathit{pred}\ \bar 0))$ & $\mathit{if}$, $\mathit{iszero}\ \bar 0$, and $\mathit{true}$ \\
+3 & $(\lambda n.\, \mathit{if}\ (\mathit{iszero}\ n)\ \bar 1\ (n \times ((W\ W)\ (\mathit{pred}\ n))))\ \bar 0$ & $G\ (W\ W)$, with $\mathit{fact} := W\ W$ \\
+4 & $\mathit{if}\ (\mathit{iszero}\ \bar 0)\ \bar 1\ (\bar 0 \times ((W\ W)\ (\mathit{pred}\ \bar 0)))$ & $n := \bar 0$ \\
+5--11 & $(\lambda y.\, \bar 1)\ (\bar 0 \times ((W\ W)\ (\mathit{pred}\ \bar 0)))$ & $\mathit{if}$, $\mathit{iszero}\ \bar 0$, and $\mathit{true}$ \\
 12 & $\bar 1$ & the else branch is dropped \\
 \bottomrule
 \end{tabular}
 \end{center}
   At step~2, an argument-first evaluator would have reduced \code{(W W)} instead of calling $G$, and looped. Here the last copy of \code{(W W)} is never reduced: it sits in the else branch, which step~12 throws away.
-  \item No. $Y\ G$ reduces to $\lambda n.\, \mathit{if}\ (\mathit{iszero}\ n)\ \bar 1\ (n \times (W\ W)\ (\mathit{pred}\ n))$, as in steps 1--3 above. Here $n$ is a variable, so the test cannot pick a branch. But normal order reduces under $\lambda$, and so inside both branches. In the second branch, $(W\ W)$ unfolds into another copy of the factorial body, which contains another $(W\ W)$, and so on. The term has no normal form, and \code{interp-LC} runs forever. With a number, the test picks the base case eventually, and the unfolding stops.
+  \item No. $Y\ G$ reduces to $\lambda n.\, \mathit{if}\ (\mathit{iszero}\ n)\ \bar 1\ (n \times ((W\ W)\ (\mathit{pred}\ n)))$, as in steps 1--3 above. Here $n$ is a variable, so the test cannot pick a branch. But normal order reduces under $\lambda$, and so inside both branches. In the second branch, $(W\ W)$ unfolds into another copy of the factorial body, which contains another $(W\ W)$, and so on. The term has no normal form, and \code{interp-LC} runs forever. With a number, the test picks the base case eventually, and the unfolding stops.
   \item \code{Z} is \code{Y} with each \code{(x x)} wrapped in \code{(lam v \dots)}:
 \begin{lstlisting}
 (define LC-Z

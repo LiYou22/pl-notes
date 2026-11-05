@@ -19,7 +19,7 @@ The body looks right: if \code{a} is true, answer \code{\#t} without looking at 
 > (my-or1 #t (print "hello world"))
 "hello world"#t
 \end{lstlisting}
-(\code{print} writes a string with its quotes and no newline, so the REPL prints the result \code{\#t} right after it.) Racket evaluates the arguments of a function call before the body runs. This is \emph{call-by-value}, the eager evaluation our interpreters have used since week~5 (\Cref{sec:closures}, where \code{appC} evaluates the argument before it runs the closure's body). So the call runs in this order:
+(\code{print} writes a string with its quotes and no newline, so the REPL prints the result \code{\#t} right after it.) Racket evaluates the arguments of a function call before the body runs. This is \emph{call-by-value}, the eager evaluation our interpreters have used since week~4 (\Cref{sec:eagerapp}, where \code{appC} evaluates the argument before it runs the function's body). So the call runs in this order:
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule

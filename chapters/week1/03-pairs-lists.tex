@@ -81,7 +81,7 @@ A dot in printed output, as in \code{'(3 . 4)}, means that the right side of tha
     [(empty? l) empty]
     [else (append (my-reverse (rest l)) (list (first l)))]))
 \end{lstlisting}
-\code{append} joins two lists into one, so both of its arguments must be lists. That is why the first element is wrapped as \rkt|(list (first l))|, the one-element list. Each row below replaces the innermost \code{my-reverse} call, or does one \code{append}:
+\code{append} joins two lists into one, so both of its arguments must be lists to get a list back. That is why the first element is wrapped as \rkt|(list (first l))|, the one-element list. Each row below replaces the innermost \code{my-reverse} call, or does one \code{append}:
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule

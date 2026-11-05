@@ -13,7 +13,7 @@ Every call is written the same way: an open parenthesis, the function, its argum
 
 \subsection{Defining Functions}
 
-\rkt|(define (name argument ...) body)| gives a name to a function. The body is a single expression:
+\rkt|(define (name argument ...) body)| gives a name to a function. The body is a single expression (for now; \Cref{sec:sideeffects} allows a sequence):
 \begin{lstlisting}
 (define (foo x)
   (+ 3 x))

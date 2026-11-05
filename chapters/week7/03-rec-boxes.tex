@@ -186,7 +186,7 @@ Replacing an expression \code{g} by \code{(lambda x (g x))} is called \emph{$\et
 \end{lstlisting}
 The roles are swapped compared with \code{fix}. Here \code{f} itself is the forwarding function, and the box holds the real function \code{(lambda x e)}. That function is created inside \code{(let f \ldots)}, so its closure can see \code{f}.
 
-\emph{Code.} The version written in lecture (\code{lec7.rkt}). Compared with \code{lecture7e.rkt}: only the \code{recC} clause changes, and \code{gensym} is imported with \code{typed-in}, which brings an untyped Racket function into \code{plai-typed} under a type we state, here \code{(-> symbol)}. \code{gensym} returns a symbol never used before, as in \Cref{sec:capavoid} (renaming for capture-avoiding substitution). \code{fix} is not used.
+\emph{Code.} The version written in lecture (\code{lec7.rkt}). Compared with \code{lecture7e.rkt}, the change that matters is the \code{recC} clause, and \code{gensym} is imported with \code{typed-in}, which brings an untyped Racket function into \code{plai-typed} under a type we state, here \code{(-> symbol)}. \code{gensym} returns a symbol never used before, as in \Cref{sec:capavoid} (renaming for capture-avoiding substitution). \code{fix} is not used. (Other differences: \Cref{cn:lec7diff}.)
 \begin{lstlisting}
     [recC (f x e)                                                  ;; CHANGED
           (let ([z (gensym)])
@@ -219,6 +219,7 @@ A desugaring that wraps the user's code in new binders has to make up fresh name
 \end{keypoint}
 
 \begin{codenote}
+\label{cn:lec7diff}
 Besides \code{recC}, the live-coded \code{lec7.rkt} differs from \code{lecture7e.rkt} in ways that do not change the results above. It still has \code{recV} in \tyname{Value} and in \code{appC}, though \code{recC} never builds one. Its \code{letC} binds directly instead of becoming an application. Its \code{if0C} tests \code{(zero? (numV-n v))}, which raises an error on a guard that is not a number. And its \code{set-box!} returns the box, while \code{lecture7d.rkt} and \code{lecture7e.rkt} return the new contents; \code{fix} and the inlined version drop that value with \code{begin}.
 \end{codenote}
 

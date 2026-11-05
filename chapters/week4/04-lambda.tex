@@ -66,7 +66,7 @@ The outer \code{if} handles a call whose head is itself a list, as in \code{((la
 
 \emph{Code.} The new cases:
 \begin{lstlisting}
-;; in subst-eager (subst-lazy is the same with subst-lazy)
+;; in subst-eager (subst-lazy's cases are the same, with subst-lazy in the recursive calls)
 [lambdaC (y e)
          (if (equal? x y) (lambdaC y e) (lambdaC y (subst-eager v x e)))]
 [appC (e1 e2) (appC (subst-eager v x e1) (subst-eager v x e2))]
@@ -225,6 +225,7 @@ step & expression & what happens \\
 The renaming is visible if the program returns \code{f} instead of calling it. Then step~2 is the last substitution, and the result is the renamed function:
 \begin{lstlisting}[style=repl]
 > (eval-eager-v3 (parse '(let f (lambda x (+ x y)) (let y 6 f))))
+- Value
 (funV 'g3507 (plusC (idC 'g3507) (idC 'y)))
 \end{lstlisting}
 (The professor reports this output, with \code{lambdaV} for \code{funV}; the gensym number varies.)
@@ -257,7 +258,7 @@ The renaming is visible if the program returns \code{f} instead of calling it. T
 \emph{Walkthrough.} \code{((lambda x 5) y)}: \code{e1} evaluates to \rkt|(funV 'x (numC 5))|, and \code{\subst{5}{y}{x}} $=$ \code{5}. The unbound \code{y} is never evaluated, so the result is \code{(numV 5)}.
 
 \begin{keypoint}[\code{let} is application]
-\code{(let x e2 e)} means the same as \code{((lambda x e) e2)}: both substitute \code{e2} for \code{x} in \code{e}. What \code{lambda} adds is that the function is a \emph{value}: it can be named with \code{let}, passed as an argument, and returned as a result.
+\code{(let x e1 e2)} means the same as \code{((lambda x e2) e1)}: both substitute \code{e1} for \code{x} in \code{e2}. What \code{lambda} adds is that the function is a \emph{value}: it can be named with \code{let}, passed as an argument, and returned as a result.
 \end{keypoint}
 
 The file's tests for \code{eval-lazy-v2}:

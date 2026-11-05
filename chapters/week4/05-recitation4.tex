@@ -177,7 +177,7 @@ Example~3, \code{(match x (0 z) (\_ (match y (0 x) (1 y))))}, fails at its very 
 (test (eval (parse '(match (* 2 3) (5 0) (6 1) (_ 2)))) 1)
 (test/exn (eval (parse '(match 7 (5 0) (6 1)))) "unmatched expression")
 \end{lstlisting}
-The last test is the run-time ``no matching clause'' error of Racket's \code{match} (\Cref{sec:rec3}), now in our own language. Nothing can check for this error ahead of time, because whether a clause matches depends on a number that is known only when the program runs.
+The last test is the run-time ``no matching clause'' error of Racket's \code{match} (\Cref{sec:rec3}), now in our own language. Our interpreter does not check for this error before running: which clause matches depends on a number known only at run time. (A checker could still warn conservatively: a \code{match} on numbers without a \code{\_} clause can always fail.)
 
 \begin{codenote}
 The handout \code{recitation4.rkt} and \code{recitation4-solutions.rkt} are identical in this copy. The parse tests for the wildcard and bad patterns, and the clause-order tests, are from \code{recitation4-notes.rkt}. That file also has a section beyond the handout, variable patterns such as \code{(n (* n 2))}, which make a clause a binder and so need the shadowing check and renaming of \code{letC}.

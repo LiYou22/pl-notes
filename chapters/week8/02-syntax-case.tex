@@ -80,7 +80,7 @@ When a macro has a single pattern, \code{define-syntax-rule} says the same thing
 (define-syntax-rule (my-or2 a b)
   (if a #t b))
 \end{lstlisting}
-The first part is the pattern and the second is the template. There is no \code{stx}, no \code{syntax-case}, and no \code{\#'}. \code{my-or2} behaves exactly like \code{my-or}. The longer \code{syntax-case} form is needed when a macro has several patterns (\code{multi-or}, \Cref{sec:multior}, has one for ``at least one argument'' and one for ``no arguments''), or when the transformer must run code of its own before it builds the output (\code{aif}, \Cref{sec:aif}).
+The first part is the pattern and the second is the template. There is no \code{stx}, no \code{syntax-case}, and no \code{\#'}. \code{my-or2} behaves exactly like \code{my-or}. \code{define-syntax-rule} allows one pattern. Several patterns need \code{syntax-rules} or \code{syntax-case} (\code{multi-or}, \Cref{sec:multior}, has one for ``at least one argument'' and one for ``no arguments''), and a transformer that runs code of its own needs \code{syntax-case} (\code{aif}, \Cref{sec:aif}).
 
 \subsection{\texttt{unless}}
 

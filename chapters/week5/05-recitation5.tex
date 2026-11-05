@@ -102,8 +102,8 @@ Shadowing works for the same reason as with lists: the newest binding is asked f
 \centering
 \begin{tikzpicture}[fn/.style={draw, rounded corners=2pt, fill=kspace, align=left, inner sep=4pt, font=\ttfamily\footnotesize}]
   \node[fn] (e2) at (0,0) {env-2:\\(lambda (y)\\\ \ (if (equal? 'x y)\\\ \ \ \ \ \ (some (numV 3))\\\ \ \ \ \ \ (env-1 y)))};
-  \node[fn, right=8mm of e2] (e1) {env-1:\\(lambda (y)\\\ \ (if (equal? 'x y)\\\ \ \ \ \ \ (some (numV 1))\\\ \ \ \ \ \ (\textrm{\textit{next}} y)))};
-  \node[fn, right=8mm of e1] (e0) {(lambda (y)\\\ \ (if (equal? 'y y)\\\ \ \ \ \ \ (some (numV 2))\\\ \ \ \ \ \ (empty-env y)))};
+  \node[fn, right=8mm of e2] (e1) {env-1:\\(lambda (y)\\\ \ (if (equal? 'x y)\\\ \ \ \ \ \ (some (numV 1))\\\ \ \ \ \ \ (env-y y)))};
+  \node[fn, right=8mm of e1] (e0) {env-y:\\(lambda (y)\\\ \ (if (equal? 'y y)\\\ \ \ \ \ \ (some (numV 2))\\\ \ \ \ \ \ (empty-env y)))};
   \node[fn, fill=greybg, below=8mm of e0] (em) {empty-env:\\(lambda (x) (none))};
   \draw[ptr] (e2) -- node[above, lbl] {else} (e1);
   \draw[ptr] (e1) -- node[above, lbl] {else} (e0);
@@ -444,7 +444,7 @@ int main(void) {
 Compile and run \code{unhygenic.c} as it is. What does it print?
 \end{exercise}
 \begin{solution}
-\code{temp = 20, y = 10}: the swap works. (The label \code{temp} in the format string is just text; the value printed there is \code{x}.) The \code{do \{ ... \} while(0)} wrapper turns the macro body into one statement, so that \code{SWAP(x, y);} also works as the body of an \code{if} without braces.
+\code{temp = 20, y = 10}: the swap works. (The label \code{temp} in the format string is just text; the value printed there is \code{x}.) The \code{do \{ ... \} while(0)} wrapper turns the macro body into one statement, so that \code{if (c) SWAP(x, y); else \ldots} still parses; with plain braces, the \code{;} after \code{\}} would end the \code{if} and leave the \code{else} without an \code{if}.
 \end{solution}
 
 \begin{exercise}[A strange renaming]
@@ -568,5 +568,5 @@ The rest of the file hints at \emph{dependent types}, types that mention values:
 The bodies are \code{sorry}, Lean's placeholder that type checks as anything: the file shows what can be \emph{stated}, not how to prove it.
 
 \begin{codenote}
-The handout leaves the answers to Predict, Then Check blank (\code{static: \_\_\_\_ dynamic: \_\_\_\_}); the answers above are worked by hand from the interpreter. Its only tests are the \code{lookup} tests and the two \code{lecture-example} tests. \code{macro.rkt} states the definition of preserving $\alpha$-equivalence with a typo, ``If $p \equiv_\alpha p$, then $T(p) \equiv_\alpha p$''; the definition above is the intended one. The C outputs were checked by compiling \code{unhygenic.c} and its renamed version; the file name is spelled \code{unhygenic.c}, without the second \code{i}.
+The handout leaves the answers to Predict, Then Check blank (\code{static: \_\_\_\_ dynamic: \_\_\_\_}); the answers above are worked by hand from the interpreter. Its only tests are the \code{lookup} tests and the two \code{lecture-example} tests. \code{macro.rkt} states the definition of preserving $\alpha$-equivalence with a typo, ``If $p \equiv_\alpha p$, then $T(p) \equiv_\alpha p$''; the definition above is the intended one. The C outputs were checked by compiling \code{unhygenic.c} and its renamed version; the file name is spelled \code{unhygenic.c}, without the first \code{i}.
 \end{codenote}

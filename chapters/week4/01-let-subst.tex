@@ -52,7 +52,7 @@ The name right after \code{let} is the name being \emph{bound}; we call it the \
 ;;    ^ binder: a plain symbol    ^ use: an idC
 \end{lstlisting}
 
-\subsubsection{Parsing} Two lines are new. A lone symbol becomes an \code{idC}. In \code{(let x e1 e2)}, the \code{x} is kept as a plain symbol, and \code{e1} and \code{e2} are parsed recursively. Keywords such as \code{+} and \code{let} never become \code{idC}s, because \code{case} uses them up when it picks a variant.
+\subsubsection{Parsing} Two lines are new. A lone symbol becomes an \code{idC}. In \code{(let x e1 e2)}, the \code{x} is kept as a plain symbol, and \code{e1} and \code{e2} are parsed recursively. Keywords such as \code{+} and \code{let} never become \code{idC}s when they are the head of a list, because \code{case} uses them up there.
 \begin{lstlisting}
 (define (parse (s : s-expression)) : ArithE
   (cond
@@ -171,7 +171,7 @@ Why is the \code{idC} case an error?
 \begin{enumerate}
   \item If a name is bound by some \code{let}, that \code{let} substitutes it away before \code{eval-eager} reaches it.
   \item So an \code{idC} that \code{eval-eager} does reach was never bound, as in \code{(+ x 1)}.
-  \item A name that was never bound has no value, so this is an error. Such a name is called \emph{free} or \emph{unbound}.
+  \item A name that was never bound has no value, so this is an error. Such a name is called \emph{free} (free in the whole program) or \emph{unbound}.
 \end{enumerate}
 
 \emph{Walkthrough.} The file's test \code{(let x 5 (let y (+ x 1) (* x y)))}, expected 30:

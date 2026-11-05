@@ -329,10 +329,12 @@ The result is $10 + 2 = 12$. The closure fixed \emph{which} box \code{a} is, loc
 If closures saved the store too, the body of \code{f} would run in the store from the moment \code{f} was created, \code{[0:1]}, and the answer would be 11. That is exactly the wrong answer of Attempt~1 (\Cref{sec:stateboxes}), where the closure froze a copy of the box's contents.
 
 \begin{keypoint}[Environment vs.\ store]
+\label{kp:envstore}
 The environment follows the program text: it is saved in closures and restored when they are called. The store follows time: it is passed from each step to the next in evaluation order, and is never saved or restored.
 \end{keypoint}
 
 \subsection{Summary}
+\label{sec:storesummary}
 
 The store-passing interpreter rests on three rules:
 \begin{enumerate}

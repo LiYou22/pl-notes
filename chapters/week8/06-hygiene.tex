@@ -67,5 +67,5 @@ Hygiene rules out capture in both directions.
 \end{enumerate}
 
 \begin{keypoint}
-Hygiene is lexical scope for macros. A text macro resolves every name after pasting, at the place of use. That is the macro version of dynamic scope (\Cref{sec:dynscope}, where a function body's free names were looked up in the caller's environment), with the same symptom: renaming a variable changes what the program does. A hygienic expander instead gives the names it introduces fresh identities, as capture-avoiding substitution did in week~4 (\Cref{sec:capavoid}).
+Hygiene is lexical scope for macros. A text macro resolves every name after pasting, at the place of use. Direction~1 (a template binder capturing the user's name) is the variable capture of lazy substitution (\Cref{sec:capture}); direction~2 (the template's free names resolved at the use site) is the macro version of dynamic scope (\Cref{sec:dynscope}, where a function body's free names were looked up in the caller's environment), with the same symptom: renaming a variable changes what the program does. A hygienic expander instead gives the names it introduces fresh identities, as capture-avoiding substitution did in week~4 (\Cref{sec:capavoid}).
 \end{keypoint}

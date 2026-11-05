@@ -20,7 +20,7 @@ This chapter finishes the tour of Racket that week~1 began, and ends with the fi
   \item Plain recursion over lists can be slow or use a lot of stack; an accumulator, an extra argument holding the answer so far, fixes the stack.
   \item Data with several named parts, such as tree nodes, gets its own kind of value with \code{struct}, and \code{match} takes it apart.
   \item Functions are values. A function that returns a function keeps the bindings it needs (a closure), and functions that take functions (\code{map}, \code{filter}, the folds) capture the common list recursions once and for all.
-  \item Which binding a name refers to is decided by the program text (lexical scope). Code that prints or changes a box is no longer pure: the same expression can give different results.
+  \item Which binding a name refers to is decided by the program text (lexical scope). Code that prints or changes a box is no longer pure: it does more than return a value, and with boxes the same expression can even give different results.
   \item The recitation applies all of this to a small language of Boolean expressions: an interpreter, and an optimization pass with tests that check it is correct.
 \end{enumerate}
 This chapter covers:

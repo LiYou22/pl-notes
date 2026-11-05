@@ -47,7 +47,7 @@ Racket checks the number and the kinds of arguments only when the call runs; not
     ['yellow 'red]
     ['green  'yellow]))
 \end{lstlisting}
-\code{match} compares \code{l} against each pattern in turn and gives the result of the first one that matches; a quoted symbol pattern such as \code{'red} matches that symbol. (\Cref{sec:rec3}, Recitation~3, looks at \code{match} in detail.) So the lights cycle green, yellow, red, green.
+\code{match} compares \code{l} against each pattern in turn and gives the result of the first one that matches; a quoted symbol pattern such as \code{'red} matches that symbol. (\Cref{sec:match} introduces \code{match}; \Cref{sec:rec3} returns to it.) So the lights cycle green, yellow, red, green.
 
 \begin{exercise}[Pedal to the metal]
 Write \code{can-floor-it}: it EXPECTS a traffic light and PRODUCES \code{\#t} when a vehicle can safely enter the intersection at either the current light or the next one.
