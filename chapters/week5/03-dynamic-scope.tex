@@ -1,30 +1,32 @@
 \section{Lazy \texttt{let} and Dynamic Scope}
 \label{sec:dynscope}
 
-Versions 5b and 5c make the environment interpreter \emph{lazy}, as \Cref{sec:lazy} did for substitution: \code{let} does not evaluate \code{e1}, but stores it and evaluates it only when \code{x} is used. The language is still that of 5a, numbers and \code{let}. The first attempt gets scope wrong; the second fixes it.
+Version~5a evaluates \code{e1} of a \code{let} right away (eager). Week~4 also had a \emph{lazy} \code{let}, which does not evaluate \code{e1} until \code{x} is used; for example, \code{(let x (+ y y) 10)} is then 10, because the unused \code{(+ y y)} never runs. Versions~5b and 5c build a lazy \code{let} with environments. The language is still that of 5a: numbers and \code{let}. The first attempt gets scope wrong, and the way it goes wrong has a name, \emph{dynamic scope}. The second attempt fixes it.
 
 \subsection{Attempt 1: Store the Expression}
 
-A binding now holds an unevaluated expression, and \code{lookup} returns it:
+\emph{Idea.} The binding holds the unevaluated \code{e1}. When the name is used, look up that expression and evaluate it then.
+
+Compared with 5a (\code{lecture5b.rkt}): a binding holds an expression instead of a number, \code{lookup} returns that expression, and the \code{letC} and \code{idC} clauses change. The other clauses are the same.
 \begin{lstlisting}
 (define-type Binding
-  [bind (name : symbol) (defn : Expr)])
+  [bind (name : symbol) (defn : Expr)])                   ;; CHANGED
 
-(define (lookup (x : symbol) (env : Env)) : Expr
-  ...)   ; as in 5a, returning (bind-defn (first env))
+(define (lookup (x : symbol) (env : Env)) : Expr          ;; CHANGED
+  ...)   ; as in 5a, but returns (bind-defn (first env))
 
 (define (eval-env1 (env : Env) (e : Expr)) : number
   (type-case Expr e
     [numC (n) n]
     [plusC (e1 e2) (+ (eval-env1 env e1) (eval-env1 env e2))]
     [timesC (e1 e2) (* (eval-env1 env e1) (eval-env1 env e2))]
-    [idC (x) (eval-env1 env (lookup x env))]
-    [letC (x e1 e2) (eval-env1 (extend-env (bind x e1) env) e2)]))
+    [idC (x) (eval-env1 env (lookup x env))]              ;; CHANGED
+    [letC (x e1 e2) (eval-env1 (extend-env (bind x e1) env) e2)]))  ;; CHANGED
 
 (define (eval1 (e : Expr)) : number
   (eval-env1 empty-env e))
 \end{lstlisting}
-\code{letC} stores \code{e1} as is. \code{idC} looks up the stored expression and evaluates it, in \code{env}, the environment \emph{at the use}. The first examples work:
+\code{letC} stores \code{e1} as it is. \code{idC} looks up the stored expression and evaluates it in \code{env}, the environment \emph{at the use}. The first examples work:
 \begin{lstlisting}[style=repl]
 > (eval1 (parse '(+ 27 (let x 5 (+ x x)))))
 37
@@ -33,31 +35,41 @@ A binding now holds an unevaluated expression, and \code{lookup} returns it:
 > (eval1 (parse '(let x 5 (let x 6 (+ x x)))))
 12
 \end{lstlisting}
-Now try a program where the stored expression mentions a name that is rebound before the use:
-\begin{lstlisting}[style=repl]
-(let x 1 (let y x (let x 2 (+ y y))))   env = []
-  store x=1                             env = [x=1]
-  store y=x            (the expression x, not a value)
-                                        env = [y=x, x=1]
-  store x=2                             env = [x=2, y=x, x=1]
-  (+ y y)
-    y ---> its expression is x; evaluate x in the CURRENT env
-         ---> lookup x finds x=2 ---> 2
----> 4
+
+\subsubsection{Where it goes wrong} Now take a program where the stored expression mentions a name that is rebound before the use:
+\begin{lstlisting}
+(let x 1 (let y x (let x 2 (+ y y))))     ; expected (substitution): 2
 \end{lstlisting}
-``We get 4, but under our substitution semantics this would give us 2'': when \code{y} was defined, the only \code{x} in scope was \code{x=1}, so \code{y} means 1 (\Cref{fig:dyn}). There is a quicker way to see that 4 is wrong. Rename the inner \code{x} to \code{z}; the program is $\alpha$-equivalent (\Cref{sec:substrev}), so the answer must not change:
+When \code{y} is defined, the only \code{x} in scope is \code{x=1}, so \code{y} means 1 and the answer should be $1+1 = 2$. In the trace, \code{y=x} means that \code{y} is bound to the \emph{expression} \code{x}, not to a value:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.3\linewidth}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+step & evaluating & env & what happens \\
+\midrule
+1 & \code{(let x 1 ...)} & \code{[]} & push \code{x=1} \\
+2 & \code{(let y x ...)} & \code{[x=1]} & push \code{y=x}, unevaluated \\
+3 & \code{(let x 2 ...)} & \code{[y=x, x=1]} & push \code{x=2} \\
+4 & \code{y} in \code{(+ y y)} & \code{[x=2, y=x, x=1]} & \code{lookup y} gives the expression \code{x}; evaluate it in this env \\
+5 & \code{x} & \code{[x=2, y=x, x=1]} & \code{lookup x} finds \code{x=2} first: 2 \\
+6 & \code{(+ y y)} & & \textcolor{sigc}{$2+2 = 4$} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The professor's comment: ``We get 4, but under our substitution semantics this would give us 2.'' Step~5 is the bug: the \code{x} stored in \code{y} is evaluated after the inner \code{(let x 2 ...)} has been pushed, so it finds that one (\Cref{fig:dyn}).
+
+There is a quicker way to see that 4 is wrong. Rename the inner \code{x} to \code{z}. The program is $\alpha$-equivalent (only a bound variable changed), so the answer must not change. It does:
 \begin{lstlisting}[style=repl]
 > (eval1 (parse '(let x 1 (let y x (let x 2 (+ y y))))))
 4
 > (eval1 (parse '(let x 1 (let y x (let z 2 (+ y y))))))
 2
 \end{lstlisting}
-It does change, so \code{eval-env1} is wrong. The last example is the counterpart of capture in \Cref{sec:lazy}:
+The same mistake makes a free variable find a binding. In
 \begin{lstlisting}[style=repl]
 > (eval1 (parse '(let x y (let y 2 (+ x x)))))
 4
 \end{lstlisting}
-The \code{y} in \code{(let x y ...)} is free, so this should be an error, but by the time \code{x} is used, the environment happens to contain \code{y=2}.
+the \code{y} in \code{(let x y ...)} is free, so the answer should be an error. But \code{x}'s expression \code{y} is evaluated at the use, in \code{[y=2, x=y]}, and finds \code{y=2}. This is the environment version of capture, which week~4 saw with lazy substitution on \code{(let x y (let y 2 (+ x y)))}.
 
 \begin{figure}[htbp]
 \centering
@@ -76,31 +88,37 @@ The \code{y} in \code{(let x y ...)} is free, so this should be an error, but by
   \node[lbl, text=accent] at (8\cw,-1.45) {lexical: the \code{x} in scope at \code{y}'s \code{let}};
   \node[lbl, text=sigc] at (19.5\cw,0.75) {dynamic: the newest \code{x} at the use};
 \end{tikzpicture}
-\caption{What the \code{x} stored in \code{y} refers to. Lexically (dashed blue) it is the outer \code{x}, giving 2; \code{eval-env1} evaluates it after the inner \code{let x 2} and finds that one instead (red), giving 4.}
+\caption{What the \code{x} stored in \code{y} refers to. Lexically (blue) it is the outer \code{x}, giving 2; \code{eval-env1} evaluates it after the inner \code{let x 2} and finds that one instead (red), giving 4.}
 \label{fig:dyn}
 \end{figure}
 
 \subsection{Dynamic vs.\ Lexical Scope}
 
+The two answers 2 and 4 come from two rules for deciding which binding a name refers to.
+
 \begin{definition}[Lexical and dynamic scope]
 Under \emph{lexical} (static) scope, the binding a name refers to is determined by the program text: the nearest enclosing binder of that name, which can be found without running the program. Under \emph{dynamic} scope, it is determined by the execution history: the most recent binding of that name that is still active when the name is evaluated.
 \end{definition}
-This definition is slightly informal; a more precise one could be given. The binding arrows of \Cref{fig:dyn} are the informal picture.
-
-Substitution always gives lexical scope: it replaces names inside the binder's body at the moment the binder is processed, so a name can only ever be replaced by its own binder. \code{eval-env1} gives dynamic scope, because it evaluates the stored expression in whatever environment exists when the name is used, and by then other bindings may have been added.
+In \code{(let x 1 (let y x (let x 2 (+ y y))))}, the \code{x} stored in \code{y} is the outer \code{x} lexically, because that is the binder around it in the text. Dynamically it is the inner \code{x}, because \code{x=2} is the most recent binding when \code{y} is used. (The lecture code calls this definition ``slightly informal; we could give a more precise definition''.)
+\begin{itemize}
+  \item Substitution gives lexical scope. It replaces a name inside its binder's body at the moment the binder is processed, so a name can only be replaced by the value of its own binder.
+  \item \code{eval-env1} gives dynamic scope. It evaluates the stored expression in whatever environment exists when the name is used, and by then other bindings may have been pushed.
+\end{itemize}
 
 \begin{pitfall}[Dynamic scope breaks $\alpha$-equivalence]
-Under dynamic scope, renaming a local variable can change what \emph{other} code means, here the definition of \code{y}. A function's meaning depends on every caller's local names. This is why dynamic scope is considered a design mistake for ordinary variables, and why the test ``rename a bound variable and compare'' is such a useful bug detector.
+Under dynamic scope, renaming a local variable can change what \emph{other} code means: renaming the inner \code{x} above changed the meaning of \code{y}'s definition. A piece of code then depends on the local names of everything that runs before it. This is why dynamic scope is considered a design mistake for ordinary variables, and why ``rename a bound variable and compare'' is a good bug detector.
 \end{pitfall}
 
 \subsection{Attempt 2: Store the Environment Too}
 
-Version 5c corrects the issue by saving the environment \emph{at the time of the let} inside the binding, and evaluates the stored expression in that environment:
+\emph{Idea.} The stored expression must be evaluated in the environment where it was \emph{written}, that is, the environment of its \code{let}. So save that environment in the binding, next to the expression.
+
+Compared with 5b (\code{lecture5c.rkt}): a binding gets a field \code{env}, \code{lookup} returns the whole binding, and the \code{letC} and \code{idC} clauses change. The other clauses are the same.
 \begin{lstlisting}
 (define-type Binding
-  [bind (name : symbol) (env : Env) (defn : Expr)])
+  [bind (name : symbol) (env : Env) (defn : Expr)])       ;; CHANGED: + env
 
-(define (lookup (x : symbol) (env : Env)) : Binding
+(define (lookup (x : symbol) (env : Env)) : Binding       ;; CHANGED
   ...)   ; returns the whole binding, (first env)
 
 (define (eval-env2 (env : Env) (e : Expr)) : number
@@ -108,25 +126,31 @@ Version 5c corrects the issue by saving the environment \emph{at the time of the
     [numC (n) n]
     [plusC (e1 e2) (+ (eval-env2 env e1) (eval-env2 env e2))]
     [timesC (e1 e2) (* (eval-env2 env e1) (eval-env2 env e2))]
-    [idC (x) (let ([res (lookup x env)])
+    [idC (x) (let ([res (lookup x env)])                  ;; CHANGED
                (eval-env2 (bind-env res) (bind-defn res)))]
-    [letC (x e1 e2) (eval-env2 (extend-env (bind x env e1) env) e2)]))
+    [letC (x e1 e2) (eval-env2 (extend-env (bind x env e1) env) e2)]))  ;; CHANGED
 
 (define (eval2 (e : Expr)) : number
   (eval-env2 empty-env e))
 \end{lstlisting}
-Two lines changed. \code{letC} stores \code{env}, the environment of the \code{let}, alongside \code{e1}. \code{idC} evaluates the stored expression in the stored environment, not the current one. A binding refers to an earlier environment, so the types are mutually recursive: a \tyname{Binding} contains an \tyname{Env}, which is a list of \tyname{Binding}s.
+\code{letC} stores \code{env}, the environment of the \code{let}, alongside \code{e1}. \code{idC} evaluates the stored expression in the stored environment, not the current one. The types are now mutually recursive: a \tyname{Binding} contains an \tyname{Env}, which is a list of \tyname{Binding}s.
 
-\begin{lstlisting}[style=repl]
-(let x 1 (let y x (let x 2 (+ y y))))   env = []
-  store x=(1 in [])                     env = [x]
-  store y=(x in [x=1])                  env = [y, x]
-  store x=(2 in [y, x=1])               env = [x, y, x]
-  (+ y y)
-    y ---> evaluate x in y's saved env [x=1] ---> 1
----> 2
-\end{lstlisting}
-``Now these examples have behaviors like what our substitution semantics produced'':
+\subsubsection{Walkthrough} The same program, \code{(let x 1 (let y x (let x 2 (+ y y))))}. Saved environments nest, so we name them: $E_0$, $E_1$, \ldots, and write a binding as \code{y=}$\langle$\code{x}, $E_1\rangle$, meaning ``\code{y} is the expression \code{x}, to be evaluated in $E_1$''.
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.25\linewidth}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+step & evaluating & env & what happens \\
+\midrule
+1 & \code{(let x 1 ...)} & $E_0 = $ \code{[]} & push \code{x=}$\langle$\code{1}, $E_0\rangle$, giving $E_1$ \\
+2 & \code{(let y x ...)} & $E_1$ & push \code{y=}$\langle$\code{x}, $E_1\rangle$, giving $E_2$ \\
+3 & \code{(let x 2 ...)} & $E_2$ & push \code{x=}$\langle$\code{2}, $E_2\rangle$, giving $E_3$ \\
+4 & \code{y} in \code{(+ y y)} & $E_3$ & \code{lookup y} gives $\langle$\code{x}, $E_1\rangle$; evaluate \code{x} in $E_1$ \\
+5 & \code{x} & $E_1$ & \code{lookup x} gives $\langle$\code{1}, $E_0\rangle$; evaluate \code{1}: 1 \\
+6 & \code{(+ y y)} & & $1+1 = 2$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Step~5 now runs in $E_1$, which was saved at \code{y}'s \code{let} and does not contain the inner \code{x=2}. In the lecture code's words, ``Now these examples have behaviors like what our substitution semantics produced'':
 \begin{lstlisting}[style=repl]
 > (eval2 (parse '(let x 1 (let y x (let x 2 (+ y y))))))
 2
@@ -138,5 +162,9 @@ lookup: No binding found
 In the last one, \code{x}'s expression \code{y} is evaluated in \code{x}'s saved environment, which is empty. The interpreter is still lazy: \code{(let x (+ y y) 10)} is 10, since \code{x} is never used.
 
 \begin{keypoint}[The fix, in one sentence]
-Run stored code in the environment where it was \emph{written}, not where it is \emph{used}. The pair (expression, environment) is the general tool for this; \Cref{sec:closures} needs it again for functions.
+Run stored code in the environment where it was \emph{written}, not where it is \emph{used}. The pair (expression, environment) is the tool for this. \Cref{sec:closures} needs the same pair again for functions, where it is called a closure.
 \end{keypoint}
+
+\begin{codenote}
+\code{lecture5b.rkt} defines only attempt~1 and \code{lecture5c.rkt} only attempt~2; both keep the same names \tyname{Binding} and \code{lookup} with different types. The test \code{(let x (+ y y) 10)} is not in the posted files; it is one of the tests in the student's \code{lec5.rkt}, where the two versions are called \code{eval-lazy-env1} and \code{eval-lazy-env2}.
+\end{codenote}

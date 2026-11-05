@@ -1,35 +1,51 @@
 \section{Why \texttt{or} Is Not a Function}
 \label{sec:orfun}
 
-Racket's \code{or} stops at the first argument that is true. In
+\emph{Problem.} We want to write our own version of Racket's \code{or}. The obvious way, a function, gets the behavior wrong, and this section shows why no function can get it right.
+
+\emph{Example.} Racket's \code{or} stops at the first argument that is true. In
 \begin{lstlisting}
 (or #t (print "Hello World!"))
 \end{lstlisting}
-the first argument is already \code{\#t}, so the result is \code{\#t} and the \code{print} never runs: nothing is printed.
+the first argument is already \code{\#t}, so the result is \code{\#t}, and the \code{print} never runs: nothing is printed.
 
-The obvious attempt to write our own \code{or} is a function:
+\subsubsection{Attempt: a function} This is the first definition in the lecture code:
 \begin{lstlisting}
 (define (my-or1 a b)
   (if a #t b))
 \end{lstlisting}
-Its body looks right: if \code{a} is true, answer \code{\#t} without looking at \code{b}. But the call prints:
+The body looks right: if \code{a} is true, answer \code{\#t} without looking at \code{b}. But a call prints the string:
 \begin{lstlisting}[style=repl]
 > (my-or1 #t (print "hello world"))
 "hello world"#t
 \end{lstlisting}
-\code{print} writes the string with its quotes and no newline, and the REPL then prints the result \code{\#t} right after it. Writing the body out by hand, with the argument expression in place of \code{b}, does not print:
+(\code{print} writes a string with its quotes and no newline, so the REPL prints the result \code{\#t} right after it.) Racket evaluates the arguments of a function call before the body runs. This is \emph{call-by-value}, the eager evaluation our interpreters have used since week~5 (\Cref{sec:closures}, where \code{appC} evaluates the argument before it runs the closure's body). So the call runs in this order:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & what runs & effect or value \\
+\midrule
+1 & argument \code{a}: \code{\#t} & value \code{\#t} \\
+2 & argument \code{b}: \code{(print "hello world")} & \textcolor{sigc}{prints \code{"hello world"}}; value \code{(void)} \\
+3 & body \code{(if a \#t b)}, with \code{a} $=$ \code{\#t} & value \code{\#t} \\
+\bottomrule
+\end{tabular}
+\end{center}
+The \code{if} in step~3 does skip \code{b}, but too late: the effect happened in step~2.
+
+Writing the body out by hand, with the argument expression in place of \code{b}, does not print:
 \begin{lstlisting}[style=repl]
 > (if #t #t (print "hello world"))
 #t
 \end{lstlisting}
-So the function and its inlined body behave differently. Racket evaluates every argument of a function call before the body runs (eager, call-by-value evaluation, as in our interpreters since \Cref{sec:closures}). By the time the \code{if} inside \code{my-or1} looks at \code{a}, the side effect in \code{b} has already happened. The body cannot undo that.
+Here \code{(print "hello world")} is a branch of the \code{if}, and \code{if} evaluates only the branch it takes.
+
+\emph{Idea.} So the fix cannot be a better function. It has to rewrite the program text before evaluation: \code{(or a b)} must turn into \code{(if a \#t b)}, with the second argument sitting in a branch of the \code{if}. \Cref{sec:myor} (the next section) does this with a macro.
 
 \begin{keypoint}
-A function receives values, not expressions. \code{or} has to decide \emph{whether} to evaluate its second argument, so it cannot be a function under call-by-value. It has to be a rewrite of the program text, done before evaluation: \code{(or a b)} becomes something like \code{(if a \#t b)}, where \code{b} sits in a branch of the \code{if} and is evaluated only if that branch is taken.
+A function receives values, not expressions: its arguments are evaluated before its body starts. A construct that decides \emph{whether} to evaluate an argument, like \code{or} or \code{if}, therefore cannot be a function under call-by-value. It has to be a rewrite of the code.
 \end{keypoint}
 
-The extra evaluation shows up through effects: printing, mutation, errors, and non-termination. For example, \code{(my-or1 \#t (car '()))} raises an error where \code{(or \#t (car '()))} returns \code{\#t}.
-
-\begin{remark}
-\code{my-or1} also differs from \code{or} in the value it returns: Racket's \code{or} returns the first true value itself, so \code{(or 5 \#f)} is \code{5}, while \code{(my-or1 5 \#f)} is \code{\#t}.
-\end{remark}
+\begin{codenote}
+The two REPL transcripts are comments in the live-coded copy \code{lec8-macros.rkt}; the posted \code{lecture08.rkt} has only the definition of \code{my-or1}.
+\end{codenote}

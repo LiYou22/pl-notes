@@ -104,8 +104,9 @@
   {\Huge\raggedright}
 \titlespacing*{\chapter}{0pt}{60pt}{30pt}
 \titleformat{\section}{\normalfont\Large\bfseries}{\thesection}{1em}{}
-% Each section starts a new page, so a chapter's opening page holds only its title, reading list, and roadmap
-\newcommand{\sectionbreak}{\clearpage}
+% Sections run on (no \clearpage), so pages are not left mostly empty; keep a heading off the bottom of a page
+\RequirePackage{needspace}
+\newcommand{\sectionbreak}{\Needspace{8\baselineskip}}
 \titleformat{\subsection}{\normalfont\large\bfseries}{\thesubsection}{1em}{}
 \titleformat{\subsubsection}[runin]{\normalfont\normalsize\bfseries}{}{0pt}{}[.]
 
@@ -117,7 +118,7 @@
 
 \tcbset{
   nmbox/.style={
-    enhanced,
+    enhanced jigsaw, breakable,
     sharp corners, boxrule=0pt, frame hidden,
     left=8pt, right=8pt, top=6pt, bottom=6pt,
     before skip=10pt, after skip=10pt,
@@ -148,6 +149,7 @@
 \NMboxed{keypoint}{Key Point}{thmbg}{thmtitle}
 \NMboxed{pitfall}{Pitfall}{propbg}{proptitle}
 \NMboxed{exercise}{Exercise}{exbg}{extitle}
+\NMboxed{beyond}{Beyond Lecture}{greybg}{black}
 
 % Unboxed statements: bold run-in heading
 % \NMplain{env}{Name}{body font}
@@ -159,6 +161,7 @@
 }
 \NMplain{example}{Example}{}
 \NMplain{remark}{Remark}{}
+\NMplain{codenote}{Code Note}{}
 \renewcommand{\qedsymbol}{$\square$}
 
 % Solutions to recitation exercises: unnumbered run-in heading
@@ -175,6 +178,8 @@
 \crefname{exercise}{Exercise}{Exercises}
 \crefname{example}{Example}{Examples}
 \crefname{remark}{Remark}{Remarks}
+\crefname{beyond}{Beyond Lecture}{Beyond Lecture}
+\crefname{codenote}{Code Note}{Code Notes}
 
 % Notation
 \newcommand{\code}[1]{\texttt{#1}}

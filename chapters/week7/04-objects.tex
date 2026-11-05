@@ -1,74 +1,89 @@
 \section{Objects from Closures}
 \label{sec:objects}
 
-This section asks whether objects need to be built into a language, or whether the features we already have are enough. The answer is that closures and mutable state go a long way. The code in this section is plain \code{\#lang racket}.
+Do objects have to be built into a language, or can they be made from features we already have? This section builds them from closures and mutable state, one feature at a time: methods, fields, mutable state, \code{self}, objects that contain objects, and inheritance. The code is plain \code{\#lang racket}, from \code{lecture7f.rkt}.
 
 \subsection{An Object Is a Function on Messages}
 
-An object answers \emph{messages}. In a language like Java, \code{o.add(x, y)} sends the message \code{add} with arguments \code{x} and \code{y} to \code{o}. We can model \code{o} as a function that takes a message name and returns the method for it:
+\emph{Problem.} In a language like Java, \code{o.add(5, 6)} sends the \emph{message} \code{add}, with arguments 5 and 6, to the object \code{o}, and \code{o} answers by running its method for \code{add}, giving 11. We have no objects, only functions.
+
+\emph{Idea.} Model the object as a function that takes a message name, a symbol, and returns the method for it. Choosing the method from the message is called \emph{dispatch}.
+
+\emph{Code.}
 \begin{lstlisting}
 (define o-1
   (lambda (m)
-    (case m
+    (case m                                         ; dispatch on the message
       [(add) (lambda (x y) (+ x y))]
       [(add1) (lambda (x) (+ x 1))]
       [(sub1) (lambda (x) (- x 1))])))
 \end{lstlisting}
-\code{((o-1 'add1) 5)} is 6 and \code{((o-1 'add) 5 6)} is 11. The \code{case} on the message is the object's \emph{dispatch}: it picks the method that the message names.
+\code{((o-1 'add1) 5)} is 6: \code{(o-1 'add1)} returns the method, which is then applied to 5. Likewise \code{((o-1 'add) 5 6)} is 11.
 
-Writing two calls each time is clumsy, so a helper sends a message with any number of arguments:
+Writing two calls each time is clumsy, so a helper \code{msg} sends a message with any number of arguments:
 \begin{lstlisting}
 (define (msg o m . a)
   (apply (o m) a))
 \end{lstlisting}
-The dot in the parameter list makes \code{a} a \emph{rest parameter}: it collects all remaining arguments into a list. \code{apply} then calls the method with the elements of that list as its arguments. So \code{(msg o-1 'add 5 6)} is \code{((o-1 'add) 5 6)}, which is 11.
+The dot in the parameter list makes \code{a} a \emph{rest parameter}: it collects all remaining arguments into a list. \code{apply} then calls the method with the elements of that list as its arguments. So \code{(msg o-1 'add 5 6)} becomes \code{(apply (o-1 'add) '(5 6))}, which is \code{((o-1 'add) 5 6)}, which is 11.
 
-\begin{pitfall}[\code{(lambda m ...)} versus \code{(lambda (m) ...)}]
-Without parentheses, \code{(lambda m body)} also takes any number of arguments and binds \code{m} to the \emph{list} of them. In an object written that way, \code{(o 'first)} binds \code{m} to \code{'(first)}, no \code{case} clause matches, and the call quietly returns nothing.
+\begin{pitfall}[\code{(lambda m \ldots)} versus \code{(lambda (m) \ldots)}]
+Without the parentheses, \code{(lambda m body)} takes any number of arguments and binds \code{m} to the \emph{list} of them. In an object written that way, \code{(o 'add1)} binds \code{m} to \code{'(add1)}. No \code{case} clause matches a list, so the object returns \code{\#<void>} instead of a method.
 \end{pitfall}
 
 \subsection{Constructors and Fields}
 
-A \emph{constructor} is a function that returns an object. Its parameters become the object's fields, because the methods are closures that capture them:
+\emph{Problem.} \code{o-1} has methods but no data of its own.
+
+\emph{Idea.} A \emph{constructor} is a function that returns an object. Its parameters become the object's \emph{fields}, because the methods are closures that capture them.
+
+\emph{Code.}
 \begin{lstlisting}
 (define (o-constr-1 x)
   (lambda (m)
     (case m
       ((addX) (lambda (y) (+ x y))))))
 \end{lstlisting}
-\code{(msg (o-constr-1 10) 'addX 5)} is 15. Each call of \code{o-constr-1} creates a new closure with its own \code{x}, so each object has its own field.
+\code{(msg (o-constr-1 10) 'addX 5)} is 15. Each call of \code{o-constr-1} creates a new closure with its own binding of \code{x}, so each object has its own field.
 
 \subsection{State}
 
-Fields captured this way cannot change. For mutable fields, the constructor puts the value in a box, as in \Cref{sec:scopestate}:
+\emph{Problem.} A field captured this way cannot change. A counter object needs a field that its methods can update.
+
+\emph{Idea.} The constructor puts the field's value in a box, a mutable container with one slot that \code{set-box!} overwrites (\Cref{sec:scopestate}). The methods share that box.
+
+\emph{Code.}
 \begin{lstlisting}
 (define (obj-counter count)
-  (let [(b (box count))]
+  (let [(b (box count))]                ; a new box for every object
     (lambda (m)
       (case m
         [(inc) (lambda () (set-box! b (+ (unbox b) 1)))]
         [(dec) (lambda () (set-box! b (- (unbox b) 1)))]
         [(get) (lambda () (unbox b))]))))
 \end{lstlisting}
-Every call of the constructor creates a new box, so two counters do not affect each other:
-\begin{lstlisting}[style=repl]
-(define cntr (obj-counter 0))
-(define cntr2 (obj-counter 10))
-(msg cntr 'inc)
-(msg cntr 'inc)
-(msg cntr 'dec)
-(msg cntr 'get)     ; 1
-(msg cntr2 'inc)
-(msg cntr2 'get)    ; 11
-(msg cntr 'get)     ; 1, unchanged by cntr2
-\end{lstlisting}
-The box is also \emph{private}. Only the methods can reach it, since nothing outside the closure has a name for \code{b}. The only way to change a counter is to send it \code{inc} or \code{dec}.
+\emph{Walkthrough.} \code{lecture7f.rkt} makes two counters and sends them messages:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+expression & \code{cntr}'s box & \code{cntr2}'s box \\
+\midrule
+\code{(define cntr (obj-counter 0))} & 0 & --- \\
+\code{(define cntr2 (obj-counter 10))} & 0 & 10 \\
+\code{(msg cntr 'inc)} twice, then \code{(msg cntr 'dec)} & 1 & 10 \\
+\code{(msg cntr 'get)} $\Rightarrow$ 1 & 1 & 10 \\
+\code{(msg cntr2 'inc)}, then \code{(msg cntr2 'get)} $\Rightarrow$ 11 & 1 & 11 \\
+\code{(msg cntr 'get)} $\Rightarrow$ 1 & 1 & 11 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Every call of the constructor creates a new box, so the two counters do not affect each other. The box is also \emph{private}: nothing outside the closure has a name for \code{b}, so the only way to change a counter is to send it \code{inc} or \code{dec}.
 
-\subsubsection{Where the box is created decides who shares it} The next version moves the box out of the object:
+\subsubsection{Where the box is created decides who shares it} This version was written in lecture but is not in \code{lecture7f.rkt}. It creates the box \emph{before} the constructor:
 \begin{lstlisting}
 (define (obj-counter-share count)
-  (let ([b (box count)])
-    (lambda (count)
+  (let ([b (box count)])                ; one box ...
+    (lambda (count)                     ; ... for every object this makes
       (begin (set-box! b count)
              (lambda (m)
                (case m
@@ -76,21 +91,29 @@ The box is also \emph{private}. Only the methods can reach it, since nothing out
                  [(dec) (lambda () (set-box! b (- (unbox b) 1)))]
                  [(get) (lambda () (unbox b))]))))))
 \end{lstlisting}
-\code{obj-counter-share} now returns a \emph{constructor}, and all objects made by that constructor share one box:
-\begin{lstlisting}[style=repl]
-(define mk (obj-counter-share 0))
-(define a (mk 1))
-(define b (mk 10))      ; resets the shared box to 10
-(msg a 'inc)
-(list (msg a 'get) (msg b 'get))   ; '(11 11)
-\end{lstlisting}
-Two details matter. Objects share the box only if they come from the \emph{same} \code{mk}; a second call of \code{obj-counter-share} creates a second box. And every new object runs \code{(set-box! b count)}, which overwrites the value seen by all existing objects.
+\code{obj-counter-share} returns a constructor, and all objects made by that constructor share one box. A run (not in the lecture code):
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+expression & the shared box \\
+\midrule
+\code{(define mk (obj-counter-share 0))} & 0 \\
+\code{(define a (mk 1))} & 1 \\
+\code{(define b (mk 10))} & 10: making \code{b} resets \code{a}'s count too \\
+\code{(msg a 'inc)} & 11 \\
+\code{(list (msg a 'get) (msg b 'get))} $\Rightarrow$ \code{'(11 11)} & 11 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Objects share the box only if they come from the \emph{same} \code{mk}; a second call of \code{obj-counter-share} creates a second box.
 
-\subsubsection{Static fields} The usual way to share state among all objects of a class is to create the shared state once, when the constructor itself is defined. The lecture writes this version with Racket's \code{set!} instead of boxes:
+The sharing is deliberate: the live-coded file defines \code{obj-counter-share} right after a private version, to show that moving the box out of the object makes it shared. But this design shares \emph{everything}, including the count, so it is not a useful counter: every new object resets the count of all the others. \code{o-static-1} below separates the two kinds of state.
+
+\subsubsection{Static fields} The usual way to share state among all objects of a class is to create it once, when the constructor itself is defined. Such shared state is a \emph{static field}; state that belongs to one object is an \emph{instance field}. The lecture writes this version with Racket's \code{set!} instead of boxes. \code{(set! x e)} is Racket's assignment to a variable: it changes what the variable \code{x} itself holds, as in the \code{set!} of week~6 (\Cref{sec:mutvars}).
 \begin{lstlisting}
 (define o-static-1
-  (let ([numobj 0])
-    (lambda (amount)
+  (let ([numobj 0])                     ; runs once: static field
+    (lambda (amount)                    ; runs per object: instance field
       (begin
         (set! numobj (+ 1 numobj))
         (lambda (m)
@@ -100,36 +123,52 @@ Two details matter. Objects share the box only if they come from the \emph{same}
             [(get) (lambda () amount)]
             [(count) (lambda () numobj)]))))))
 \end{lstlisting}
-The \code{let} runs once, when \code{o-static-1} is defined, so \code{numobj} is shared by every object: it is a \emph{static field}, and here it counts the objects created. The parameter \code{amount} is bound anew on every constructor call, so it belongs to one object: it is an \emph{instance field}.
-\begin{lstlisting}[style=repl]
-(let ([o (o-static-1 1000)])
-  (msg o 'count))         ; 1
-(let ([o (o-static-1 0)])
-  (msg o 'count))         ; 2
-\end{lstlisting}
-\code{set!} changes a variable, while \code{set-box!} changes a box that a variable names. The behavior is the same as with \code{(box 0)} for \code{numobj} and \code{(box amount)} for the counter: a Racket variable that is assigned is in effect a box that the language creates for us. In the terms of \Cref{sec:rec6}, the environment maps the name to a location, and \code{set!} overrides that location.
+The \code{let} runs once, when \code{o-static-1} is defined, so every object sees the same \code{numobj}, and it counts the objects created. The parameter \code{amount} is bound anew at every constructor call. So, unlike \code{obj-counter-share}, \code{o-static-1} shares only \code{numobj}, while each object keeps its own \code{amount}. The file's two tests:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+expression & \code{numobj} after & new object's \code{amount} \\
+\midrule
+\code{(let ([o (o-static-1 1000)]) (msg o 'count))} $\Rightarrow$ 1 & 1 & 1000 \\
+\code{(let ([o (o-static-1 0)]) (msg o 'count))} $\Rightarrow$ 2 & 2 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\code{set!} changes a variable, while \code{set-box!} changes a box that a variable names. The behavior here is the same as with a \code{(box 0)} for \code{numobj} and a \code{(box amount)} for \code{amount}, because an assigned variable is in effect a box the language creates for us. In the terms of week~6 (\Cref{sec:mutvars}), the environment maps the name to a location, and \code{set!} writes to that location.
 
-\begin{keypoint}[Lifetime of a binding = how widely it is shared]
-State created outside the constructor is shared by all objects; state created inside it, including the constructor's own parameters, belongs to one object. Static versus instance fields is just the question of which \code{let} or \code{lambda} the variable is bound by.
+\begin{keypoint}[Where a binding is made decides how widely it is shared]
+State created outside the constructor is shared by all objects; state created inside it, including the constructor's own parameters, belongs to one object. Static versus instance fields is just the question of which \code{let} or \code{lambda} binds the variable.
 \end{keypoint}
+
+\begin{codenote}
+\code{obj-counter-share} is only in the live-coded copy \code{objects.rkt}. That copy also uses other names: \code{incr} and \code{decr} for \code{inc} and \code{dec}, \code{numCopies} for \code{count}, and \code{o-self-box} and \code{o-self-arg} for the two objects of the next subsection; and its static counter uses boxes. These notes use the names of \code{lecture7f.rkt}.
+\end{codenote}
 
 \subsection{\texttt{self}}
 
-A method often needs to send a message to its own object, as \code{this.second(x)} does in Java. The object therefore needs a name for itself. This is the problem of \Cref{sec:recproblem} again: the object must refer to the object, but it does not exist until it is built. There are two solutions.
+\emph{Problem.} A method often sends a message to its own object, as \code{this.second(x)} does in Java. So the object needs a name for itself while it is being built. This is the chicken-and-egg problem of recursive functions (\Cref{sec:recproblem}, where a closure is created before its own name is bound), now for objects.
 
-\subsubsection{\code{self} through a box} The first uses the backpatching of \Cref{sec:cycles}:
+\emph{Example.} An object with two methods: \code{first} adds 1 and sends \code{second} to its own object; \code{second} adds 1. Sending \code{first} with 5 should give $5 + 1 + 1 = 7$.
+
+\subsubsection{\code{self} through a box} The first solution uses backpatching (\Cref{sec:cycles}: create a box holding a placeholder, build what refers to the box, then patch the box):
 \begin{lstlisting}
 (define o-self!
-  (let ([self (box 'dummy)])
+  (let ([self (box 'dummy)])                            ; 1. placeholder
     (begin
-      (set-box! self
-            (lambda (m)
+      (set-box! self                                    ; 3. patch
+            (lambda (m)                                 ; 2. build
               (case m
                 [(first) (lambda (x) (msg (unbox self) 'second (+ x 1)))]
                 [(second) (lambda (x) (+ x 1))])))
       (unbox self))))
 \end{lstlisting}
-The three steps are the same as before. \code{self} is a placeholder box. The object is built inside its scope, so the method \code{first} can reach the box. \code{set-box!} puts the object into the box. When \code{first} runs, \code{(unbox self)} is the object itself. \code{(msg o-self! 'first 5)} computes \code{5 + 1}, sends \code{second}, and returns 7. The name \code{self} plays exactly the role that \code{f} played for \code{rec}.
+The comments are numbered in the order the steps run, not the order they are written: \code{set-box!} is written around the object, but Racket evaluates its argument, the \code{lambda} that builds the object, before it performs the patch. \code{(msg o-self! 'first 5)} then runs as follows:
+\begin{enumerate}
+  \item the object returns the method \code{first}, which is applied to 5;
+  \item \code{(unbox self)} is the object itself, since the box was patched when \code{o-self!} was defined;
+  \item \code{(msg }object\code{ 'second 6)} gives 7.
+\end{enumerate}
+The name \code{self} plays exactly the role that the box \code{fact} played in the Racket factorial of \Cref{sec:cycles}.
 
 \subsubsection{\code{self} as an argument} The second solution needs no mutation. Every method takes the object as an extra first argument:
 \begin{lstlisting}
@@ -138,14 +177,11 @@ The three steps are the same as before. \code{self} is a placeholder box. The ob
     (case m
       [(first) (lambda (self x) (msg/self self 'second (+ x 1)))]
       [(second) (lambda (self x) (+ x 1))])))
-\end{lstlisting}
-The sender passes it, through a variant of \code{msg} that supplies the object twice, once to find the method and once as its first argument:
-\begin{lstlisting}
+
 (define (msg/self o m . a)
   (apply (o m) o a))
 \end{lstlisting}
-\code{(msg/self o-self 'first 5)} is 7, as before. This is the explicit \code{self} parameter of Python methods: \code{o.f(x)} means \code{f(o, x)}. Every call between methods must then go through \code{msg/self}; a plain \code{msg} would pass one argument too few.
-
+\code{msg/self} uses the object twice: once to find the method, and once as the method's first argument. \code{(msg/self o-self 'first 5)} calls the method \code{first} with \code{self = o-self} and \code{x = 5}, which sends \code{second} with 6, and gives 7. This is the explicit \code{self} parameter of Python methods: \code{o.f(x)} means \code{f(o, x)}. Every call between methods must then go through \code{msg/self}; a plain \code{msg} would pass one argument too few.
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -153,22 +189,26 @@ The sender passes it, through a variant of \code{msg} that supplies the object t
 \midrule
 how a method finds \code{self} & through a box in its closure & the caller passes it \\
 needs mutation & yes (backpatching) & no \\
-send with & \code{msg} & \code{msg/self} \\
+send messages with & \code{msg} & \code{msg/self} \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-\subsubsection{Messages are values} Since a message is just a symbol, the program can compute which message to send:
+\subsubsection{Messages are values} A message is just a symbol, so the program can compute which message to send:
 \begin{lstlisting}
 (define test
   (lambda (x)
     (msg o-self! (if (equal? x 1) 'first 'second) 5)))
 \end{lstlisting}
-\code{(test 1)} sends \code{first} and gives 7; \code{(test 2)} sends \code{second} and gives 6. The method that runs is chosen at run time from a value. An ordinary method call such as \code{o.first(5)} fixes the method name in the program text; with closures, the name is just data.
+\code{(test 1)} sends \code{first} and gives 7; \code{(test 2)} sends \code{second} and gives 6. A Java call such as \code{o.first(5)} fixes the method name in the program text. Here the name is data, chosen at run time.
 
 \subsection{Objects with Structure: Trees}
 
-Objects can refer to other objects. A binary tree is a node object whose fields are a value and two subtrees, and an empty-tree object \code{mt} with no fields:
+\emph{Problem.} Objects can refer to other objects. How does a computation over a whole structure of objects work, for example summing the values in a binary tree?
+
+\emph{Idea.} A tree is built from two kinds of objects: a node, whose fields are a value and two subtrees, and an empty tree \code{mt}, which has no fields. Each kind answers the message \code{add} in its own way.
+
+\emph{Code.}
 \begin{lstlisting}
 (define (mt)
   (lambda (m)
@@ -181,21 +221,23 @@ Objects can refer to other objects. A binary tree is a node object whose fields 
       [(add) (lambda () (+ v
                            (msg l 'add)
                            (msg r 'add)))])))
-\end{lstlisting}
-\code{add} sums the values in the tree. A node answers it by sending \code{add} to its two subtrees and combining the answers; the empty tree answers 0. \code{mt} is a constructor with no arguments, so an empty tree is written \code{(mt)}.
-\begin{lstlisting}
+
 (define a-tree
   (node 10
         (node 5 (mt) (mt))
         (node 15 (node 6 (mt) (mt)) (mt))))
 \end{lstlisting}
-\code{(msg a-tree 'add)} is $10 + 5 + 15 + 6 = 36$.
+\code{mt} is a constructor with no arguments, so an empty tree is written \code{(mt)}. A node answers \code{add} by sending \code{add} to its two subtrees and adding its own value; the empty tree answers 0. So \code{(msg a-tree 'add)} is $10 + (5 + 0 + 0) + (15 + (6 + 0 + 0) + 0) = 36$.
 
-The node never asks whether a subtree is a node or an empty tree. It sends the message, and each subtree runs its own method. Which code runs is decided by the object that receives the message, not by the sender. This is \emph{dynamic dispatch}.
+The node never asks whether a subtree is a node or an empty tree. It sends the message, and the subtree runs its own method. When the code that runs is chosen by the object that receives the message, not by the sender, this is called \emph{dynamic dispatch}.
 
 \subsection{Inheritance by Delegation}
 
-Now add a \code{size} message, which counts the nodes, without editing \code{node} and \code{mt}. A new constructor takes the old one as an argument, the \emph{parent}, and builds a parent object with the same fields. It answers \code{size} itself and passes every other message on to the parent object:
+\emph{Problem.} Add a message \code{size}, which counts the nodes, without editing \code{node} and \code{mt}.
+
+\emph{Idea.} A new constructor takes the old one as an argument, the \emph{parent}, and builds a parent object with the same fields. The new object answers \code{size} itself and passes every other message on to the parent object. Passing an unknown message on to another object is called \emph{delegation}.
+
+\emph{Code.}
 \begin{lstlisting}
 (define (node/size parent-maker v l r)
   (let ([parent-object (parent-maker v l r)])
@@ -204,16 +246,16 @@ Now add a \code{size} message, which counts the nodes, without editing \code{nod
             [(size) (lambda () (+ 1
                                   (msg l 'size)
                                   (msg r 'size)))]
-            [else (parent-object m)]))))
+            [else (parent-object m)]))))           ; delegate
 
 (define (mt/size parent-maker)
   (let ([parent-object (parent-maker)])
     (lambda (m)
       (case m
         [(size) (lambda () 0)]
-        [else (parent-object m)]))))
+        [else (parent-object m)]))))               ; delegate
 \end{lstlisting}
-The \code{else} clause is the whole mechanism: a message the child does not know is \emph{delegated} to the parent, so the child inherits \code{add}. Every node of the tree has to be built with the new constructors, with \code{node} and \code{mt} passed as the parents:
+The \code{else} clause is the whole mechanism: through it, the child \emph{inherits} \code{add} from the parent. Every node of the tree has to be built with the new constructors, with \code{node} and \code{mt} passed as the parents:
 \begin{lstlisting}
 (define a-tree/size
   (node/size node
@@ -223,8 +265,31 @@ The \code{else} clause is the whole mechanism: a message the child does not know
                         (node/size node 6 (mt/size mt) (mt/size mt))
                         (mt/size mt))))
 \end{lstlisting}
-\code{(msg a-tree/size 'size)} is 4, and \code{(msg a-tree/size 'add)} is still 36. For \code{add}, the outer \code{node/size} object delegates to its parent \code{node} object. That object sends \code{add} to \code{l} and \code{r}, which are \code{node/size} objects, and they delegate in turn. All subtrees must be \code{/size} objects: if one were a plain \code{node}, \code{size} would reach it and match no \code{case} clause. The dispatch would return \code{\#<void>} instead of a method, and \code{msg} would fail with \code{application: not a procedure}.
+\code{(msg a-tree/size 'size)} is 4 and \code{(msg a-tree/size 'add)} is still 36.
 
-\begin{remark}
-The parent object is built from \code{v}, \code{l}, and \code{r} alone; it never learns that a child exists. So delegation passes on the message but not the object. If a parent method sent a message to itself through a \code{self} of its own, as \code{o-self!} does, the message would reach the parent, and a method that the child overrides would not be used. Inheritance in the usual sense makes \code{self} mean the child, for example by passing the child as \code{self} in the style of \code{o-self}.
-\end{remark}
+\emph{Walkthrough.} On the subtree \code{(node/size node 5 (mt/size mt) (mt/size mt))}:
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+message & how it is answered \\
+\midrule
+\code{size} & the \code{node/size} object's own clause: $1 + 0 + 0 = 1$, where each \code{mt/size} answers 0 itself \\
+\code{add} & the \code{else} clause passes it to the parent \code{node} object, whose method sends \code{add} to \code{l} and \code{r}; these are \code{mt/size} objects, which pass it on to their \code{mt} parents, which answer 0; the result is $5 + 0 + 0 = 5$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+All subtrees must be \code{/size} objects. If one were a plain \code{node}, the message \code{size} would reach it and match no \code{case} clause. The object would return \code{\#<void>} instead of a method, and \code{msg} would fail when it tries to apply it.
+
+\begin{beyond}[Delegation passes on the message, not the object]
+The lecture code has no example of this; it follows from how the parent is built.
+\begin{enumerate}
+  \item The parent object is built from \code{v}, \code{l}, and \code{r} alone, so it never learns that a child exists.
+  \item Suppose a parent method sent a message to its own object through a \code{self} of its own, as \code{o-self!} does. That message would go to the parent object, not to the child.
+  \item So if the child overrides that message, the child's method would not be used.
+\end{enumerate}
+Inheritance in the usual sense makes \code{self} mean the child, for example by passing the child as \code{self} in the style of \code{o-self}.
+\end{beyond}
+
+\begin{codenote}
+In the live-coded copy \code{objects.rkt}, \code{node} answers both \code{add} and \code{size} directly, and the empty tree is replaced by a \code{leaf} constructor with a value; inheritance is not there. These notes follow \code{lecture7f.rkt}.
+\end{codenote}

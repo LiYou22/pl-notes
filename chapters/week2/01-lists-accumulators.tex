@@ -1,48 +1,83 @@
 \section{Lists and Accumulators}
 \label{sec:listsrec}
 
+This section writes four small list functions. Along the way it shows two costs of plain recursion: adding to the end of a list means rebuilding the list, and work left for after a recursive call piles up on the stack. The fix for the second cost is an \emph{accumulator}: an extra argument that carries the answer so far, as \code{fact-helper} did in week~1 (\Cref{sec:exprrec}).
+
 Throughout this chapter we use the names \code{empty?}, \code{first}, and \code{rest} rather than \code{null?}, \code{car}, and \code{cdr}. They mean the same thing.
 
 \subsection{\texttt{snoc}: Adding to the End}
 
-\rkt|(cons x l)| makes one new pair whose head is \code{x} and whose tail is the old list \code{l}. Nothing is copied, so adding to the \emph{front} costs $O(1)$ however long the list is.
+\emph{Problem.} \rkt|(cons x l)| adds \code{x} to the \emph{front} of \code{l}. It builds one new pair, whose head is \code{x} and whose tail is the old list \code{l}, and copies nothing. So it costs $O(1)$, however long \code{l} is. Racket has no function that adds to the \emph{back} of a list, and reversing a list (next subsection) needs one.
 
-Adding to the \emph{back} is different. The old list ends in \code{'()}, and that \code{'()} cannot be replaced without rebuilding every pair on the way to it. So a back-insert walks the whole list, in $O(n)$. Racket does not provide one; we write it and call it \code{snoc}, ``cons'' backwards:
+\emph{Example.} We want a function \code{snoc}, ``cons'' spelled backwards, with
+\begin{lstlisting}
+(snoc '() 'x)      ; '(x)
+(snoc '(1 2) 'x)   ; '(1 2 x)
+\end{lstlisting}
 
+\emph{Idea.} A list is a chain of pairs that ends in \code{'()}. The new element has to take the place of that final \code{'()}. A pair cannot be changed, so every pair on the way there is rebuilt: keep each first element, and when the list runs out, put \rkt|(list x)| where the \code{'()} was.
 \begin{lstlisting}
 (define (snoc l x)
   (cond
     [(empty? l) (list x)]
     [else (cons (first l) (snoc (rest l) x))]))
 \end{lstlisting}
+The two branches follow the two shapes a list can have: empty, or a first element followed by a rest. This two-branch skeleton is the shape of almost every list function in the course.
 
-Two shapes of input, two branches: the skeleton of almost every list function in this course. The empty case answers ``the list containing just \code{x}''; the other keeps the first element in place and hands the rest of the problem to \code{snoc}. So \rkt|(snoc '() 'x)| is \code{'(x)} and \rkt|(snoc '(1 2) 'x)| is \code{'(1 2 x)}.
+\subsubsection{Walkthrough} Each row is one call of \code{snoc}. The \code{cons} in a row cannot run until the call in the next row returns, so read the last column from the bottom up:
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+call & branch & computes & returns \\
+\midrule
+\code{(snoc '(1 2) 'x)} & else & \code{(cons 1 (snoc '(2) 'x))} & \code{'(1 2 x)} \\
+\code{(snoc '(2) 'x)} & else & \code{(cons 2 (snoc '() 'x))} & \code{'(2 x)} \\
+\code{(snoc '() 'x)} & empty & \code{(list 'x)} & \code{'(x)} \\
+\bottomrule
+\end{tabular}
+\end{center}
+There is one call per element, so adding to the back costs $O(n)$ for a list of length $n$.
 
 \subsection{Reversing, Correctly and Incorrectly}
 
-To reverse a list, reverse everything after the first element, then put the first element at the very end, which is exactly \code{snoc}:
+\emph{Problem and example.} Reverse a list: \rkt|(rev '(1 2 3))| should be \code{'(3 2 1)}.
+
+\emph{Idea.} Reverse everything after the first element, so \code{'(2 3)} becomes \code{'(3 2)}. Then put the first element, 1, at the very end. Putting an element at the end is exactly \code{snoc}:
 \begin{lstlisting}
 (define (rev l)
   (cond
     [(empty? l) '()]
     [else (snoc (rev (rest l)) (first l))]))
 \end{lstlisting}
-\begin{lstlisting}[style=repl]
-(rev '(1 2 3))
----> (snoc (rev '(2 3)) 1)
----> (snoc (snoc (rev '(3)) 2) 1)
----> (snoc (snoc '(3) 2) 1)
----> (snoc '(3 2) 1)
----> '(3 2 1)
-\end{lstlisting}
-This is correct but slow: one \code{snoc} per element, each $O(n)$, so $O(n^2)$ in total. It also needs $O(n)$ stack, because the \code{snoc} is wrapped \emph{around} the recursive call, which therefore is not a tail call.
 
-Here is a tempting rewrite with \code{cons} instead of \code{snoc}:
+\subsubsection{Walkthrough} Again one row per call, read from the bottom up:
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+call & recursive call returns & then computes & returns \\
+\midrule
+\code{(rev '(1 2 3))} & \code{(rev '(2 3))} $=$ \code{'(3 2)} & \code{(snoc '(3 2) 1)} & \code{'(3 2 1)} \\
+\code{(rev '(2 3))} & \code{(rev '(3))} $=$ \code{'(3)} & \code{(snoc '(3) 2)} & \code{'(3 2)} \\
+\code{(rev '(3))} & \code{(rev '())} $=$ \code{'()} & \code{(snoc '() 3)} & \code{'(3)} \\
+\code{(rev '())} & --- & --- & \code{'()} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsubsection{Cost} \code{rev} is correct but slow:
+\begin{enumerate}
+  \item it makes one call per element, so $n$ calls for a list of length $n$;
+  \item each call does one \code{snoc} on the reversed rest, which walks up to $n - 1$ elements;
+  \item so the total time is $0 + 1 + \cdots + (n-1)$, which is $O(n^2)$.
+\end{enumerate}
+It also needs $O(n)$ stack. Recall from week~1 that a \emph{tail call} is a call whose result is returned unchanged, with no work left pending. Here the \code{snoc} is wrapped around the recursive call, so the recursive call is not a tail call: every level waits for the one below it.
+
+\subsubsection{A tempting rewrite} Why not use \code{cons} instead of \code{snoc}? Compared with \code{rev}, only the last line changes: \code{cons} in place of \code{snoc}, with the same arguments.
 \begin{lstlisting}
 (define (rev-alt l)
   (cond
     [(empty? l) '()]
-    [else (cons (rev-alt (rest l)) (first l))]))
+    [else (cons (rev-alt (rest l)) (first l))]))   ;; CHANGED: cons, not snoc
 \end{lstlisting}
 \begin{lstlisting}[style=repl]
 > (rev-alt '(1 2 3))
@@ -50,7 +85,9 @@ Here is a tempting rewrite with \code{cons} instead of \code{snoc}:
 \end{lstlisting}
 
 \begin{pitfall}[\code{cons} is not symmetric]
-\code{cons} expects an element on the left and a list on the right. \code{rev-alt} passes them the other way round, so it builds a nest of pairs, not a list (\Cref{fig:revalt}). There is no error, because a pair may hold any two values: the wrong argument order is a \emph{silent} bug, and the dots in the output are the only sign. Swapping the arguments does not rescue this approach: \code{cons} can only ever add to the front, and reversing needs to add to the back.
+\code{cons} takes an element on the left and a list on the right. \code{rev-alt} passes the reversed rest, a list, on the left, and the element on the right. So every pair it builds has a non-list on its right, which Racket prints with a dot (\Cref{fig:revalt}). There is no error, because a pair may hold any two values: the wrong argument order is a \emph{silent} bug, and the dots in the output are the only sign of it.
+
+Swapping the arguments back does not help either. \rkt|(cons (first l) (rev-alt (rest l)))| just copies the list, because \code{cons} can only add to the front, and reversing needs to add to the back.
 \end{pitfall}
 
 \begin{figure}[htbp]
@@ -68,44 +105,73 @@ Here is a tempting rewrite with \code{cons} instead of \code{snoc}:
   \draw[ptr] (d2.center) -- (two);
   \draw[ptr] (d3.center) -- (three);
   \draw (a3.south west) -- (a3.north east);
-  \node[right=10mm of d1, lbl, align=left] {\code{'(((() . 3) . 2) . 1)}:\\ the \emph{car}s chain, the \emph{cdr}s hold elements};
+  \node[right=10mm of d1, lbl, align=left] {\code{'(((() . 3) . 2) . 1)}:\\ the left halves (\emph{car}s) form the chain,\\ the right halves (\emph{cdr}s) hold the elements};
 \end{tikzpicture}
-\caption{What \code{rev-alt} builds: every pair has a non-list on its right, hence the dots.}
+\caption{What \code{rev-alt} builds. Each box pair is one \code{cons}; the crossed-out box is \code{'()}. Every pair has a non-list on its right, hence the dots.}
 \label{fig:revalt}
 \end{figure}
 
 \subsection{Aggregating a List}
 
-Summing a list follows the same skeleton:
+\emph{Problem.} Summing a list follows the same two-branch skeleton:
 \begin{lstlisting}
 (define (sum-list l)
   (cond
     [(empty? l) 0]
     [else (+ (first l) (sum-list (rest l)))]))
 \end{lstlisting}
-The \code{+} sits \emph{outside} the recursive call. It cannot happen until the recursion returns, so every level must be remembered, and a long enough list runs out of stack.
+The \code{+} sits \emph{outside} the recursive call, so it cannot happen until the recursive call returns. Every level must be remembered until then. The table shows \rkt|(sum-list '(1 2 3))| step by step; the pending additions are the stack, and a long enough list runs out of it.
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & expression & pending \code{+} \\
+\midrule
+0 & \code{(sum-list '(1 2 3))} & 0 \\
+1 & \code{(+ 1 (sum-list '(2 3)))} & 1 \\
+2 & \code{(+ 1 (+ 2 (sum-list '(3))))} & 2 \\
+3 & \code{(+ 1 (+ 2 (+ 3 (sum-list '()))))} & 3 \\
+4 & \code{(+ 1 (+ 2 (+ 3 0)))} & 3 \\
+5 & \code{6} & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
 
-As with \code{fact} in \Cref{sec:exprrec}, the fix is to carry the running total as an extra argument, making the recursive call a tail call:
+\emph{Idea.} Do each addition on the way \emph{down} instead. Carry the running total as an extra argument, the accumulator. Then the recursive call is the last thing the function does, a tail call, and Racket guarantees that a tail call reuses the caller's stack space. This is the trick that turned \code{fact} into \code{fact-helper} in week~1. Compared with \code{sum-list}: a new parameter \code{acc}, the base case returns \code{acc} instead of 0, and the \code{+} moves into the argument of the recursive call.
 \begin{lstlisting}
-(define (sum-list-helper l acc)
+(define (sum-list-helper l acc)                          ;; CHANGED: acc
   (cond
-    [(empty? l) acc]
-    [else (sum-list-helper (rest l) (+ (first l) acc))]))
+    [(empty? l) acc]                                     ;; CHANGED: was 0
+    [else (sum-list-helper (rest l) (+ (first l) acc))])) ;; CHANGED
 
 (define (sum-list-acc l)
   (sum-list-helper l 0))
 \end{lstlisting}
-\begin{lstlisting}[style=repl]
-(sum-list-helper '(1 2 3) 0)
----> (sum-list-helper '(2 3) 1)
----> (sum-list-helper '(3) 3)
----> (sum-list-helper '() 6)
----> 6
-\end{lstlisting}
+\code{sum-list-acc} keeps the one-argument interface and starts the accumulator at 0, the sum of no numbers.
+
+\subsubsection{Walkthrough} Nothing is pending: at every call, \code{acc} is already a number.
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+call & \code{l} & \code{acc} & next \code{acc} \\
+\midrule
+1 & \code{'(1 2 3)} & 0 & \code{(+ 1 0)} $=$ 1 \\
+2 & \code{'(2 3)} & 1 & \code{(+ 2 1)} $=$ 3 \\
+3 & \code{'(3)} & 3 & \code{(+ 3 3)} $=$ 6 \\
+4 & \code{'()} & 6 & returns 6 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The two versions add in different orders: \code{sum-list} computes $1 + (2 + (3 + 0))$, \code{sum-list-helper} computes $3 + (2 + (1 + 0))$. For \code{+} the answer is the same. For an operation like \code{-} it would not be; the folds of \Cref{sec:hof}, which take the operation as an argument, make this difference explicit.
+
+\begin{keypoint}[Accumulator]
+To make a recursion use constant stack, move the pending work into an extra argument that holds the answer so far. The recursive call becomes a tail call, and the base case returns the accumulator. The accumulator starts at the answer for the empty input (0 for a sum).
+\end{keypoint}
 
 \subsection{Named \texttt{let}: Hiding the Helper}
 
-A top-level helper with an extra argument is noise. A \emph{named \code{let}} packages the same thing as a loop: the name after \code{let} becomes a local function, and the bindings give its parameters and their starting values.
+\emph{Problem.} \code{sum-list-helper} is a top-level function, so anyone can call it with a wrong starting value: \rkt|(sum-list-helper '(1 2 3) 10)| gives 16. And the reader has to find two definitions to understand one function.
+
+\emph{Idea.} Define the helper \emph{inside} the function that uses it, and call it at once with the starting values. Racket's \emph{named \code{let}} does exactly this. The name after \code{let} becomes a local function; the bracketed pairs give its parameters together with their starting values.
 \begin{lstlisting}
 (define (sum-list-loop l)
   (let loop ([l l]
@@ -114,4 +180,16 @@ A top-level helper with an extra argument is noise. A \emph{named \code{let}} pa
       [(empty? l) acc]
       [else (loop (rest l) (+ (first l) acc))])))
 \end{lstlisting}
-This is the idiomatic way to write a loop in Racket; it runs exactly like the helper version.
+Each piece corresponds to a piece of the helper version:
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+in \code{sum-list-loop} & in the helper version \\
+\midrule
+\code{loop} & \code{sum-list-helper} \\
+\code{[l l] [acc 0]} & parameters \code{l}, \code{acc}, and the first call \code{(sum-list-helper l 0)} \\
+\code{(loop (rest l) (+ (first l) acc))} & the recursive tail call \\
+\bottomrule
+\end{tabular}
+\end{center}
+In \code{[l l]}, the first \code{l} is the loop's parameter and the second is the argument of \code{sum-list-loop}; the parameter starts with that value and hides the outer name inside the loop. \code{sum-list-loop} runs exactly like the helper version: its trace is the table above with \code{loop} in place of \code{sum-list-helper}. This is the idiomatic way to write a loop in Racket.

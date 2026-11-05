@@ -1,49 +1,66 @@
 \section{Studying Programming Languages}
 \label{sec:why}
 
+The lecture opens with two questions: \emph{why} should we study programming languages, and \emph{how}? Most of the lecture is about the second. Its answer has two parts. First, sorting languages into categories is the wrong place to start; understanding the parts that languages are built from comes first. Second, the way to understand those parts precisely, in this course, is to implement them in interpreters.
+
 \subsection{Classification Is Not Understanding}
 
-The obvious way to organize the subject is by classification. Languages are sorted by \emph{paradigm} (functional, imperative, object-oriented), by \emph{abstraction} (high-level or low-level), by \emph{representation} (text or graphical), and so on. A common course design follows from it: survey the categories, pick three or four languages from different ones, learn their basics, and write programs that highlight each one's features. That is not a bad idea, and you would learn a lot, but it is not the approach of this course.
+\emph{Problem.} The obvious way to organize the subject is to classify languages. They can be sorted by \emph{paradigm} (functional, imperative, object-oriented), by \emph{abstraction} (high-level or low-level), by \emph{representation} (text or graphical), and so on. A common course design follows from this: survey the categories, pick three or four languages from different ones, learn their basics, and write programs that show off each one's features. That is not a bad idea, and you would learn a lot, but it is not the approach of this course.
 
-Biological taxonomy makes the point. ``Ape'' sounds like a natural category: large, tailless primates such as the orangutan, the gorilla, and the chimpanzee. But when species are grouped by common descent, the group that contains all three also contains humans, and chimpanzees are closer to humans than to orangutans (\Cref{fig:clade}). A classification by surface features does not match the underlying structure. Sensible classification has to come \emph{after} understanding the principles.
+\emph{Example.} Biology shows what can go wrong. \emph{Taxonomy} is the classification of living things (the slide shows its founder, Linnaeus). ``Ape'' sounds like a natural category: large primates such as the orangutan, the gorilla, and the chimpanzee, and not humans. Now group species by \emph{common descent} instead: a group is one branch of the family tree, an ancestor together with all of its descendants. \Cref{fig:clade} is the tree drawn on the slide:
+\begin{itemize}
+  \item the gorilla and the chimpanzee are each other's closest relatives;
+  \item humans branch off just before them;
+  \item the orangutan branched off first.
+\end{itemize}
+So a human is a closer relative of the gorilla and the chimpanzee than the orangutan is. The branch that holds the orangutan, the gorilla, and the chimpanzee is the whole tree, and it holds humans too. The everyday category ``ape, but not human'' is not a branch of the tree at all: it was based on how the animals look, not on how they are related.
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[x=1cm, y=1cm, line width=0.9pt]
   \coordinate (r) at (0,0);
-  \coordinate (a) at (0.8,0.8);
-  \coordinate (b) at (1.6,1.6);
-  \draw (r) -- (-2.6,2.6) node[above, font=\small] {Orangutan};
-  \draw (r) -- (a) -- (b);
-  \draw (a) -- (-0.8,2.4) -- (-0.8,2.6) node[above, font=\small] {Gorilla};
-  \draw (b) -- (0.8,2.4) -- (0.8,2.6) node[above, font=\small] {Human};
-  \draw (b) -- (2.4,2.4) -- (2.4,2.6) node[above, font=\small] {Chimpanzee};
-  \draw[decorate, decoration={brace, amplitude=4pt, mirror}] (-3.2,-0.3) -- (3.2,-0.3)
-    node[midway, below=5pt, lbl] {the great apes: a group defined by descent includes humans};
+  \coordinate (h) at (1,1);
+  \coordinate (g) at (2,2);
+  \draw (r) -- (-3,3) node[above, font=\small] {Orangutan};
+  \draw (r) -- (3,3) node[above, font=\small] {Chimpanzee};
+  \draw (h) -- (-1,3) node[above, font=\small] {Human};
+  \draw (g) -- (1,3) node[above, font=\small] {Gorilla};
+  \draw[decorate, decoration={brace, amplitude=4pt, mirror}] (-3.4,-0.3) -- (3.4,-0.3)
+    node[midway, below=5pt, lbl] {the smallest branch holding orangutan, gorilla, and chimpanzee also holds humans};
 \end{tikzpicture}
-\caption{Grouping by common descent. Humans sit inside the great apes, not beside them (after slide~7).}
+\caption{Grouping by common descent, as drawn on slide~7 (each fork is a common ancestor). The everyday ``apes'' do not form a branch without humans.}
 \label{fig:clade}
 \end{figure}
 
-The course's claim is that the same \emph{building blocks} appear in many programming languages: functions, names and scope, data structures, state, types, control. It is better to understand these building blocks directly than to memorize which languages have which features.
+\emph{Idea.} A sensible classification can only come \emph{after} the underlying principles are understood. For programming languages, the course's claim is that the same \emph{building blocks} appear in many languages, so it is better to understand these building blocks directly than to learn which languages fall in which category.
 
-\begin{keypoint}[Two false dichotomies]
+One common classification shows the problem. Some people divide languages into ``functional'' and ``imperative'' ones. There is no such dichotomy: a single language can have both kinds of feature. Two examples from the slide:
 \begin{itemize}
-  \item \emph{``Functional'' vs.\ ``imperative'' languages.} There is no dichotomy. A single language can have functional features, such as first-class functions, and imperative ones, such as mutable state. Racket, OCaml, Python, and JavaScript all have both.
-  \item \emph{``Interpreted'' vs.\ ``compiled'' languages.} Interpreting and compiling describe an \emph{implementation}, not a language. Any language can have both interpreters and compilers, so neither is a property of the language.
+  \item a \emph{first-class function} is a function that is a value like any other, so it can be passed to and returned from other functions; it is a typical functional feature;
+  \item \emph{mutable state} is data that can be changed after it is created; it is a typical imperative feature.
 \end{itemize}
+Racket, the language of this course, has both. Its \code{map} takes a function as an argument (\Cref{sec:hof}, on higher-order functions), and its boxes are containers whose contents can be overwritten (\Cref{sec:scopestate}, on scope and state).
+
+\begin{keypoint}[Building blocks before categories]
+Understand the features that languages are built from, such as first-class functions and mutable state, before sorting languages into categories. A category like ``functional language'' or ``ape'' can hide how its members are really related.
 \end{keypoint}
+
+\begin{beyond}[A newer tree]
+The tree on the slide is an old drawing. Genetic evidence today makes humans and chimpanzees each other's closest relatives, with gorillas next. The point of the example holds for either tree: the everyday ``apes'' do not form a branch without humans.
+\end{beyond}
 
 \subsection{Studying by Implementing}
 
-To study the building blocks, we want to be precise and formal. One way is mathematical: give a theory of what programs mean and how they behave (formal semantics). This course takes a second way: it \emph{implements} programming languages. To implement a feature you must decide exactly what it does in every case, so writing the implementation forces the precision that a mathematical definition would.
+\emph{Problem.} To study the building blocks, we want to be precise and formal about them: a vague description of what a feature ``roughly'' does is not enough.
+
+\emph{Two ways to be precise.} One way is mathematical: build a theory of what programs mean and how they behave. This course takes the other way: it \emph{implements} programming languages. To implement a feature, you have to decide exactly what it does in every case, so the implementation is a precise description of the feature.
 
 There are two strategies for implementing a language (\Cref{fig:implstrat}):
 \begin{itemize}
   \item A \emph{compiler} translates a program in one language into another language that can be executed.
   \item An \emph{interpreter} is a program that takes a program as input and directly executes it.
 \end{itemize}
-This course builds interpreters. Compilers are the subject of Compiler Construction (CSCI-GA 2130).
+This course writes interpreters; compilers are the subject of Compiler Construction (CSCI-GA 2130). For example, the first interpreter of the course (\Cref{sec:calc}, the arithmetic calculator) is a Racket function \code{eval}: given the program \code{(+ 2 3)} as data, it returns the number 5.
 
 \begin{figure}[htbp]
 \centering
@@ -68,12 +85,23 @@ This course builds interpreters. Compilers are the subject of Compiler Construct
 \label{fig:implstrat}
 \end{figure}
 
+With these two words defined, a second classification falls apart. People sometimes describe languages as ``interpreted'' or ``compiled''. But interpreting and compiling are two ways to \emph{implement} a language. Any language can have both interpreters and compilers, so ``interpreted'' is not a property of the language.
+
+\begin{keypoint}[Implementations, not languages]
+A compiler or an interpreter belongs to an implementation. ``Interpreted language'' and ``compiled language'' describe how a language happens to be run, not the language itself.
+\end{keypoint}
+
 \subsection{Course Logistics}
 
 \begin{itemize}
   \item \textbf{Staff.} Instructor: Joseph Tassarotti. Recitation leaders: Seong-Heon Jung and Vishnu Satish.
-  \item \textbf{Textbook.} Krishnamurthi, \emph{Programming Languages: Application and Interpretation}, 2nd edition~\cite{PLAI}, free online and linked from the syllabus.
-  \item \textbf{Language.} The interpreters are written in Racket, for two reasons: Racket has many of the core features we want to study, so writing it is practice in them; and Racket was designed for implementing programming languages.
+  \item \textbf{Textbook.} Krishnamurthi, \emph{Programming Languages: Application and Interpretation}, 2nd edition~\cite{PLAI}, free online and linked from the syllabus, along with other references.
+  \item \textbf{Language.} The interpreters are written in Racket, for two reasons: Racket has many of the core features we want to study, so writing it is practice in them; and Racket was designed for implementing programming languages. The course starts by learning Racket (\Cref{sec:exprrec,sec:lists}).
   \item \textbf{Grading.} Final exam 50\%, homework 50\%.
   \item \textbf{Homework.} Five assignments of two to three weeks each, done individually. Assignment~1 is a Racket warm-up, pure programming, auto-graded. Assignments 2--5 combine programming with conceptual questions. Up to 72 hours of lateness are allowed in total across all assignments; see the syllabus for details.
+  \item \textbf{Other.} Ask the instructor early if you need learning accommodations, and read the academic integrity policy.
 \end{itemize}
+
+\begin{codenote}
+Slide~10, on the functional versus imperative dichotomy, says ``functional'' vs.\ ``interpreted''; from its title and the rest of the slide, ``imperative'' is meant.
+\end{codenote}

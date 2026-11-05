@@ -6,7 +6,7 @@ Lecture 6: October 13, 2026. Recitation 6: October 16, 2026.
 Assigned reading and resources (course page):
 \begin{itemize}
   \item \cite{PLAI} Chapter 8 (Mutation: Structures and Variables), Section 8.1 in particular, which adds boxes to the closure interpreter with a store as this chapter does.
-  \item \cite{PLAI} Chapter 12 (Representation Decisions), which discusses meta-circular evaluation for \code{lambda}, the strategy of \Cref{sec:metacirc}.
+  \item \cite{PLAI} Chapter 12 (Representation Decisions), which discusses meta-circular evaluation for \code{lambda}: implementing a feature with the same feature of Racket, as \Cref{sec:metacirc} does.
   \item Lecture code: \code{lecture06.zip} (see the descriptions at the tops of the files).
 \end{itemize}
 
@@ -16,17 +16,28 @@ Further reading:
   \item \cite{Reynolds}, optional: the paper that names the problem of \Cref{sec:metacirc}, an interpreter that silently inherits features of the language it is written in.
 \end{itemize}
 
-Every interpreter so far has been \emph{pure}: evaluating an expression produced a value and nothing else, so the same expression in the same environment always gave the same answer. This chapter adds the smallest piece of mutable state, the box of \Cref{sec:scopestate}, to the closure interpreter of \Cref{sec:closures}. The first attempt stores a box's contents directly in the value and cannot express \code{set-box!}. The fix is a second table next to the environment, the \emph{store}, which maps locations to values and is passed into and out of every evaluation step. We then write the same interpreter a second time using Racket's own boxes, and compare the two. This chapter covers:
+Every interpreter so far has been \emph{pure}: evaluating an expression produced a value and nothing else, so the same expression in the same environment always gave the same answer. This chapter adds mutable state: first boxes, as in Racket's \code{box}, \code{unbox}, and \code{set-box!}, then mutable variables with \code{set!}.
+\begin{enumerate}
+  \item The obvious representation, a box value that contains its contents, cannot express \code{set-box!}: every copy of the box value has its own copy of the contents.
+  \item The fix is a second table next to the environment, the \emph{store}, which maps locations (addresses) to values. A box value is a location, and the store is passed into and out of every evaluation step.
+  \item The same table makes variables mutable: the environment maps each name to a location.
+  \item Finally we write the box interpreter a second time using Racket's own boxes, and ask what each version explains.
+\end{enumerate}
+This chapter covers:
 \begin{itemize}
-  \item \Cref{sec:stateboxes}: the four new constructs, the examples, and a first attempt that cannot mutate;
-  \item \Cref{sec:storepass}: store-passing style, with locations, \code{fetch}, the \tyname{Result} type, and threading the store through arithmetic, \code{let}, and application;
-  \item \Cref{sec:storeboxes}: the box clauses of the store-passing interpreter, with traces showing where the environment and where the store come from;
+  \item \Cref{sec:stateboxes}: the four new constructs, the five test programs, and Attempt~1, which cannot mutate;
+  \item \Cref{sec:storepass}: store-passing style: locations, the store, results that carry the store, fresh locations, and threading the store through \code{+}, \code{let}, and application;
+  \item \Cref{sec:storeboxes}: the box clauses, with traces showing where the environment and where the store come from;
+  \item \Cref{sec:mutvars}: mutable variables with \code{set!}, where the environment maps names to locations (\code{lecture6d.rkt});
   \item \Cref{sec:metacirc}: the meta-circular interpreter, which implements boxes with Racket boxes and functions with Racket functions, and what each version explains;
-  \item \Cref{sec:rec6}: Recitation~6, mutable variables with \code{set!}, evaluation order, immutable tables versus boxes, and store-passing with \code{mret} and \code{mbind}.
+  \item \Cref{sec:storeexamples}: worked examples (not in the lecture code): an \code{if} that evaluates both branches, \code{begin} in the wrong store, aliasing, and private state in a closure under lexical and dynamic scope;
+  \item \Cref{sec:rec6}: Recitation~6, mutable variables, evaluation order, immutable tables versus boxes, and store-passing with two helper functions, \code{mret} and \code{mbind}, that hide the threading of the store.
 \end{itemize}
 
 \input{chapters/week6/01-state-boxes}
 \input{chapters/week6/02-store-passing}
 \input{chapters/week6/03-store-boxes}
-\input{chapters/week6/04-meta-circular}
-\input{chapters/week6/05-recitation6}
+\input{chapters/week6/04-mutable-vars}
+\input{chapters/week6/05-meta-circular}
+\input{chapters/week6/06-store-examples}
+\input{chapters/week6/07-recitation6}

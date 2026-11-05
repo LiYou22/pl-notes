@@ -6,7 +6,7 @@ Lecture 4: September 29, 2026. Recitation 4: October 2, 2026.
 Assigned reading and resources (course page):
 \begin{itemize}
   \item The course page lists no reading for this lecture.
-  \item Lecture code: \code{lecture4a.rkt} to \code{lecture4d.rkt}. The course page notes that these files already contain the capture-avoiding substitution for \code{lambda} (\Cref{sec:lambda}), which was discussed at the start of Lecture~5, and that application can also be made lazy by substituting the unevaluated argument.
+  \item Lecture code: \code{lec4a.rkt} to \code{lec4d.rkt}. \code{lec4a.rkt} is the lazy \code{let} with capture-avoiding substitution; \code{lec4b.rkt} adds \code{lambda} with a substitution that still captures; \code{lec4c.rkt} fixes it. The course page notes that this capture-avoiding version for \code{lambda} was discussed at the start of Lecture~5, and that \code{lec4d.rkt}, where application is also lazy, was not done in class.
 \end{itemize}
 
 Further reading:
@@ -15,13 +15,20 @@ Further reading:
   \item \cite{TAPL} Sections 5.2--5.3 (the untyped lambda calculus: free variables, substitution, and $\alpha$-conversion), optional.
 \end{itemize}
 
-This chapter adds \emph{names} to the calculator, and then \emph{functions}. Both are implemented by substitution. The real subject, though, is how subtle substitution turns out to be. Three questions come up again and again: when to evaluate the expression being substituted, how inner bindings shadow outer ones, and how a careless substitution can \emph{capture} a variable and change what a program means. The last section adds a \code{match} form to the same interpreter. This chapter covers:
+This chapter adds names to the calculator of week~3, and then functions. Both are implemented by \emph{substitution}: to run \code{(let x 5 (+ x x))}, rewrite the body to \code{(+ 5 5)} and run that. Most of the chapter is about getting substitution right.
+\begin{enumerate}
+  \item \code{let} evaluates the bound expression to a number and substitutes the number into the body. An inner \code{let} of the same name shadows the outer one, so substitution must stop there.
+  \item A \emph{lazy} \code{let} substitutes the bound expression unevaluated. This saves work when the name is unused, but it can move a free name under an unrelated \code{let} of the same name, which then \emph{captures} it.
+  \item The fix renames the inner bound name to a fresh one, made by \code{gensym}, before substituting.
+  \item Functions add \code{lambda} and application. A function is now a value that contains code, so even the eager interpreter substitutes code, capture comes back, and the same renaming fixes it. Application can also be made lazy.
+\end{enumerate}
+This chapter covers:
 \begin{itemize}
   \item \Cref{sec:letsubst}: \code{idC} and \code{letC}, eager substitution, and shadowing;
   \item \Cref{sec:lazy}: lazy substitution, its costs and benefits, and the variable-capture bug;
   \item \Cref{sec:capavoid}: capture-avoiding substitution with fresh names from \code{gensym};
-  \item \Cref{sec:lambda}: \code{lambda} and application, a new \tyname{Value} type, eager and lazy application, and capture again, now also under eager evaluation;
-  \item \Cref{sec:rec4}: Recitation~4, pattern matching in the interpreter.
+  \item \Cref{sec:lambda}: \code{lambda} and application, a new \tyname{Value} type, eager application and capture under it, and lazy application;
+  \item \Cref{sec:rec4}: Recitation~4, a \code{match} form added to the interpreter.
 \end{itemize}
 
 \input{chapters/week4/01-let-subst}

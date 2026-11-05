@@ -1,63 +1,89 @@
 \section{Substitution Revisited}
 \label{sec:substrev}
 
+Week~4 (\Cref{ch:week4}) ended with an interpreter that handles names and functions by \emph{substitution}: to run \code{(let x 5 (+ x x))}, it rewrites the body into \code{(+ 5 5)} and evaluates that. Before the rest of the chapter replaces substitution, this section finishes the story with four points:
+\begin{enumerate}
+  \item \code{let} is a function application in disguise;
+  \item a substituted expression that contains a free variable can still be captured;
+  \item a language with nothing but functions, the lambda calculus, is already complete;
+  \item renaming a bound variable must never change a program's answer ($\alpha$-equivalence).
+\end{enumerate}
+The last point matters most for this chapter: it is the test that exposes both scope bugs in \Cref{sec:dynscope,sec:closures}.
+
 \subsection{The Starting Point}
 
-We start where \Cref{ch:week4} ended: the eager interpreter with functions, \code{eval-eager-v3} of \Cref{sec:eagerapp}. A call evaluates the function and the argument, then substitutes the argument's value into the body with the capture-avoiding \code{subst-lazy-v2} of \Cref{sec:capavoid}; function values are written \code{(lambdaV x e)} here, \code{funV} in \Cref{sec:lambda}. The two binding forms are
+We start from the eager substitution interpreter with functions of week~4. \emph{Eager} means that both \code{let} and a call evaluate their argument to a value first, and then substitute that value into the body. Only the two binding forms matter here:
 \begin{lstlisting}
     [letC (y e1 e2)
-          (eval (subst e1 y e2))]
+          (eval-subst (subst (val->expr (eval-subst e1)) y e2))]
+    [lambdaC (x e) (lambdaV x e)]
     [appC (e1 e2)
-          (let ([v1 (eval e1)]
-                [v2 (eval e2)])
-            (eval (subst (val->expr v2) (lambdaV-x v1) (lambdaV-e v1))))]
+          (let ([v1 (eval-subst e1)]
+                [v2 (eval-subst e2)])
+            (eval-subst (subst (val->expr v2) (lambdaV-x v1) (lambdaV-e v1))))]
 \end{lstlisting}
-where \code{val->expr} turns a value back into an expression, as \code{value->expr} did in \Cref{sec:lambda}.
+\begin{itemize}
+  \item A function value is \code{(lambdaV x e)}: the parameter and the body. (Week~4 wrote it \code{funV}.)
+  \item \code{subst} is the capture-avoiding substitution of week~4, which renames a bound variable to a fresh \code{gensym} name before substituting under it.
+  \item \code{subst} puts an \emph{expression} into the body, so the value \code{v2} is first turned back into one by \code{val->expr}: \code{(numV n)} becomes \code{(numC n)}, and \code{(lambdaV x e)} becomes \code{(lambdaC x e)}.
+\end{itemize}
+For example, \code{((lambda x (+ 3 x)) 4)} evaluates the function, then the argument 4, then the body with 4 put in for \code{x}: \code{(+ 3 4)}, which is \code{(numV 7)}.
 
-\begin{remark}
-The \code{letC} line above is a \emph{lazy} \code{let} next to an \emph{eager} application. The substitution interpreter kept for comparison in \Cref{sec:envcheck} evaluates \code{e1} first, and the rest of this chapter takes \code{let} to be eager whenever application is. Mixing the two strategies would break the equation of the next subsection.
-\end{remark}
+\begin{codenote}
+The code follows the student's live copy \code{lec5.rkt}, which calls this interpreter \code{eval-subst}. In class it was called \code{eval}, and its \code{letC} line was the lazy \code{(eval (subst e1 y e2))}, which substitutes \code{e1} unevaluated. \code{lec5.rkt} makes \code{let} eager, like the call, so that the equation of the next subsection holds. The posted \code{lecture5a.rkt} also keeps an \code{eval-subst}, for numbers only (\Cref{sec:envcheck}).
+\end{codenote}
 
 \subsection{\texttt{let} Is Function Application}
 
+\emph{Problem.} The interpreter has two binding forms, \code{letC} and \code{appC}, and they do the same work: evaluate a value, substitute it for a name, and evaluate the result. For example:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & \code{(let x 5 (+ x x))} & \code{((lambda x (+ x x)) 5)} \\
+\midrule
+substitute 5 for \code{x} & \code{(+ 5 5)} & \code{(+ 5 5)} \\
+evaluate & 10 & 10 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\emph{Idea.} One of the two forms is enough: a \code{let} can be rewritten into a call.
+
 \begin{keypoint}[\code{let} desugars to \code{lambda}]
-\[
-\code{(let x e1 e2)} \quad\text{means}\quad \code{((lambda x e2) e1)}.
-\]
-``Call \code{e1} by the name \code{x} while computing \code{e2}'' is the same as ``make the function with parameter \code{x} and body \code{e2}, and call it on \code{e1}''.
+\code{(let x e1 e2)} means \code{((lambda x e2) e1)}. ``Call \code{e1} by the name \code{x} while computing \code{e2}'' is the same as ``make the function with parameter \code{x} and body \code{e2}, and call it on \code{e1}''. This holds when \code{let} and calls use the same strategy, both eager or both lazy.
 \end{keypoint}
 
-Both sides evaluate \code{e1}, substitute it for \code{x} in \code{e2}, and evaluate the result:
-\begin{lstlisting}[style=repl]
-(let x 5 (+ x x))           ((lambda x (+ x x)) 5)
----> (+ 5 5)                ---> (+ 5 5)
----> 10                     ---> 10
-\end{lstlisting}
-So \code{letC} is not needed in the core language: \code{parse} could turn every \code{let} into an \code{appC} of a \code{lambdaC}, and \code{eval} and \code{subst} would lose a case each. This is \emph{desugaring}. The equation holds only if \code{let} and application use the same strategy, both eager or both lazy. With a lazy \code{let} and an eager call, \code{(let x (+ y y) 10)} is 10 but \code{((lambda x 10) (+ y y))} is an unbound-variable error.
+So the core language does not need \code{letC}: \code{parse} could turn every \code{let} into an \code{appC} of a \code{lambdaC}. Rewriting a convenient form into forms the language already has is called \emph{desugaring}.
 
-\subsubsection{Step by step} Under eager evaluation, the two sides do the same work in the same order:
-\begin{lstlisting}[style=repl]
-(let x e1 e2)                     ((lambda x e2) e1)
-1. evaluate e1 to a value v       1. evaluate (lambda x e2): a function value
-                                  2. evaluate e1 to a value v
-2. bind x to v, evaluate e2       3. bind x to v, evaluate the body e2
-\end{lstlisting}
-Step 1 on the right does no real work. Evaluating a \code{lambda} only packages the parameter and the body into a value. After that, both sides compute \code{e1} and then compute \code{e2} with \code{x} standing for its value.
+\subsubsection{Step by step} Under eager evaluation, both sides do the same work in the same order:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & \code{(let x e1 e2)} & \code{((lambda x e2) e1)} \\
+\midrule
+0 & --- & evaluate \code{(lambda x e2)}: a function value \\
+1 & evaluate \code{e1} to a value \code{v} & evaluate \code{e1} to a value \code{v} \\
+2 & bind \code{x} to \code{v}, evaluate \code{e2} & bind \code{x} to \code{v}, evaluate the body \code{e2} \\
+\bottomrule
+\end{tabular}
+\end{center}
+Step~0 does no real work: evaluating a \code{lambda} only packages the parameter and the body into a value.
 
-The scopes match as well. On both sides, \code{x} is visible in \code{e2} and nowhere else. A \code{let} is defined that way, and in the application \code{e1} lies outside the \code{lambda}, so it cannot see the parameter. So every use of a name points to the same binder on both sides, and the two programs have the same binding arrows.
+The scopes match too. On both sides, \code{x} is visible in \code{e2} and nowhere else. In the call, \code{e1} lies outside the \code{lambda}, so it cannot see the parameter, just as \code{e1} of a \code{let} cannot see \code{x}.
 
-\subsubsection{Where the binding happens} A \code{lambda} only \emph{declares} its parameter. The binding happens when the function is \emph{called}, because only then is the argument's value known. In the interpreter, that is the last line of the \code{appC} case. In the substitution interpreter above, binding \code{x} to \code{v} means substituting \code{v} for \code{x} in the body:
+The equation needs the same strategy on both sides. With a lazy \code{let} next to an eager call, \code{(let x (+ y y) 10)} is 10, because the unused \code{(+ y y)} is never evaluated. But \code{((lambda x 10) (+ y y))} evaluates the argument first and fails: \code{y} is unbound.
+
+\subsubsection{Where the binding happens} A \code{lambda} only \emph{declares} its parameter. The binding happens when the function is \emph{called}, because only then is the argument's value known. In the interpreter, that is the last line of the \code{appC} case. In the substitution interpreter, binding means rewriting the body:
 \begin{lstlisting}
-(eval (subst (val->expr v2) (lambdaV-x v1) (lambdaV-e v1)))
-;      bind: replace the parameter by the argument's value in the body
+(eval-subst (subst (val->expr v2) (lambdaV-x v1) (lambdaV-e v1)))
+;  bind: replace the parameter by the argument's value in the body
 \end{lstlisting}
-In the environment interpreter of \Cref{sec:closures}, binding means extending the environment instead:
+In the closure interpreter at the end of this chapter (version 5e, \Cref{sec:closures}), binding means adding an entry to a table of names instead:
 \begin{lstlisting}
 (eval-env (extend-env (bind (closV-x v1) v2) (closV-env v1))
           (closV-e v1))
-;          bind: add parameter = argument's value to the saved environment
+;  bind: add parameter = argument's value to the saved table
 \end{lstlisting}
-The two forms differ only in where the name and the value come from:
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -70,69 +96,59 @@ the value comes from & evaluating \code{e1} & evaluating the argument \\
 \end{tabular}
 \end{center}
 
-\subsubsection{Several bindings: \code{let} and \code{let*}} The same idea extends to forms that bind several names at once, such as the \code{let} and \code{let*} of Problem Set~2 (written with brackets, as in Racket). Here the difference between the two forms becomes visible.
-
-A multi-binding \code{let} is a call to a function with several parameters:
+\subsubsection{Several bindings: \code{let} and \code{let*}} (Not in the lecture code; the syntax is that of Problem Set~2, written with brackets as in Racket.) In \code{let}, every right-hand side is evaluated in the outer scope; in \code{let*}, each one sees the names bound before it. The desugaring shows why. A multi-binding \code{let} is \emph{one} call of a function with several parameters, so every argument sits outside the \code{lambda}:
 \begin{lstlisting}
 (let ([x1 e1] ... [xn en]) body)   means   ((lambda (x1 ... xn) body) e1 ... en)
 \end{lstlisting}
-All the arguments \code{e1} \dots\ \code{en} sit outside the \code{lambda}, so none of them can see any \code{xi}. Each \code{ei} is evaluated in the outer scope, which is exactly the rule for \code{let}.
-
-A \code{let*} is a chain of one-binding \code{let}s, one inside the next, and so a chain of one-parameter \code{lambda}s:
+A \code{let*} is a chain of one-binding \code{let}s, so \code{e2} sits \emph{inside} the \code{lambda} for \code{x1}:
 \begin{lstlisting}
 (let* ([x1 e1] [x2 e2]) body)
-  means   (let ([x1 e1]) (let ([x2 e2]) body))
   means   ((lambda (x1) ((lambda (x2) body) e2)) e1)
 \end{lstlisting}
-Now \code{e2} sits \emph{inside} the \code{lambda} for \code{x1}, so it can see \code{x1}. That is exactly the rule for \code{let*}: each \code{ei} sees the bindings before it.
 
 \begin{example}
-The two programs below differ only in \code{let} versus \code{let*}:
+The two programs differ only in \code{let} versus \code{let*}:
 \begin{lstlisting}
 (let ([x 5]) (let  ([x (* x 2)] [y x]) (+ x y)))    ; 15
 (let ([x 5]) (let* ([x (* x 2)] [y x]) (+ x y)))    ; 20
 \end{lstlisting}
-Desugar the inner forms:
+Desugar the inner forms. In both, the outer \code{x} is 5.
 \begin{lstlisting}
-;; let: both arguments are evaluated outside the lambda, where x = 5
+;; let: both arguments are outside the lambda, where x = 5
 ((lambda (x y) (+ x y)) (* x 2) x)
----> ((lambda (x y) (+ x y)) 10 5)
----> (+ 10 5) = 15
+---> ((lambda (x y) (+ x y)) 10 5)  --->  (+ 10 5)  --->  15
 
-;; let*: the second binding sits inside the first lambda, where x = 10
+;; let*: the argument for y is inside the lambda for x, where x = 10
 ((lambda (x) ((lambda (y) (+ x y)) x)) (* x 2))
 ---> ((lambda (x) ((lambda (y) (+ x y)) x)) 10)
----> ((lambda (y) (+ 10 y)) 10)
----> (+ 10 10) = 20
+---> ((lambda (y) (+ 10 y)) 10)  --->  (+ 10 10)  --->  20
 \end{lstlisting}
-In the \code{let} version, the argument \code{x} that becomes \code{y} is outside the \code{lambda}, so it is the outer \code{x}, which is 5. In the \code{let*} version, it is inside the \code{lambda} for the new \code{x}, so it is 10.
 \end{example}
 
-\begin{pitfall}[Nesting one-parameter \code{lambda}s gives \code{let*}, not \code{let}]
-It is tempting to desugar a multi-binding \code{let} into nested one-parameter \code{lambda}s. That changes its meaning: every later argument moves inside an earlier \code{lambda} and can now see the earlier names. A \code{let} needs a single call with all the arguments outside, or some other way to evaluate every \code{ei} in the outer scope.
+\begin{pitfall}[Nested one-parameter \code{lambda}s give \code{let*}, not \code{let}]
+Desugaring a multi-binding \code{let} into nested one-parameter \code{lambda}s changes its meaning: each later argument moves inside an earlier \code{lambda} and can see the earlier names. In the example above, that turns 15 into 20. A \code{let} needs one call with all arguments outside, or some other way to evaluate every right-hand side in the outer scope.
 \end{pitfall}
-
-In an interpreter, the two rules show up as the environment each \code{ei} is evaluated in. For \code{let}, every \code{ei} is evaluated in the environment of the \code{let} itself, and the new bindings are added all at once before the body. For \code{let*}, the environment is extended after each binding, and the next \code{ei} is evaluated in the extended one.
 
 \subsection{Capture, Once More}
 
-A capture example:
+\emph{Problem.} A lazy \code{let} substitutes \code{e1} unevaluated. If \code{e1} contains a \emph{free} variable (one that no enclosing binder binds), substitution can move it under a binder of the same name, which then captures it. Example:
 \begin{lstlisting}
-(let x (+ 1 y) (let y 2 (+ x y)))
+(let x (+ 1 y) (let y 2 (+ x y)))     ; expected: unbound variable y
 \end{lstlisting}
-Nothing binds the first \code{y}, so the right answer is an unbound-variable error (\Cref{fig:capture5}). With a lazy \code{let}, \code{(+ 1 y)} is substituted unevaluated for \code{x}, and the question is what happens to its \code{y} when it lands inside \code{(let y 2 ...)}:
-\begin{lstlisting}[style=repl]
-without renaming (subst-lazy):
----> (let y 2 (+ (+ 1 y) y))      the free y is captured
----> (+ (+ 1 2) 2)
----> 5                            wrong
-
-with renaming (subst-lazy-v2):
----> (let z 2 (+ (+ 1 y) z))      inner y renamed to a fresh z first
----> (+ (+ 1 y) 2)
----> unbound variable             right
-\end{lstlisting}
-The second trace ends in \code{(let z 2 (+ (+ 1 y) z))}. It is the example of \Cref{sec:lazy} \code{(let x y (let y 2 (+ x y)))} with \code{y} replaced by \code{(+ 1 y)}: any substituted expression that has a free variable can be captured, however complicated it is. An eager \code{let} reports the error even earlier, while evaluating \code{(+ 1 y)} before any substitution.
+Nothing binds the \code{y} in \code{(+ 1 y)}, so the right answer is an error (\Cref{fig:capture5}). The two substitutions of week~4 differ on it:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & without renaming (\code{subst-lazy}) & with renaming (\code{subst-lazy-v2}) \\
+\midrule
+put \code{(+ 1 y)} for \code{x} & \code{(let y 2 (+ (+ 1 y) y))} & \code{(let z 2 (+ (+ 1 y) z))} \\
+& the free \code{y} is captured & inner \code{y} renamed to a fresh \code{z} first \\
+evaluate the inner \code{let} & \code{(+ (+ 1 2) 2)} & \code{(+ (+ 1 y) 2)} \\
+result & \textcolor{sigc}{5} (wrong) & unbound variable (right) \\
+\bottomrule
+\end{tabular}
+\end{center}
+Week~4 showed the same bug on \code{(let x y (let y 2 (+ x y)))}. Here \code{y} is replaced by \code{(+ 1 y)}: any substituted expression with a free variable can be captured, however complicated it is. An eager \code{let} reports the error earlier, when it evaluates \code{(+ 1 y)} before any substitution.
 
 \begin{figure}[htbp]
 \centering
@@ -148,7 +164,7 @@ The second trace ends in \code{(let z 2 (+ (+ 1 y) z))}. It is the example of \C
   \node[lbl, above=1mm of fy, text=sigc] {free: bound by nothing};
   \node[lbl, below=15mm of fy, text=accent] {each use points to the nearest enclosing binder};
 \end{tikzpicture}
-\caption{Lexical binding structure of the capture example. The \code{y} inside \code{(+ 1 y)} is free; a correct substitution must keep it free after moving it under \code{(let y 2 ...)}.}
+\caption{Binding structure of the capture example. The \code{y} inside \code{(+ 1 y)} is free; a correct substitution must keep it free after moving it under \code{(let y 2 ...)}.}
 \label{fig:capture5}
 \end{figure}
 
@@ -166,39 +182,44 @@ $e_1\ e_2$ & \code{(e1 e2)} & \code{appC} \\
 \bottomrule
 \end{tabular}
 \end{center}
-It has a single computation rule, \emph{$\beta$-reduction}:
+It has one computation rule, \emph{$\beta$-reduction}: a call of a \code{lambda} steps to its body with the argument substituted for the parameter,
 \[
-(\lambda x.\,e)\ e_2 \;\step\; \subst{e}{e_2}{x},
+(\lambda x.\,e)\ e_2 \;\step\; \subst{e}{e_2}{x}.
 \]
-which is the \code{appC} case of the lazy interpreter: substitute the argument for the parameter. Despite having nothing but functions, the lambda calculus can express every computation: numbers, Booleans, pairs, and recursion can all be encoded as functions. The \code{let} desugaring above is the first such encoding: a \code{let} is a $\beta$-redex.
+For example, $(\lambda x.\,x\ x)\ y \step y\ y$. This is the \code{appC} case of the lazy interpreter. A call of a \code{lambda}, such as $(\lambda x.\,e)\ e_2$, is called a \emph{$\beta$-redex} (a reducible expression). With nothing but functions, the lambda calculus can still express every computation: numbers, Booleans, pairs, and recursion can all be encoded as functions. The \code{let} desugaring above is a first such encoding: a \code{let} is a $\beta$-redex.
 
 \subsection{$\alpha$-Equivalence}
 
+\emph{Problem.} An interpreter can give a wrong answer for scope reasons, as in the capture table above. We need a test that tells us an answer is wrong without first knowing the right one.
+
+\emph{Idea.} The names of bound variables are the programmer's choice and carry no meaning. So renaming one must not change the answer.
+
 \begin{definition}[Free and bound variables]
 \label{def:freevars}
-A use of a name is \emph{bound} if some enclosing binder (a \code{let}, a \code{lambda}, or any other form that introduces names) binds that name; it refers to the nearest such binder. A use with no enclosing binder of its name is \emph{free}. $\mathrm{FV}(e)$ is the set of names that occur free in $e$.
+A use of a name is \emph{bound} if some enclosing binder (a \code{let}, a \code{lambda}, or any other form that introduces names) binds that name; it refers to the nearest such binder. A use with no enclosing binder of its name is \emph{free}. $\FV(e)$ is the set of names that occur free in $e$.
 \end{definition}
-For example, in \code{(let y 2 (+ x y))} the \code{y} in the body is bound and the \code{x} is free, so $\mathrm{FV} = \{\code{x}\}$.
+For example, in \code{(let y 2 (+ x y))} the \code{y} in the body is bound and the \code{x} is free, so $\FV = \{\code{x}\}$.
 
 \begin{definition}[$\alpha$-equivalence]
-Two expressions are \emph{$\alpha$-equivalent} if they differ only in the names of bound variables, renamed consistently together with their uses. Free variables must stay as they are.
+Two expressions are \emph{$\alpha$-equivalent}, written $e_1 \equiv_\alpha e_2$, if they differ only in the names of bound variables, each renamed consistently at its binder and at all its uses. Free variables keep their names.
 \end{definition}
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
-& & \\[-8pt]
-\code{(lambda x (+ x 1))} & \code{(lambda y (+ y 1))} & $\alpha$-equivalent \\
-\code{(let y 2 (+ x y))} & \code{(let z 2 (+ x z))} & $\alpha$-equivalent \\
-\code{(lambda x (+ x y))} & \code{(lambda x (+ x z))} & \emph{not}: \code{y} and \code{z} are free \\
-\code{(lambda x (lambda y x))} & \code{(lambda y (lambda y y))} & \emph{not}: renaming \code{x} to \code{y} caused capture \\
+$e_1$ & $e_2$ & $\alpha$-equivalent? \\
+\midrule
+\code{(lambda x (+ x 1))} & \code{(lambda y (+ y 1))} & yes \\
+\code{(let y 2 (+ x y))} & \code{(let z 2 (+ x z))} & yes \\
+\code{(lambda x (+ x y))} & \code{(lambda x (+ x z))} & no: \code{y} and \code{z} are free \\
+\code{(lambda x (lambda y x))} & \code{(lambda y (lambda y y))} & no: renaming \code{x} to \code{y} caused capture \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-To decide whether two expressions are $\alpha$-equivalent, draw for each variable use an arrow to the binder it refers to, and mark the uses that have no binder as free. The two expressions are $\alpha$-equivalent exactly when the free variables have the same names in the same places and every arrow points to the binder in the corresponding place. A rename is safe when the new name is \emph{fresh}: it does not occur free in the binder's scope, so no use that pointed outward gets captured by the renamed binder.
+To check two expressions, draw an arrow from each variable use to the binder it refers to, and mark the uses with no binder as free. The expressions are $\alpha$-equivalent exactly when their free variables have the same names in the same places, and every arrow points to the binder in the corresponding place. A rename is safe when the new name is \emph{fresh}: it does not occur free in the binder's scope, so no use that pointed outward gets captured.
 
 \begin{exercise}[Checking renamings]
-Which of the following are $\alpha$-equivalent to \code{(* a ((lambda (b) (+ a b)) 3))}?
+(Not in the lecture code.) Which of the following are $\alpha$-equivalent to \code{(* a ((lambda (b) (+ a b)) 3))}?
 \begin{enumerate}[label=(\Alph*)]
   \item \code{(* a ((lambda (c) (+ a c)) 3))}
   \item \code{(* c ((lambda (b) (+ c b)) 3))}
@@ -208,136 +229,67 @@ Which of the following are $\alpha$-equivalent to \code{(* a ((lambda (b) (+ a b
 \begin{solution}
 In the original, \code{a} is free (both uses) and \code{b} is bound by the \code{lambda}.
 \begin{enumerate}[label=(\Alph*)]
-  \item $\alpha$-equivalent. The bound \code{b} is renamed to \code{c} at the binder and at its use; \code{c} is fresh, and the free \code{a} is untouched.
-  \item \emph{Not}. Both uses of the free \code{a} became \code{c}. Renaming a free variable changes which outside value the expression depends on.
-  \item \emph{Not}. Renaming \code{b} to \code{a} is not fresh: \code{a} occurs free in the body \code{(+ a b)}. After the rename, that \code{a} is captured by \code{(lambda (a) ...)}, so the function returns twice its argument instead of adding the outer \code{a}.
+  \item Yes. The bound \code{b} is renamed to \code{c} at the binder and at its use; \code{c} is fresh, and the free \code{a} is untouched.
+  \item No. Both uses of the free \code{a} became \code{c}. Renaming a free variable changes which outside value the expression depends on.
+  \item No. The new name \code{a} is not fresh: \code{a} occurs free in the body \code{(+ a b)}. After the rename, that \code{a} is captured by \code{(lambda (a) ...)}, so the function returns twice its argument instead of adding the outer \code{a}.
 \end{enumerate}
 \end{solution}
 
-\subsubsection{Free variables of $\alpha$-equivalent expressions} Renaming touches only bound variables, so it should leave the free ones alone. The following makes this precise.
+\begin{keypoint}[What $\alpha$-equivalence is for]
+$\alpha$-equivalent programs must give the same answer. This does two jobs:
+\begin{itemize}
+  \item It \emph{detects} scope bugs. \code{(let x y (let y 2 (+ x y)))} and \code{(let x y (let z 2 (+ x z)))} are $\alpha$-equivalent, yet capturing substitution gives 4 for the first and an error for the second.
+  \item It \emph{licenses} the fix. Renaming a bound \code{y} to a fresh \code{gensym} name gives an $\alpha$-equivalent program, so \code{subst} may rename whenever it likes.
+\end{itemize}
+\end{keypoint}
 
-\begin{theorem}
-If $e_1$ and $e_2$ are $\alpha$-equivalent, then $\mathrm{FV}(e_1) = \mathrm{FV}(e_2)$. Moreover, the free uses sit in the same places: wherever $e_1$ has a free \code{x}, $e_2$ has a free \code{x} at the corresponding place in the tree.
-\end{theorem}
-\begin{proof}[Proof sketch]
-It suffices to show that one legal rename keeps the free variables, since $\alpha$-equivalence is built from a finite number of renames. A rename changes only a binder and the uses that point to it, so no free name is changed. The new name is fresh, so no free use is captured by the renamed binder. And the renamed uses still point to the same binder, so no bound use becomes free. Each use therefore stays free or stays bound, and free names keep their spelling.
-\end{proof}
+The same test exposes the bug of \Cref{sec:dynscope}, the first lazy environment interpreter: on \code{(let x 1 (let y x (let x 2 (+ y y))))} it gives 4, and after renaming the inner \code{x} to \code{z} it gives 2.
 
-The theorem gives a quick way to rule out $\alpha$-equivalence: if the free variables differ, the two expressions cannot be $\alpha$-equivalent.
+\begin{beyond}[More facts about $\alpha$-equivalence]
+\emph{Free variables.} A rename changes only a binder and the uses that point to it, and the new name is fresh. So $e_1 \equiv_\alpha e_2$ implies $\FV(e_1) = \FV(e_2)$, with the free uses in the same places. This rules out $\alpha$-equivalence quickly: \code{(lambda (x) (+ x y))} and \code{(lambda (y) (+ y y))} have free variables $\{\code{y}\}$ and $\{\}$, so they are not $\alpha$-equivalent. The converse fails: \code{(+ y 1)} and \code{(* y 2)} both have $\FV = \{\code{y}\}$, but they are different trees.
+
+\emph{Subexpressions.} \code{(lambda (x) x)} $\equiv_\alpha$ \code{(lambda (y) y)}, but the bodies \code{x} and \code{y} are not $\alpha$-equivalent: taken out on their own, they lose their binders and become free. Bodies under renamed binders are compared by giving both parameters the same fresh name \code{z}: \code{(lambda (x) b1)} $\equiv_\alpha$ \code{(lambda (y) b2)} exactly when $\subst{b_1}{\code{z}}{\code{x}} \equiv_\alpha \subst{b_2}{\code{z}}{\code{y}}$.
+
+\emph{Substitution.} With capture-avoiding substitution, $\alpha$-equivalent inputs give $\alpha$-equivalent outputs; the converse holds only when substitution loses no information:
 \begin{center}
-\begin{tabular}{@{}llll@{}}
-\toprule
-$e_1$ & $e_2$ & FV & $\alpha$-equivalent? \\
-\midrule
-\code{(lambda (x) (+ x y))} & \code{(lambda (z) (+ z y))} & $\{\code{y}\}$, $\{\code{y}\}$ & yes \\
-\code{(lambda (x) (+ x y))} & \code{(lambda (y) (+ y y))} & $\{\code{y}\}$, $\{\}$ & no (\code{y} captured) \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-The converse is false: equal free variables do not make two expressions $\alpha$-equivalent. \code{(+ y 1)} and \code{(* y 2)} both have $\mathrm{FV} = \{\code{y}\}$, but their trees differ. So comparing free variables is a necessary check, not a sufficient one. When the sets agree, compare the binding arrows, or the lexical addresses of \Cref{sec:lexaddr}.
-
-\subsubsection{Subexpressions} If two expressions are $\alpha$-equivalent, are their corresponding subexpressions $\alpha$-equivalent too? Not always. A subexpression taken out on its own loses its enclosing binders, so the names those binders bound become free, and the renamed ones no longer match:
-\begin{lstlisting}
-(lambda (x) x)   and   (lambda (y) y)     alpha-equivalent
-x                and   y                  the bodies: not alpha-equivalent
-\end{lstlisting}
-Corresponding subexpressions are $\alpha$-equivalent when no renamed binder encloses them, for example when they are closed. Bodies under renamed binders are compared by first giving both parameters the same fresh name \code{z}:
-\[
-\code{(lambda (x) b1)} \equiv_\alpha \code{(lambda (y) b2)}
-\quad\text{exactly when}\quad
-b_1[\code{x} := \code{z}] \equiv_\alpha b_2[\code{y} := \code{z}].
-\]
-
-\subsubsection{Substitution and $\alpha$-equivalence} In this subsection, $e[x := e']$ is capture-avoiding substitution. Substitution preserves $\alpha$-equivalence: start from $\alpha$-equivalent pieces, substitute, and the results are still $\alpha$-equivalent. Going backwards, from equal results to the pieces, works only when the substitution loses no information. \Cref{tab:substalpha} collects the four directions.
-
-\begin{table}[htbp]
-\centering
 \begin{tabular}{@{}lll@{}}
 \toprule
 if & then & holds? \\
 \midrule
-$e_1 \equiv_\alpha e_2$ & $C[x := e_1] \equiv_\alpha C[x := e_2]$ & always \\
-$e_1 \equiv_\alpha e_2$ & $e_1[x := v] \equiv_\alpha e_2[x := v]$ & always \\
-$C[x := e_1] \equiv_\alpha C[x := e_2]$ & $e_1 \equiv_\alpha e_2$ & only if $x$ occurs free in $C$ \\
-$e_1[x := v] \equiv_\alpha e_2[x := v]$ & $e_1 \equiv_\alpha e_2$ & not in general; yes if $v$ is a fresh variable \\
+$e_1 \equiv_\alpha e_2$ & $\subst{C}{e_1}{x} \equiv_\alpha \subst{C}{e_2}{x}$ & always \\
+$e_1 \equiv_\alpha e_2$ & $\subst{e_1}{v}{x} \equiv_\alpha \subst{e_2}{v}{x}$ & always \\
+$\subst{C}{e_1}{x} \equiv_\alpha \subst{C}{e_2}{x}$ & $e_1 \equiv_\alpha e_2$ & only if $x$ occurs free in $C$ \\
+$\subst{e_1}{v}{x} \equiv_\alpha \subst{e_2}{v}{x}$ & $e_1 \equiv_\alpha e_2$ & not in general; yes if $v$ is a fresh variable \\
 \bottomrule
 \end{tabular}
-\caption{Capture-avoiding substitution and $\alpha$-equivalence. The first two rows fail for capturing substitution.}
+\captionsetup{hypcap=false}\captionof{table}{Capture-avoiding substitution and $\alpha$-equivalence ($C$ is any expression). The first two rows fail for capturing substitution.}
 \label{tab:substalpha}
-\end{table}
+\end{center}
+Row~3 needs $x$ free in $C$: with $C = \code{(+ 1 2)}$, $\subst{C}{5}{x}$ and $\subst{C}{7}{x}$ are both \code{(+ 1 2)}, yet 5 and 7 differ. Row~4 fails because substitution can forget where something came from: with $e_1 = \code{x}$, $e_2 = \code{5}$, $v = \code{5}$, both results are \code{5}. A fresh variable \code{z} occurs nowhere else, so every \code{z} in the result was an \code{x}, and the rename can be undone. These are sketches; a full proof goes by induction on expressions \cite[Section~5.3]{TAPL}.
+\end{beyond}
 
-\paragraph{Same context, different pieces (row 3).} If $x$ does not occur free in $C$, substitution does nothing, and nothing follows: with $C = \code{(+ 1 2)}$, both $C[x := 5]$ and $C[x := 7]$ are \code{(+ 1 2)}, yet 5 and 7 are not $\alpha$-equivalent. If $x$ does occur free in $C$, look at one of its places. After substitution, that place holds a copy of $e_1$ on one side and of $e_2$ on the other. Because the substitution avoids capture, no binder of $C$ can catch a free name of $e_1$ or $e_2$. So every arrow starting inside $e_1$ ends inside $e_1$ or leaves the whole expression, and likewise for $e_2$. The two whole expressions have the same arrows, so the two copies do too, which makes $e_1 \equiv_\alpha e_2$.
-
-\paragraph{Different expressions, same piece (row 4).} Substitution can forget where something came from: with $e_1 = \code{x}$, $e_2 = \code{5}$, and $v = \code{5}$, both results are \code{5}, but \code{x} and \code{5} are not $\alpha$-equivalent. The exception is a rename to a fresh variable \code{z}. Since \code{z} occurs nowhere else, every \code{z} in the result must have been an \code{x}, so the rename can be undone and nothing is lost. This is the case used above to compare the bodies of two \code{lambda}s.
-
-\begin{remark}
-The arguments for rows 3 and 4 are sketches, not full proofs. A complete proof goes by induction on the structure of the expression; compare \cite[Section~5.3]{TAPL}, where terms are identified up to $\alpha$-equivalence.
-\end{remark}
-
-\begin{keypoint}[Why $\alpha$-equivalence matters for the interpreter]
-$\alpha$-equivalent programs must give the same answer: the names of bound variables are the programmer's choice and carry no meaning. This principle does two jobs in \Cref{ch:week4}:
-\begin{itemize}
-  \item It \emph{detects} the capture bug. \code{(let x y (let y 2 (+ x y)))} and \code{(let x y (let z 2 (+ x z)))} are $\alpha$-equivalent, yet capturing substitution gives 4 for one and an error for the other.
-  \item It \emph{licenses} the fix. Renaming a bound \code{y} to a fresh \code{gensym} produces an $\alpha$-equivalent program, so \code{subst} may rename whenever it likes.
-\end{itemize}
-\end{keypoint}
-
-The same test will expose the bug in \Cref{sec:dynscope}: renaming the inner \code{x} to \code{z} in \code{(let x 1 (let y x (let x 2 (+ y y))))} changes the answer of the first lazy environment interpreter, so that interpreter is wrong.
-
-\subsection{Lexical Addresses}
+\subsection{Beyond Lecture: Lexical Addresses}
 \label{sec:lexaddr}
 
-$\alpha$-equivalence says that only the arrows from uses to binders matter, not the names. A \emph{lexical address} writes each arrow down as a pair of numbers, so the names can be dropped altogether.
-
-\begin{definition}[Lexical depth and lexical position]
-Let a variable use refer to a binder. Its \emph{lexical depth} $d$ is the number of binders that lie between the use and its binder: $0$ if the binder is the innermost one enclosing the use, $1$ if one more binder must be crossed, and so on. Its \emph{lexical position} $p$ is the index of the variable in that binder's parameter list, counting from $0$. The pair is written \code{(: d p)}.
-\end{definition}
-
-In the nameless form, each \code{(lambda (x1 ... xn) body)} becomes \code{(lambda n body)}, keeping only the number of parameters, and each bound use becomes its address. A free variable has no binder and therefore no address; it keeps its name.
-
-\begin{example}
-\begin{lstlisting}
-(lambda (x y)
-  ((lambda (a) (x (a y)))
-   x))
-\end{lstlisting}
-Inside the inner \code{lambda}, \code{a} is bound by the innermost binder, at position 0, so it is \code{(: 0 0)}. \code{x} and \code{y} are bound one binder further out, at positions 0 and 1: \code{(: 1 0)} and \code{(: 1 1)}. The last \code{x} sits directly in the outer \code{lambda}, so it is \code{(: 0 0)}. The nameless form is
-\begin{lstlisting}
-(lambda 2
-  ((lambda 1 ((: 1 0) ((: 0 0) (: 1 1))))
-   (: 0 0)))
-\end{lstlisting}
-The two uses of \code{x} get different addresses because they sit at different depths, while \code{a} and the last \code{x} share the address \code{(: 0 0)} although their names differ.
-\end{example}
-
-\begin{keypoint}[Addresses and $\alpha$-equivalence]
-Two expressions are $\alpha$-equivalent exactly when their nameless forms are identical: renaming a bound variable consistently never changes any address, and a capturing rename does. The same pair also tells an implementation where to find a value: if the environment is a chain of frames, one per binder, \code{(: d p)} means ``go out $d$ frames and take slot $p$'', with no name comparison as in \code{lookup}. With one parameter per \code{lambda}, as in the lambda calculus, the position is always 0 and the depth alone is the \emph{de Bruijn index}.
-\end{keypoint}
-
-\begin{remark}
-Conventions differ between sources: some count from 1, and some treat \code{let} as a binder of its own (it is a \code{lambda} application, \Cref{sec:substrev}). Check which convention a given problem uses.
-\end{remark}
-
-\begin{exercise}[Nameless form]
-Write the nameless form of
-\begin{lstlisting}
-(lambda (x y z)
-  (z (lambda (x y) (z x)) y))
-\end{lstlisting}
-\end{exercise}
-\begin{solution}
-The outer binder has parameters \code{x}, \code{y}, \code{z} at positions 0, 1, 2; the inner one has \code{x}, \code{y} at positions 0, 1.
+\begin{beyond}[Lexical addresses]
+$\alpha$-equivalence says that only the arrows from uses to binders matter, not the names. A \emph{lexical address} writes each arrow as a pair of numbers \code{(: d p)}:
 \begin{itemize}
-  \item The first \code{z} sits directly in the outer \code{lambda}: \code{(: 0 2)}.
-  \item In the inner body \code{(z x)}, \code{z} is not a parameter of the inner binder, so it crosses one binder to reach the outer \code{z}: \code{(: 1 2)}. The \code{x} is the inner one, which shadows the outer \code{x}: \code{(: 0 0)}.
-  \item The last \code{y} is outside the inner \code{lambda}, so it is the outer \code{y}: \code{(: 0 1)}.
+  \item the \emph{lexical depth} $d$ is the number of binders crossed between the use and its binder: 0 if the binder is the innermost one around the use, 1 if one more binder lies in between, and so on;
+  \item the \emph{lexical position} $p$ is the index of the variable in that binder's parameter list, counting from 0.
 \end{itemize}
+In the \emph{nameless form}, each \code{(lambda (x1 ... xn) body)} becomes \code{(lambda n body)} and each bound use becomes its address. A free variable has no binder, so it keeps its name. For example:
 \begin{lstlisting}
-(lambda 3
-  ((: 0 2)
-   (lambda 2 ((: 1 2) (: 0 0)))
-   (: 0 1)))
+(lambda (x y) ((lambda (a) (x (a y))) x))
+;; nameless:
+(lambda 2 ((lambda 1 ((: 1 0) ((: 0 0) (: 1 1)))) (: 0 0)))
 \end{lstlisting}
-The inner parameter \code{y} is never used, but it still occupies position 1, and it keeps the outer \code{y} out of reach only inside the inner body.
-\end{solution}
+Inside the inner \code{lambda}, \code{a} is \code{(: 0 0)}, while \code{x} and \code{y} cross one binder: \code{(: 1 0)} and \code{(: 1 1)}. The last \code{x} sits directly in the outer \code{lambda}, so it is \code{(: 0 0)}. The two uses of \code{x} get different addresses, and \code{a} and the last \code{x} share one.
+
+Two expressions are $\alpha$-equivalent exactly when their nameless forms are identical. The address also tells an implementation where to find a value: if the environment is a chain of frames, one per binder, \code{(: d p)} means ``go out $d$ frames and take slot $p$'', with no comparison of names. With one parameter per \code{lambda}, the position is always 0, and the depth alone is the \emph{de Bruijn index}. Conventions differ: some sources count from 1, and some treat \code{let} as a binder of its own.
+
+\emph{Try it.} The nameless form of \code{(lambda (x y z) (z (lambda (x y) (z x)) y))} is
+\begin{lstlisting}
+(lambda 3 ((: 0 2) (lambda 2 ((: 1 2) (: 0 0))) (: 0 1)))
+\end{lstlisting}
+The first \code{z} sits in the outer \code{lambda} (position 2). In \code{(z x)}, \code{z} crosses the inner binder, and \code{x} is the inner \code{x}, which shadows the outer one. The last \code{y} is outside the inner \code{lambda}, so it is the outer \code{y}.
+\end{beyond}

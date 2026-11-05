@@ -17,12 +17,19 @@ Further reading:
   \item \cite{TAPL} Chapter 1 (what type systems are for), optional.
 \end{itemize}
 
-From this chapter on, code is written in \code{\#lang plai-typed}, the language of \cite{PLAI}: Racket with a type checker that reads the whole program before anything runs. We introduce its types, define new types with \code{define-type}, and use them to write a first interpreter for a language of our own, a calculator. The last section redoes the Boolean-expression interpreter of \Cref{sec:rec2} with types and then studies Racket's \code{match} in more depth. This chapter covers:
+In plain Racket, a mistake such as \rkt|(+ 3 "hello")| is found only when that line runs. From this chapter on, code is written in \code{\#lang plai-typed}, the language of \cite{PLAI}: Racket with a \emph{type checker}, a program that reads the whole file before anything runs and rejects it if some value is used at the wrong type. With it we write a first interpreter for a language of our own, a calculator.
+\begin{enumerate}
+  \item Every expression has a type that the checker works out before running it. Lists must be \emph{homogeneous}: all their elements have one type.
+  \item To put different kinds of things in one list, we define one type with several \emph{variants} using \code{define-type}, and take its values apart with \code{type-case}, which also checks that no variant is forgotten.
+  \item A program for our calculator is handed over as quoted data, an \emph{s-expression}. \code{parse} turns it into a tree of type \tyname{ArithE}, and \code{eval} computes the number.
+  \item The lecture ended by starting to add names with \code{let}; \Cref{ch:week4} continues from there.
+\end{enumerate}
+This chapter covers:
 \begin{itemize}
-  \item \Cref{sec:types}: types, type inference and annotations, function types, homogeneous lists, pairs, and polymorphism;
+  \item \Cref{sec:types}: types, type inference and annotations, function types, homogeneous lists, pairs, polymorphism, and why lists are homogeneous;
   \item \Cref{sec:definetype}: \code{define-type}, \code{type-case}, and exhaustiveness checking;
-  \item \Cref{sec:calc}: quote and s-expressions, concrete vs.\ abstract syntax, and the calculator's parser and interpreter;
-  \item \Cref{sec:rec3}: Recitation~3, typed Boolean expressions and pattern matching with \code{match}.
+  \item \Cref{sec:calc}: quote and s-expressions, concrete and abstract syntax, and the calculator's parser and interpreter;
+  \item \Cref{sec:rec3}: Recitation~3, the Boolean-expression interpreter and optimizer redone with types, and pattern matching with \code{match}.
 \end{itemize}
 
 \input{chapters/week3/01-types}

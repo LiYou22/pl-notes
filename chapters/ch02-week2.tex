@@ -5,7 +5,7 @@ Lecture 2: September 15, 2026. Recitation 2: September 18, 2026.
 
 Assigned reading and resources (course page):
 \begin{itemize}
-  \item \cite{TYR}, Sections 2 and 3, with a focus on higher-order functions.
+  \item \cite{TYR}, Sections 2 and 3, with a focus on higher-order functions. The lecture worked through this tutorial; the code in this chapter is the code written in lecture (\code{lec2.rkt}).
 \end{itemize}
 
 Further reading:
@@ -15,9 +15,17 @@ Further reading:
   \item \cite{SICP} Sections 1.3 (higher-order procedures) and 3.1 (assignment and local state).
 \end{itemize}
 
-This chapter finishes the tour of Racket: more list recursion and accumulators, structs for tree-shaped data, functions as values, scope, and finally state. It ends with the first interpreter of these notes, for Boolean expressions, together with an optimization pass. This chapter covers:
+This chapter finishes the tour of Racket that week~1 began, and ends with the first interpreter of these notes.
+\begin{enumerate}
+  \item Plain recursion over lists can be slow or use a lot of stack; an accumulator, an extra argument holding the answer so far, fixes the stack.
+  \item Data with several named parts, such as tree nodes, gets its own kind of value with \code{struct}, and \code{match} takes it apart.
+  \item Functions are values. A function that returns a function keeps the bindings it needs (a closure), and functions that take functions (\code{map}, \code{filter}, the folds) capture the common list recursions once and for all.
+  \item Which binding a name refers to is decided by the program text (lexical scope). Code that prints or changes a box is no longer pure: the same expression can give different results.
+  \item The recitation applies all of this to a small language of Boolean expressions: an interpreter, and an optimization pass with tests that check it is correct.
+\end{enumerate}
+This chapter covers:
 \begin{itemize}
-  \item \Cref{sec:listsrec}: adding to the end of a list, a quadratic \code{reverse} and a broken one, and accumulators packaged as named \code{let};
+  \item \Cref{sec:listsrec}: adding to the end of a list, a quadratic \code{reverse} and a broken one, and accumulators, packaged as a named \code{let};
   \item \Cref{sec:structs}: \code{struct}, binary trees, and \code{match};
   \item \Cref{sec:hof}: \code{lambda}, closures, \code{map}, \code{filter}, and the two folds;
   \item \Cref{sec:scopestate}: \code{let} and \code{let*}, lexical scope, pure code and side effects, and boxes;

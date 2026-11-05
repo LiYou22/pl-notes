@@ -1,30 +1,40 @@
 \section{\texttt{let} as a Macro}
 \label{sec:mylet}
 
-In \Cref{sec:substrev} we observed that \code{let} is an application of a \code{lambda} in disguise, and our interpreters used that equation to desugar \code{letC}. A macro states the same equation in Racket itself:
+\emph{Problem.} In week~5 we saw that \code{let} is an application of a \code{lambda} in disguise: \code{(let x e1 e2)} means \code{((lambda x e2) e1)} (\Cref{sec:substrev}), and our interpreters used that equation to desugar \code{letC}. Racket's \code{let}, \code{let*}, and multi-binding \code{let} can be written the same way, as macros into \code{lambda}. Each needs a different shape of template.
+
+\subsection{\texttt{my-let1}: One Binding}
+
+\emph{Idea.} The lecture code states the equation in a comment, in Racket's syntax with double parentheses:
+\begin{lstlisting}[style=repl]
+(my-let1 [(x e1)] e2)
+---> ((lambda (x) e2) e1)
+\end{lstlisting}
 \begin{lstlisting}
 (define-syntax (my-let1 stx)
   (syntax-case stx ()
     [(my-let1 ([var val]) body)
      #'((lambda (var) body) val)]))
 \end{lstlisting}
-The pattern matches a \code{let} with exactly one binding, written with Racket's usual double parentheses. For example,
-\begin{lstlisting}
+The pattern matches a \code{let} with exactly one binding. Square brackets and parentheses are interchangeable in patterns, as everywhere in Racket; the brackets only make the binding easier to read.
+
+\subsubsection{Walkthrough} (Not in the lecture code.)
+\begin{lstlisting}[style=repl]
 (my-let1 ([x 3]) (+ x x))
 ---> ((lambda (x) (+ x x)) 3)
 \end{lstlisting}
-which evaluates to 6. Square brackets and parentheses are interchangeable in patterns, as everywhere in Racket; the brackets only make the binding easier to read.
-
-The pattern variable \code{var} appears in the template in a \emph{binding} position, as the parameter of the \code{lambda}. So the user's \code{x} is bound by a \code{lambda} the macro wrote. This is fine under hygiene: the user wrote both the binding \code{x} and its uses in \code{body}, so they agree, and they are both resolved at the use site.
+which evaluates to 6. Here the user's \code{x} ends up as the parameter of a \code{lambda} the macro wrote. That does not conflict with hygiene (\Cref{sec:hygiene}: each name refers to the binding visible where it was written). The user wrote both the binding \code{x} and its uses in \code{body}, so they refer to each other.
 
 \subsection{\texttt{my-let*}: Recursion over the Bindings}
 
-\code{let*} binds its variables one at a time, so each right-hand side can use the variables before it. Desugared into \code{lambda}s, each binding becomes one application, nested inside the previous one:
-\begin{lstlisting}
-(my-let* ([x1 e1] [x2 e2]) e3)
+\emph{Problem.} \code{let*} binds its variables one at a time, so each right-hand side can use the variables bound before it. For example (not in the lecture code), \code{(my-let* ([x 1] [y (+ x 1)]) (* x y))} should give $1 \cdot 2 = 2$.
+
+\emph{Idea.} Each binding becomes one \code{lambda} application, nested inside the one for the binding before it. The lecture code's comment, for two bindings:
+\begin{lstlisting}[style=repl]
+(my-let* [(x1 e1) (x2 e2)] e3)
 ---> ((lambda (x1) ((lambda (x2) e3) e2)) e1)
 \end{lstlisting}
-Since \code{e2} sits inside \code{(lambda (x1) \dots)}, it is in the scope of \code{x1}. The macro produces this nesting by recursion on the list of bindings, the same shape as \code{multi-or} (\Cref{sec:multior}):
+\code{e2} sits inside \code{(lambda (x1) \dots)}, so it is in the scope of \code{x1}. The macro builds this nesting by recursion on the list of bindings, peeling off one binding per step, the same shape as \code{multi-or} (\Cref{sec:multior}), which peeled off one argument per step:
 \begin{lstlisting}
 (define-syntax (my-let* stx)
   (syntax-case stx ()
@@ -33,26 +43,64 @@ Since \code{e2} sits inside \code{(lambda (x1) \dots)}, it is in the scope of \c
     [(my-let* ([var val] . rest) body)
      #'((lambda (var) (my-let* rest body)) val)]))
 \end{lstlisting}
-The first clause is the base case, a single binding, which is \code{my-let1}. The second peels off the first binding. Its pattern \code{([var val] . rest)} is a dotted pair, as in \Cref{ch:week1}: \code{rest} matches the \emph{list} of the remaining bindings, so the template can pass it on unchanged, \code{(my-let* rest body)}, to a recursive use with one binding fewer. Expansion therefore terminates. An equivalent pattern is \code{([var val] rest ...)}, where \code{rest} matches the remaining bindings as a sequence and the template must wrap them back into a list, \code{(my-let* (rest ...) body)}. The order of the clauses matters: a single binding also matches the second pattern, with \code{rest} empty, and would expand to \code{(my-let* () body)}, which no clause matches. Listing the one-binding clause first catches that case before it reaches the second.
+\begin{itemize}
+  \item The first clause is the base case, a single binding; it is \code{my-let1}.
+  \item The second clause peels off the first binding. Its pattern \code{([var val] . rest)} uses the dot of week~1 (\Cref{sec:lists}, where \code{'(3 . 4)} is a pair whose right side is not a list): \code{rest} matches the \emph{list} of the remaining bindings. The template passes that list on unchanged to a recursive use, \code{(my-let* rest body)}, which has one binding fewer. So expansion terminates.
+\end{itemize}
 
-For example, \code{(my-let* ([x 1] [y (+ x 1)]) (* x y))} expands to \code{((lambda (x) ((lambda (y) (* x y)) (+ x 1))) 1)} and evaluates to 2. With \code{let} instead of \code{let*}, the \code{x} in \code{(+ x 1)} would be unbound, because all right-hand sides of a \code{let} are evaluated outside the new bindings.
+\subsubsection{Walkthrough} On the example from the start of this subsection, the two clauses apply in turn:
+\begin{lstlisting}[style=repl]
+(my-let* ([x 1] [y (+ x 1)]) (* x y))
+---> ((lambda (x) (my-let* ([y (+ x 1)]) (* x y))) 1)    ; clause 2, rest = ([y (+ x 1)])
+---> ((lambda (x) ((lambda (y) (* x y)) (+ x 1))) 1)     ; clause 1
+\end{lstlisting}
+At run time, \code{x} is bound to 1; then \code{(+ x 1)} is evaluated inside \code{(lambda (x) \dots)}, so \code{y} is bound to 2; the body gives 2.
+
+\emph{Clause order matters.} A single binding also matches the second pattern, with \code{rest} the empty list:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+use & clause 1 & clause 2 \\
+\midrule
+\code{(my-let* ([y (+ x 1)]) (* x y))} & matches & also matches, with \code{rest} $=$ \code{()} \\
+\code{(my-let* () (* x y))} & no & no \\
+\bottomrule
+\end{tabular}
+\end{center}
+If clause~2 came first, the last step would produce \code{(my-let* () (* x y))}, which no clause matches, and expansion would fail with a syntax error. Listing the one-binding clause first catches that case.
 
 \subsection{\texttt{my-let}: Many Bindings at Once}
 
-A \code{let} with several bindings is a single \code{lambda} with several parameters, applied to all the right-hand sides at once:
-\begin{lstlisting}
+\emph{Problem.} A multi-binding \code{let} evaluates all its right-hand sides \emph{outside} the new bindings. The lecture code's comment:
+\begin{lstlisting}[style=repl]
 (let ([x1 e1] [x2 e2] [x3 e3]) body)
 ---> ((lambda (x1 x2 x3) body) e1 e2 e3)
 \end{lstlisting}
-No recursion is needed; an ellipsis does it in one step:
+
+\emph{Idea.} This is one \code{lambda} with several parameters, applied to all the right-hand sides at once. No recursion is needed; an ellipsis does it in one step:
 \begin{lstlisting}
 (define-syntax (my-let stx)
   (syntax-case stx ()
     [(my-let ([var val] ...) body)
      #'((lambda (var ...) body) val ...)]))
 \end{lstlisting}
-In the pattern, the ellipsis follows the sub-pattern \code{[var val]}, so it matches a sequence of pairs, and \code{var} and \code{val} each stand for a sequence: all the names, and all the right-hand sides, in order. The template uses the two sequences separately, \code{var ...} as the parameter list and \code{val ...} as the arguments. The ellipsis thus ``unzips'' the list of pairs into two lists.
+In the pattern, the ellipsis follows the sub-pattern \code{[var val]}, so it matches a sequence of pairs. Then \code{var} stands for the sequence of all the names and \code{val} for the sequence of all the right-hand sides. The template uses the two sequences in different places. For \code{(my-let ([x 1] [y 2]) (+ x y))} (not in the lecture code):
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+pattern variable & matches & used in the template as \\
+\midrule
+\code{var} & the sequence \code{x y} & the parameter list \code{(x y)} \\
+\code{val} & the sequence \code{1 2} & the arguments \code{1 2} \\
+\bottomrule
+\end{tabular}
+\end{center}
+So the use expands to \code{((lambda (x y) (+ x y)) 1 2)}, which gives 3. The ellipsis ``unzips'' the list of pairs into a list of names and a list of values.
 
 \begin{keypoint}
-\code{let} and \code{let*} desugar differently. In \code{my-let}, every \code{val} is an argument of the one application, outside the \code{lambda}, so no right-hand side can see any of the new variables. In \code{my-let*}, each \code{val} is inside the \code{lambda}s of the earlier bindings, so it can see them.
+\code{let} and \code{let*} desugar differently. In \code{my-let}, every right-hand side is an argument of the one application, outside the \code{lambda}, so none of them can see the new variables. In \code{my-let*}, each right-hand side is inside the \code{lambda}s of the earlier bindings, so it can see them. For example, in \code{(my-let ([x 1] [y (+ x 1)]) (* x y))} the \code{x} in \code{(+ x 1)} is not the new \code{x}.
 \end{keypoint}
+
+\begin{codenote}
+The lecture's comments write the binding lists with the parentheses inside out, as \code{[(x1 e1) (x2 e2)]}; the macros' patterns use the standard \code{([var val])}, and so do the examples here. The posted file's comment for \code{my-let*} also misplaces a parenthesis, \code{((lambda (x1) ((lambda (x2) e3) e2))) e1}. The live-coded \code{lec8-macros.rkt} writes the parameter list of the \code{my-let} comment as \code{(e1 e2 e3)}; the posted \code{(x1 x2 x3)} is the correct one.
+\end{codenote}

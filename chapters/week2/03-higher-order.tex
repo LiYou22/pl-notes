@@ -1,9 +1,18 @@
 \section{Higher-Order Functions}
 \label{sec:hof}
 
+This section treats functions as values: written without a name, returned from other functions, and passed to other functions. The payoff is that the common list recursions of \Cref{sec:listsrec} (rebuild every element, keep some elements, collapse to one value) become three ordinary functions: \code{map}, \code{filter}, and fold.
+
 \subsection{Functions Are Values}
 
-A function does not need a name. \code{lambda} builds one on the spot, and it can be called immediately: \rkt|((lambda (x) (* x x)) 4)| is \code{16}. So \code{define} for functions is shorthand, and these two definitions are the same:
+\emph{Problem.} Every function so far was introduced by \code{(define (name args) body)}. To pass a small function to another function, as the later subsections do, we would have to define and name it first, even if it is used only once.
+
+\emph{Example.} Square 4 without defining \code{square}:
+\begin{lstlisting}
+((lambda (x) (* x x)) 4)   ; 16
+\end{lstlisting}
+
+\emph{Idea.} \code{lambda} builds a function value with no name. In the example, \rkt|(lambda (x) (* x x))| is the function, and the outer parentheses call it on 4. So \code{define} for functions is shorthand for giving a \code{lambda} a name, and these two definitions are the same:
 \begin{lstlisting}
 (define (square x)
   (* x x))
@@ -11,38 +20,81 @@ A function does not need a name. \code{lambda} builds one on the spot, and it ca
 (define square-alt
   (lambda (x) (* x x)))
 \end{lstlisting}
-Use the short form. Do not nest one form inside the other: \rkt|(define (f x) (lambda ...))| defines a function that \emph{returns} a function, which is a different thing.
+Do not combine the two forms: \rkt|(define (f x) (lambda ...))| defines a function that \emph{returns} a function. That is a different thing, and the next subsection needs exactly it.
 
-Since functions are values, a function can return one:
+\subsection{Closures}
+
+\emph{Problem.} A function can return a function. The returned function runs later, after the call that created it has finished. If its body mentions a parameter of that finished call, what value does that parameter have?
+
+\emph{Example.} \code{make-adder} takes \code{x} and returns a function of \code{y}:
 \begin{lstlisting}
 (define (make-adder x)
   (lambda (y) (+ x y)))
 
 (define add2 (make-adder 2))
 \end{lstlisting}
+\rkt|(add2 5)| should be 7: the returned function must still know that \code{x} is 2, although \rkt|(make-adder 2)| returned long ago.
+
+\emph{Idea.} The function value carries the bindings it needs. When \rkt|(make-adder 2)| runs, \code{x} is 2, and the \code{lambda} it returns keeps \code{x} $=$ 2 together with its code.
 
 \begin{definition}[Closure]
-A \emph{closure} is a function value together with the bindings of the variables it refers to from the surrounding code.
+A \emph{closure} is a function value together with the bindings of the variables it uses from the code around it. For example, \code{add2} is the code \rkt|(lambda (y) (+ x y))| together with the binding \code{x} $=$ 2.
 \end{definition}
 
-\rkt|(make-adder 2)| returns a function that has not been called yet but already remembers that \code{x} is 2. Then \rkt|(add2 5)| is 7, and \rkt|((make-adder 3) 4)| is 7 as well.
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+expression & what happens & value \\
+\midrule
+\code{(make-adder 2)} & body runs with \code{x} $=$ 2 & closure: \code{(lambda (y) (+ x y))}, \code{x} $=$ 2 \\
+\code{(add2 5)} & \code{(+ x y)} runs with the saved \code{x} $=$ 2 and \code{y} $=$ 5 & 7 \\
+\code{((make-adder 3) 4)} & a new closure with \code{x} $=$ 3, called with \code{y} $=$ 4 & 7 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\code{make-adder} takes the two operands of \code{+} one at a time: \rkt|((make-adder 3) 4)| computes \rkt|(+ 3 4)|. Writing a two-argument function as a one-argument function that returns another one-argument function is called \emph{currying}. The interpreters from week~4 on have only one-argument functions, and use currying to simulate more.
 
 \subsection{\texttt{map} and \texttt{filter}}
 
-Once functions can be arguments, the two most common list patterns become ordinary functions. \code{map} applies a function to every element; the result has the same length as the input.
+\emph{Problem.} Many list functions share one recursion and differ only in what they do with each element. Adding 1 to every element and testing every element for oddness would each be a copy of the same four-line recursion, with one expression changed.
+
+\emph{Example.} Add 1 to each element of \code{'(1 2 3)}, giving \code{'(2 3 4)}. Keep the even elements of \code{'(1 2 3 4)}, giving \code{'(2 4)}.
+
+\emph{Idea.} Write the recursion once, and pass the work done on each element as a function argument.
+
+\begin{definition}[Higher-order function]
+A \emph{higher-order function} takes a function as an argument or returns one. \code{make-adder} returns one; \code{map} and \code{filter} below take one.
+\end{definition}
+
+\subsubsection{\code{map}} \code{map} applies a function \code{f} to every element. The result has the same length as the input.
 \begin{lstlisting}
 (define (my-map f l)
   (cond
     [(empty? l) '()]
     [else (cons (f (first l)) (my-map f (rest l)))]))
 \end{lstlisting}
-So
+\rkt|(my-map add1 '(1 2 3))|, one row per call, read from the bottom up (\code{add1} adds 1):
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+call & \code{(f (first l))} & returns \\
+\midrule
+\code{(my-map add1 '(1 2 3))} & 2 & \code{(cons 2 '(3 4))} $=$ \code{'(2 3 4)} \\
+\code{(my-map add1 '(2 3))} & 3 & \code{(cons 3 '(4))} $=$ \code{'(3 4)} \\
+\code{(my-map add1 '(3))} & 4 & \code{(cons 4 '())} $=$ \code{'(4)} \\
+\code{(my-map add1 '())} & --- & \code{'()} \\
+\bottomrule
+\end{tabular}
+\end{center}
+Racket's built-in \code{map} does the same, and a \code{lambda} can be written right in the call:
 \begin{lstlisting}
-(map f (list a b c))                       ; = (list (f a) (f b) (f c))
-(map (lambda (x) (+ 1 x)) (list 1 2 3))    ; = '(2 3 4)
+(map f (list a b c))                         ; (list (f a) (f b) (f c))
+(map (lambda (x) (+ 1 x)) (list 1 2 3 4 5))  ; '(2 3 4 5 6)
+(map odd? (list 1 2 3 4 5))                  ; '(#t #f #t #f #t)
 \end{lstlisting}
 
-\code{filter} keeps the elements that pass a test; the contents are unchanged, only the length shrinks. To drop an element, return the filtered rest without \code{cons}ing it back on:
+\subsubsection{\code{filter}} \code{filter} keeps the elements for which a test \code{f} returns true. The kept elements are unchanged; only the length shrinks. To drop an element, return the filtered rest without \code{cons}ing the element back on:
 \begin{lstlisting}
 (define (my-filter f l)
   (cond
@@ -51,20 +103,38 @@ So
               (cons (first l) (my-filter f (rest l)))
               (my-filter f (rest l)))]))
 \end{lstlisting}
-\rkt|(filter odd? (list 1 2 3 4 5))| is \code{'(1 3 5)}.
+\rkt|(my-filter even? '(1 2 3 4))|, read from the bottom up:
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\code{l} & \code{(even? (first l))} & action & returns \\
+\midrule
+\code{'(1 2 3 4)} & \code{\#f} & drop 1 & \code{'(2 4)} \\
+\code{'(2 3 4)} & \code{\#t} & keep 2: \code{(cons 2 '(4))} & \code{'(2 4)} \\
+\code{'(3 4)} & \code{\#f} & drop 3 & \code{'(4)} \\
+\code{'(4)} & \code{\#t} & keep 4: \code{(cons 4 '())} & \code{'(4)} \\
+\code{'()} & --- & --- & \code{'()} \\
+\bottomrule
+\end{tabular}
+\end{center}
+With Racket's built-in \code{filter}, \rkt|(filter odd? (list 1 2 3 4 5))| is \code{'(1 3 5)}.
 
 \begin{keypoint}[Three shapes of list code]
-\code{map}: list to list, same length. \code{filter}: list to list, shorter. \code{fold}: list to a single value. Most list code is a combination of these three.
+\code{map}: list to list, same length. \code{filter}: list to list, shorter. \code{fold} (next subsection): list to a single value. Most list code is a combination of these three.
 \end{keypoint}
 
 \subsection{Folds}
 
-\code{map} and \code{filter} each fix what happens at every step. A \emph{fold} takes the step as an argument: a two-argument \code{combine}, a \code{base} value for the empty list, and the list. It walks the list once and collapses it into one value. There are two folds, and they differ in which way the parentheses group (\Cref{fig:folds}):
+\emph{Problem.} \code{sum-list} (\Cref{sec:listsrec}) collapses a list to one number, which neither \code{map} nor \code{filter} can do. A product or a maximum would be a copy of \code{sum-list} with \code{+} and its starting value 0 replaced.
+
+\emph{Idea.} Take those two as arguments. A \emph{fold} takes a two-argument function \code{combine}, a value \code{base} for the empty list, and the list. It walks the list once and combines the elements into one value. So \rkt|(my-foldl + 0 l)| is the sum of \code{l}, and \rkt|(my-foldl * 1 l)| the product.
+
+There are two folds. They differ in which way the parentheses group, starting from the base on the left or ending at the base on the right. With \code{-}, whose grouping matters, over \code{'(1 2 3)}:
 \begin{align*}
 \code{(my-foldl - 0 '(1 2 3))} &= ((0 - 1) - 2) - 3 = -6, \\
 \code{(my-foldr - 0 '(1 2 3))} &= 1 - (2 - (3 - 0)) = 2.
 \end{align*}
-With an associative and commutative \code{combine} such as \code{+}, \code{*}, or \code{max}, the two agree, which is why the difference is easy to miss until it bites.
+With a \code{combine} such as \code{+}, \code{*}, or \code{max}, where neither grouping nor order matters, the two folds agree. That is why the difference is easy to miss.
 
 \begin{figure}[htbp]
 \centering
@@ -89,43 +159,75 @@ With an associative and commutative \code{combine} such as \code{+}, \code{*}, o
 \label{fig:folds}
 \end{figure}
 
-\subsubsection{\code{foldl} combines on the way down} In \code{my-foldl}, \code{base} doubles as the running accumulator. Each step folds one more element into it and calls itself, and that call is a tail call, so this is a loop in constant stack space:
+\subsubsection{\code{foldl} combines on the way down} In \code{my-foldl}, \code{base} doubles as the running accumulator, as \code{acc} did in \code{sum-list-helper} (\Cref{sec:listsrec}, the tail-recursive sum that carried the running total in \code{acc}). Each step combines one more element into it and calls itself. That call is a tail call, so \code{my-foldl} is a loop in constant stack space:
 \begin{lstlisting}
 (define (my-foldl combine base l)
   (cond
     [(empty? l) base]
     [else (my-foldl combine (combine base (first l)) (rest l))]))
 \end{lstlisting}
-\begin{lstlisting}[style=repl]
-(my-foldl + 0 '(1 2 3 4 5))
----> (my-foldl + 1 '(2 3 4 5))
----> (my-foldl + (+ 1 2) '(3 4 5))
----> (my-foldl + (+ 3 3) '(4 5))
----> (my-foldl + (+ 6 4) '(5))
----> (my-foldl + 15 empty)
----> 15
-\end{lstlisting}
-Nothing is pending; at every step the accumulator is a value and the list is shorter.
+\rkt|(my-foldl + 0 '(1 2 3 4 5))|. Nothing is pending; at every call the accumulator is a number and the list is shorter:
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+call & \code{base} & \code{l} & next \code{base} \\
+\midrule
+1 & 0 & \code{'(1 2 3 4 5)} & \code{(+ 0 1)} $=$ 1 \\
+2 & 1 & \code{'(2 3 4 5)} & \code{(+ 1 2)} $=$ 3 \\
+3 & 3 & \code{'(3 4 5)} & \code{(+ 3 3)} $=$ 6 \\
+4 & 6 & \code{'(4 5)} & \code{(+ 6 4)} $=$ 10 \\
+5 & 10 & \code{'(5)} & \code{(+ 10 5)} $=$ 15 \\
+6 & 15 & \code{'()} & returns 15 \\
+\bottomrule
+\end{tabular}
+\end{center}
 
-\subsubsection{\code{foldr} combines on the way back up} In \code{my-foldr}, \code{combine} wraps the recursive call. No arithmetic can happen until the recursion reaches \code{'()} and the base value comes back:
+\subsubsection{\code{foldr} combines on the way back up} In \code{my-foldr}, \code{combine} is wrapped around the recursive call. No combining can happen until the recursion reaches \code{'()} and the base value comes back:
 \begin{lstlisting}
 (define (my-foldr combine base l)
   (cond
     [(empty? l) base]
     [else (combine (first l) (my-foldr combine base (rest l)))]))
 \end{lstlisting}
-\begin{lstlisting}[style=repl]
-(my-foldr + 0 '(1 2 3 4 5))
----> (+ 1 (my-foldr + 0 '(2 3 4 5)))
----> (+ 1 (+ 2 (my-foldr + 0 '(3 4 5))))
----> (+ 1 (+ 2 (+ 3 (+ 4 (+ 5 (my-foldr + 0 empty))))))
----> (+ 1 (+ 2 (+ 3 (+ 4 (+ 5 0)))))
----> 15
-\end{lstlisting}
-That growing pile of pending additions \emph{is} the stack: it is the concrete reason \code{foldr} uses $O(n)$ space and \code{foldl} $O(1)$.
+\rkt|(my-foldr + 0 '(1 2 3 4 5))|. In the table, \code{\_} marks the place where the result of the remaining call will go:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & pending work & remaining call \\
+\midrule
+1 & --- & \code{(my-foldr + 0 '(1 2 3 4 5))} \\
+2 & \code{(+ 1 \_)} & \code{(my-foldr + 0 '(2 3 4 5))} \\
+3 & \code{(+ 1 (+ 2 \_))} & \code{(my-foldr + 0 '(3 4 5))} \\
+4 & \code{(+ 1 (+ 2 (+ 3 \_)))} & \code{(my-foldr + 0 '(4 5))} \\
+5 & \code{(+ 1 (+ 2 (+ 3 (+ 4 \_))))} & \code{(my-foldr + 0 '(5))} \\
+6 & \code{(+ 1 (+ 2 (+ 3 (+ 4 (+ 5 \_)))))} & \code{(my-foldr + 0 '())} returns 0 \\
+7 & \code{(+ 1 (+ 2 (+ 3 (+ 4 (+ 5 0)))))} & --- \\
+8 & 15 & --- \\
+\bottomrule
+\end{tabular}
+\end{center}
+The growing pending work \emph{is} the stack. This is the concrete reason \code{foldr} uses $O(n)$ space and \code{foldl} $O(1)$.
+
+\subsubsection{The two folds of \code{-}} The same two definitions explain $-6$ and $2$ from the start of this subsection:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+& \code{(my-foldl - 0 '(1 2 3))} & \code{(my-foldr - 0 '(1 2 3))} \\
+\midrule
+first combine & \code{(- 0 1)} $= -1$ & \code{(- 3 0)} $= 3$, once \code{'()} is reached \\
+second & \code{(- -1 2)} $= -3$ & \code{(- 2 3)} $= -1$ \\
+third & \code{(- -3 3)} $= -6$ & \code{(- 1 -1)} $= 2$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\code{foldl} combines from the first element on; \code{foldr} combines from the last element on.
 
 \begin{keypoint}[\code{foldr} rebuilds structure]
-\rkt|(my-foldr cons '() l)| copies \code{l}, because \code{foldr} replaces each \code{cons} of the list by \code{combine} and the final \code{'()} by \code{base}. Hence \code{map} and \code{filter} are both folds in disguise:
+A list \code{'(1 2 3)} is \code{(cons 1 (cons 2 (cons 3 '())))}. \code{my-foldr} replaces each \code{cons} by \code{combine} and the final \code{'()} by \code{base}:
+\[
+\code{(my-foldr f b '(1 2 3))} \;=\; \code{(f 1 (f 2 (f 3 b)))}.
+\]
+So \rkt|(my-foldr cons '() '(1 2 3))| gives back \code{'(1 2 3)}: it copies the list. Hence \code{map} and \code{filter} are both folds in disguise:
 \begin{lstlisting}
 (define (map-as-fold f l)
   (my-foldr (lambda (x acc) (cons (f x) acc)) '() l))
@@ -136,5 +238,9 @@ That growing pile of pending additions \emph{is} the stack: it is the concrete r
 \end{keypoint}
 
 \begin{pitfall}[Racket's \code{foldl} argument order]
-The \code{combine} of \code{my-foldl} takes \code{(acc elem)}. Racket's built-in \code{foldl} calls \code{(combine elem acc)}, element first, the opposite order. So \rkt|(foldl - 0 '(1 2 3))| in Racket is $3-(2-(1-0)) = 2$, not $-6$. Check the order before reusing a \code{combine}.
+The \code{combine} of \code{my-foldl} is called as \code{(combine acc elem)}, accumulator first. Racket's built-in \code{foldl} calls \code{(combine elem acc)}, element first. So (not in the lecture code) Racket's \rkt|(foldl - 0 '(1 2 3))| computes $3-(2-(1-0)) = 2$, not $-6$. Check the order before passing a \code{combine} to the built-in.
 \end{pitfall}
+
+\begin{codenote}
+In \code{lec2.rkt}, the two fold versions of \code{map} and \code{filter} appear only in a comment, under the names \code{my-map} and \code{my-filter}. The notes call them \code{map-as-fold} and \code{filter-as-fold}, so they do not clash with the recursive versions.
+\end{codenote}

@@ -1,9 +1,13 @@
 \section{Pairs and Lists}
 \label{sec:lists}
 
+So far every value has been a single number or boolean. This section, the last two parts of \code{lec1.rkt}, builds compound data: first the pair, then the list, which turns out to be made of pairs. It ends with the first function on lists, \code{my-reverse}.
+
 \subsection{Pairs}
 
-\code{cons} glues any two values into a \emph{pair}, and \code{car} and \code{cdr} take the pair apart:
+\emph{Problem.} We need a way to keep two values together as one value.
+
+\emph{Idea.} \code{cons} glues any two values into a \emph{pair}. \code{car} gives back the left component and \code{cdr} the right one:
 \begin{lstlisting}[style=repl]
 > (cons 3 4)
 '(3 . 4)
@@ -12,21 +16,22 @@
 > (cdr (cons 1 2))
 2
 \end{lstlisting}
-The names \code{car} and \code{cdr} are historical, from the registers of the IBM~704 on which Lisp was first implemented. \code{first} and \code{rest} are the same operations on lists, with readable names (the names \cite{HtDP} uses). Both work; pick one style and stay with it.
+Racket prints a pair with a dot between its two components.
 
 \subsection{Lists Are Nested Pairs}
 
-A list is not a separate kind of thing. It is a chain of pairs in which the right component is always another list, ending in \code{empty} (also written \code{'()}):
+\emph{Problem.} How do we hold four values, such as 1, 2, 3, 4? A pair holds only two.
 
+\emph{Idea.} Put a pair inside a pair. A list is a chain of pairs: the left component of each pair is an element, and the right component is the rest of the list. The chain ends in \code{empty}, the empty list, also written \code{'()}.
 \begin{definition}[List]
 A list is either \code{empty}, or \rkt|(cons x l)| where \code{x} is any value and \code{l} is a list.
 \end{definition}
-
+The lecture builds the list of 1, 2, 3, 4 twice:
 \begin{lstlisting}
 (define l (cons 1 (cons 2 (cons 3 (cons 4 empty)))))
 (define l-short (list 1 2 3 4))
 \end{lstlisting}
-\code{l} and \code{l-short} are the same value; \code{list} is shorthand for the chain of \code{cons}es (\Cref{fig:boxptr}). Both print as \code{'(1 2 3 4)}. Then \rkt|(first l)| is \code{1} and \rkt|(rest l)| is \code{'(2 3 4)}.
+\code{l} and \code{l-short} are the same value: \code{list} is shorthand for the chain of \code{cons}es. Both print as \code{'(1 2 3 4)}. \Cref{fig:boxptr} draws this list as four pairs, next to the bare pair \rkt|(cons 3 4)|.
 
 \begin{figure}[htbp]
 \centering
@@ -51,39 +56,50 @@ A list is either \code{empty}, or \rkt|(cons x l)| where \code{x} is any value a
   \draw[ptr] (q.center) -- (q4.north);
   \node[right=4mm of q, lbl, align=left] {\rkt|(cons 3 4)| = \code{'(3 . 4)}:\\ the right side is not a list};
 \end{tikzpicture}
-\caption{Box-and-pointer diagrams. Top: \code{'(1 2 3 4)}, four pairs whose \code{cdr}s chain to \code{empty} (drawn as a slash). Bottom: a bare pair.}
+\caption{Box-and-pointer diagrams. Each pair is two boxes, \code{car} on the left and \code{cdr} on the right. Top: \code{'(1 2 3 4)}, four pairs whose \code{cdr}s chain to \code{empty} (drawn as a slash). Bottom: a bare pair.}
 \label{fig:boxptr}
 \end{figure}
 
-\begin{pitfall}[The dot]
-The dot in \code{'(3 . 4)} means the right side of that pair is not a list, so the chain does not end in \code{empty}. Whenever a dot appears in output where you expected a list, you built a bare pair somewhere.
-\end{pitfall}
+On lists, \code{first} and \code{rest} are the same operations as \code{car} and \code{cdr}, under the names that \cite{HtDP} uses. So \rkt|(first l)| is \code{1} and \rkt|(rest l)| is \code{'(2 3 4)}, the list after the first pair. Both pairs of names work; pick one style and stay with it.
 
-The two-case definition is why list functions keep having two \code{cond} clauses: one for \code{empty}, one for a \code{cons}.
+\begin{pitfall}[The dot]
+A dot in printed output, as in \code{'(3 . 4)}, means that the right side of that pair is not a list, so the chain does not end in \code{empty}. If a dot appears where you expected a list, a bare pair was built somewhere.
+\end{pitfall}
 
 \subsection{Reversing a List}
 
-\begin{keypoint}[The shape of the function follows the shape of the data]
-A list is empty or a \code{cons}, so a function on lists has those two cases. In the \code{cons} case, the recursive call is on the \code{rest}, the part of the data that is itself a list.
-\end{keypoint}
+\emph{Problem.} Write \code{my-reverse}: \rkt|(my-reverse '(1 2 3))| should be \code{'(3 2 1)}, and \rkt|(my-reverse '())| should be \code{'()}.
 
-The empty list reversed is the empty list. Otherwise, reverse everything after the first element, then put the first element at the end:
-
+\emph{Idea.} By the definition of a list, the input is either empty or a \code{cons}, so the function has those two cases:
+\begin{itemize}
+  \item the empty list reversed is the empty list;
+  \item otherwise, reverse the \code{rest} of the list (a recursive call on a smaller list), then put the first element at the \emph{end}.
+\end{itemize}
 \begin{lstlisting}
 (define (my-reverse l)
   (cond
     [(empty? l) empty]
     [else (append (my-reverse (rest l)) (list (first l)))]))
 \end{lstlisting}
+\code{append} joins two lists into one, so both of its arguments must be lists. That is why the first element is wrapped as \rkt|(list (first l))|, the one-element list. Each row below replaces the innermost \code{my-reverse} call, or does one \code{append}:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & expression & what happened \\
+\midrule
+0 & \rkt|(my-reverse '(1 2 3))| & the call \\
+1 & \rkt|(append (my-reverse '(2 3)) '(1))| & \code{cons} case, first element 1 \\
+2 & \rkt|(append (append (my-reverse '(3)) '(2)) '(1))| & \code{cons} case, first element 2 \\
+3 & \rkt|(append (append '(3) '(2)) '(1))| & \rkt|(my-reverse '(3))| is \code{'(3)} \\
+4 & \rkt|(append '(3 2) '(1))| & inner \code{append} \\
+5 & \code{'(3 2 1)} & outer \code{append} \\
+\bottomrule
+\end{tabular}
+\end{center}
+Step~3 compresses two steps: \rkt|(my-reverse '(3))| becomes \rkt|(append (my-reverse '()) '(3))|, and \rkt|(my-reverse '())| is \code{'()} by the empty case.
 
-\code{append} joins two lists, so both arguments must be lists. That is why the first element is wrapped as \rkt|(list (first l))|, the one-element list. Rewriting by hand:
-\begin{lstlisting}[style=repl]
-(my-reverse '(1 2 3))
----> (append (my-reverse '(2 3)) '(1))
----> (append (append (my-reverse '(3)) '(2)) '(1))
----> (append (append '(3) '(2)) '(1))
----> (append '(3 2) '(1))
----> '(3 2 1)
-\end{lstlisting}
+Racket already has this function built in, as \code{reverse}; the file's last test checks that \rkt|(my-reverse l)| and \rkt|(reverse l)| agree. Like \code{fact}, \code{my-reverse} leaves work waiting after each recursive call, here an \code{append}. Recitation~1 writes a tail-recursive version with an accumulator (\Cref{sec:rec1}, last exercise).
 
-This works, but \code{append} itself walks its whole left argument, and it is called once per element, so \code{my-reverse} takes $O(n^2)$ time. Racket's built-in \code{reverse} uses an accumulator instead, the same trick as \code{fact-tail}; Recitation~1 writes that version (\Cref{sec:rec1}).
+\begin{keypoint}[The shape of the function follows the shape of the data]
+A list is empty or a \code{cons}, so a function on lists has those two cases. In the \code{cons} case, the recursive call is on the \code{rest}, the part of the data that is itself a list.
+\end{keypoint}

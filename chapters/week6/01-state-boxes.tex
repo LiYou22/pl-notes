@@ -1,9 +1,25 @@
 \section{State and Boxes}
 \label{sec:stateboxes}
 
+Every interpreter so far has been \emph{pure}: evaluating an expression produced a value and nothing else. This section adds Racket-style boxes to our language, and shows that the obvious way to represent them cannot express \code{set-box!}.
+
 \subsection{Four New Constructs}
 
-We start from the closure interpreter of \Cref{sec:closures} and add four constructs to \tyname{Expr}: \code{boxC} creates a box, \code{unboxC} reads its contents, \code{setboxC} updates them, and \code{seqC} is Racket's \code{(begin e1 e2)}.
+A \emph{box} is a mutable cell. In Racket, \code{(box 0)} makes a cell holding 0, \code{(unbox b)} reads it, and \code{(set-box! b 5)} changes it, so that everyone holding \code{b} sees 5 from then on. We add these to the closure interpreter of week~5 (\Cref{sec:closures}), in which a function value is a closure \code{(closV env x e)}: the parameter \code{x}, the body \code{e}, and the environment \code{env} where the \code{lambda} was evaluated.
+
+Compared with that interpreter, \tyname{Expr} gets four new variants, and the parser gets one line for each; nothing else changes yet:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+concrete syntax & abstract syntax & meaning \\
+\midrule
+\code{(box e)} & \code{(boxC e)} & a new box whose contents is the value of \code{e} \\
+\code{(unbox e)} & \code{(unboxC e)} & the current contents of the box \code{e} \\
+\code{(set-box! e1 e2)} & \code{(setboxC e1 e2)} & make the value of \code{e2} the contents of the box \code{e1} \\
+\code{(begin e1 e2)} & \code{(seqC e1 e2)} & evaluate \code{e1}, then \code{e2}; the value is that of \code{e2} \\
+\bottomrule
+\end{tabular}
+\end{center}
 \begin{lstlisting}
 (define-type Expr
   [numC (n : number)]
@@ -13,67 +29,60 @@ We start from the closure interpreter of \Cref{sec:closures} and add four constr
   [lambdaC (x : symbol) (e : Expr)]
   [appC (e1 : Expr) (e2 : Expr)]
   [idC (x : symbol)]
-  [boxC (e : Expr)]
-  [unboxC (e : Expr)]
-  [setboxC (e1 : Expr) (e2 : Expr)]
-  [seqC (e1 : Expr) (e2 : Expr)])
-\end{lstlisting}
-The parser gets one line per construct, in the \code{case} on the head symbol, with Racket's names as the concrete syntax:
-\begin{lstlisting}
+  [boxC (e : Expr)]                       ;; NEW
+  [unboxC (e : Expr)]                     ;; NEW
+  [setboxC (e1 : Expr) (e2 : Expr)]       ;; NEW
+  [seqC (e1 : Expr) (e2 : Expr)])         ;; NEW
+
+;; in parse, in the case on the head symbol:
             [(begin) (seqC (parse (second l)) (parse (third l)))]
             [(box) (boxC (parse (second l)))]
             [(set-box!) (setboxC (parse (second l)) (parse (third l)))]
             [(unbox) (unboxC (parse (second l)))]
 \end{lstlisting}
-\begin{center}
-\begin{tabular}{@{}lll@{}}
-\toprule
-concrete syntax & abstract syntax & meaning \\
-\midrule
-\code{(box e)} & \code{boxC} & a new box whose contents is the value of \code{e} \\
-\code{(unbox e)} & \code{unboxC} & the current contents of the box \code{e} \\
-\code{(set-box! e1 e2)} & \code{setboxC} & make the value of \code{e2} the contents of the box \code{e1} \\
-\code{(begin e1 e2)} & \code{seqC} & evaluate \code{e1}, then \code{e2}; the value is that of \code{e2} \\
-\bottomrule
-\end{tabular}
-\end{center}
-\code{begin} takes exactly two expressions, so a longer sequence is written with nested \code{begin}s. At this point \tyname{Value} is still \code{numV} and \code{closV}, and \code{eval-env} is the one of \Cref{sec:closures} with an \code{else} clause that reports the new variants as unimplemented. The rest of the chapter writes the four clauses, twice.
+\code{begin} takes exactly two expressions, so a longer sequence is written with nested \code{begin}s.
 
 \subsection{The Examples}
+\label{sec:boxexamples}
 
-Five test programs:
+The lecture uses five test programs. Read as Racket programs, they should give:
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright}p{0.47\textwidth}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+& program & expected & why \\
+\midrule
+\code{ex1} & \code{(begin (+ 1 1) (+ 2 2))} & 4 & the value of \code{(+ 1 1)} is thrown away \\
+\code{ex2} & \code{(let b (box 0) (set-box! b 1))} & see below & whatever \code{set-box!} returns \\
+\code{ex3} & \code{(let b (box 0) (unbox b))} & 0 & the initial contents \\
+\code{ex4} & \code{(let b (box 0) (begin (begin (set-box! b 1) (set-box! b (+ 1 (unbox b)))) (unbox b)))} & 2 & set to 1, then to $1 + 1$, then read \\
+\bottomrule
+\end{tabularx}
+\end{center}
+For \code{ex2}, Racket's \code{set-box!} returns \code{(void)}. Our language has no void value, so the interpreter in these notes returns the box itself.
+
+The fifth example is the important one, because it mixes boxes with closures:
 \begin{lstlisting}
-(define ex1 (parse '(begin (+ 1 1) (+ 2 2))))
-(define ex2 (parse '(let b (box 0) (set-box! b 1))))
-(define ex3 (parse '(let b (box 0) (unbox b))))
-(define ex4 (parse '(let b (box 0) (begin (begin (set-box! b 1)
-                                                 (set-box! b (+ 1 (unbox b))))
-                                          (unbox b)))))
-
-(define ex5
-  (parse '(let a (box 1)
-            (let f (lambda x (+ x (unbox a)))
-              (begin
-                (set-box! a 2)
-                (f 10))))))
+(let a (box 1)                       ; ex5, expected 12
+  (let f (lambda x (+ x (unbox a)))
+    (begin
+      (set-box! a 2)
+      (f 10))))
 \end{lstlisting}
-Read as Racket programs, they should give:
-\begin{itemize}
-  \item \code{ex1}: 4. The value of \code{(+ 1 1)} is computed and thrown away.
-  \item \code{ex2}: whatever \code{set-box!} returns. Racket's returns \code{(void)}; this language will return the box (\Cref{sec:storeboxes}).
-  \item \code{ex3}: 0, the initial contents.
-  \item \code{ex4}: 2. The box is set to 1, then to one more than its contents, and read.
-  \item \code{ex5}: 12. This is the interesting one. The closure \code{f} is created while \code{a} holds 1, and called after \code{a} has been set to 2. The closure saved its environment (\Cref{sec:closures}), yet \code{(unbox a)} in its body must see the \emph{new} contents, so $10 + 2 = 12$. Racket itself gives 12 for the same program.
-\end{itemize}
+\begin{enumerate}
+  \item The closure \code{f} is created while the box \code{a} holds 1. The closure saves its environment, in which \code{a} is bound.
+  \item Then \code{(set-box! a 2)} changes the box to 2.
+  \item Then \code{(f 10)} runs the body \code{(+ x (unbox a))} with \code{x} $= 10$.
+\end{enumerate}
+The body must see the \emph{new} contents, so the answer is $10 + 2 = 12$. Racket gives 12 for the same program. The difficulty is that the closure saved its environment in step~1, before the change in step~2, and the change must still be visible in step~3.
 
 \subsection{Attempt 1: A Box Holds Its Value}
 
-The obvious first try: a box value simply contains the value it holds.
+The simplest representation: a box value contains the value it holds. This is the professor's \code{lecture6b.rkt}, which is deliberately wrong. Compared with the closure interpreter, \tyname{Value} gets a variant \code{boxV}, and \code{eval-env} gets four clauses:
 \begin{lstlisting}
 (define-type Value
   [numV (n : number)]
   [closV (env : Env) (x : symbol) (e : Expr)]
-  [boxV (v : Value)])
+  [boxV (v : Value)])                         ;; NEW: the contents, directly
 
     [boxC (e) (boxV (eval-env env e))]
     [unboxC (e) (boxV-v (eval-env env e))]
@@ -84,45 +93,83 @@ The obvious first try: a box value simply contains the value it holds.
           (let ([v (eval-env env e1)])
             (eval-env env e2))]
 \end{lstlisting}
-\code{boxC} and \code{unboxC} are fine: wrap the value, unwrap it. The trouble is \code{setboxC}. It evaluates the box \code{e1} into \code{v}, and then there is nothing to do with \code{v}: a \code{boxV} is an immutable piece of data, so the only option is to build a \emph{new} \code{boxV} holding the new value. \code{seqC} evaluates \code{e1}, ignores the result, and evaluates \code{e2}. On the examples:
+\code{boxC} wraps a value and \code{unboxC} unwraps it; both are fine. The trouble is \code{setboxC}:
+\begin{enumerate}
+  \item It evaluates the box \code{e1} to \code{v}, a \code{boxV}.
+  \item A \code{boxV} is immutable data, so there is no way to change the value inside \code{v}.
+  \item All it can do is build a \emph{new} \code{boxV} holding the new value, and return it.
+\end{enumerate}
+Meanwhile the environment still binds the box's name to the old \code{boxV}.
+
+\subsubsection{Walkthrough on \code{ex4}}
+\code{ex4} is \code{(let b (box 0) (begin (begin (set-box! b 1) (set-box! b (+ 1 (unbox b)))) (unbox b)))}.
 \begin{center}
-\begin{tabular}{@{}lll@{}}
+\begin{tabular}{@{}llll@{}}
 \toprule
-& Attempt 1 & expected \\
+step & expression & value & \code{b} is bound to \\
 \midrule
-\code{ex1} & \code{(numV 4)} & 4 \\
-\code{ex2} & \code{(boxV (numV 1))} & the box, now holding 1 \\
-\code{ex3} & \code{(numV 0)} & 0 \\
-\code{ex4} & \textcolor{sigc}{\code{(numV 0)}} & 2 \\
-\code{ex5} & \textcolor{sigc}{\code{(numV 11)}} & 12 \\
+1 & \code{(box 0)} & \code{(boxV (numV 0))} & --- \\
+2 & \code{(set-box! b 1)} & \code{(boxV (numV 1))}, dropped by \code{begin} & \code{(boxV (numV 0))} \\
+3 & \code{(unbox b)} & \code{(numV 0)} & \code{(boxV (numV 0))} \\
+4 & \code{(set-box! b (+ 1 0))} & \code{(boxV (numV 1))}, dropped by \code{begin} & \code{(boxV (numV 0))} \\
+5 & \code{(unbox b)} & \textcolor{sigc}{\code{(numV 0)}} & \code{(boxV (numV 0))} \\
 \bottomrule
 \end{tabular}
 \end{center}
-In \code{ex4}, each \code{set-box!} builds a new box that the enclosing \code{begin} throws away, while the environment still binds \code{b} to the original \code{(boxV (numV 0))} (\Cref{fig:attempt1}). The final \code{(unbox b)} reads that box and gets 0. In \code{ex5}, \code{f}'s saved environment binds \code{a} to \code{(boxV (numV 1))} forever, so the call gives 11.
+Each \code{set-box!} builds a new box, and \code{begin} throws it away. The name \code{b} keeps the original box holding 0, so the answer is 0 instead of 2.
 
-\begin{figure}[htbp]
-\centering
-\begin{tikzpicture}
-  \node[cell, fill=greybg, minimum width=10mm] (b) at (0,0) {b};
-  \node[lbl, above=1mm of b] {env};
-  \node[cell, fill=tsk, minimum width=30mm] (v0) at (3.4,0) {(boxV (numV 0))};
-  \draw[ptr] (b) -- (v0);
-  \node[lbl, right=2mm of v0, align=left] {what every \code{(unbox b)} reads};
-  \node[cell, fill=kspace, minimum width=30mm] (v1) at (3.4,-1.2) {(boxV (numV 1))};
-  \node[lbl, right=2mm of v1, align=left] {built by \code{(set-box! b 1)},\\ then dropped by \code{begin}};
-  \node[cell, fill=kspace, minimum width=30mm] (v2) at (3.4,-2.4) {(boxV (numV 1))};
-  \node[lbl, right=2mm of v2, align=left] {built by \code{(set-box! b (+ 1 (unbox b)))},\\ also dropped};
-\end{tikzpicture}
-\caption{Attempt 1 on \code{ex4}. Nothing points to the boxes that \code{set-box!} builds; the name \code{b} still refers to the original, unchanged box. The second one holds 1 because \code{(unbox b)} still reads 0.}
-\label{fig:attempt1}
-\end{figure}
+\subsubsection{Walkthrough on \code{ex5}}
+\code{ex5} is the program above: \code{a} is \code{(box 1)}, \code{f} is \code{(lambda x (+ x (unbox a)))}, and the body is \code{(begin (set-box! a 2) (f 10))}.
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & expression & result \\
+\midrule
+1 & \code{(box 1)} & \code{a} bound to \code{(boxV (numV 1))} \\
+2 & \code{(lambda x ...)} & \code{f} = closure whose environment binds \code{a} to \code{(boxV (numV 1))} \\
+3 & \code{(set-box! a 2)} & a new \code{(boxV (numV 2))}, dropped by \code{begin} \\
+4 & \code{(f 10)} & body runs in the closure's environment, where \code{a} is still \code{(boxV (numV 1))} \\
+5 & \code{(+ 10 (unbox a))} & \textcolor{sigc}{\code{(numV 11)}} \\
+\bottomrule
+\end{tabular}
+\end{center}
+The closure saved a copy of the box value in step~2. Nothing that happens later can change that copy, so the answer is 11 instead of 12.
+
+\subsubsection{A third failure: two names for one box} This program is not in the lecture code, but it shows the problem most directly:
+\begin{lstlisting}
+(let a (box 0)
+  (let b a
+    (begin (set-box! b 3)
+           (unbox a))))          ; expected 3
+\end{lstlisting}
+\code{a} and \code{b} should name the same box, so a change through \code{b} should be visible through \code{a}. In Attempt~1:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & expression & result \\
+\midrule
+1 & \code{(box 0)} & \code{a} bound to \code{(boxV (numV 0))} \\
+2 & \code{(let b a ...)} & \code{b} bound to a copy of the same value, \code{(boxV (numV 0))} \\
+3 & \code{(set-box! b 3)} & a new \code{(boxV (numV 3))}, dropped by \code{begin} \\
+4 & \code{(unbox a)} & \textcolor{sigc}{\code{(numV 0)}} \\
+\bottomrule
+\end{tabular}
+\end{center}
 
 \begin{pitfall}[\code{ex2} looks right]
-\code{(eval ex2)} is \code{(boxV (numV 1))}, exactly what a working \code{set-box!} would return, and \code{(unbox (set-box! (box 0) 7))} gives \code{(numV 7)}. The new contents are visible through the \emph{return value} of \code{set-box!}, never through the name of the box. That is functional update, like \code{cons} building a new list, not mutation. A test of mutation has to read the box again through another path afterwards, as \code{ex4} and \code{ex5} do.
+A test that only looks at what \code{set-box!} returns cannot detect Attempt~1's bug. \code{ex2}, \code{(let b (box 0) (set-box! b 1))}, gives \code{(boxV (numV 1))}: exactly what a working \code{set-box!} would return. Even \code{(unbox (set-box! (box 0) 7))} gives \code{(numV 7)}. Both read the new box that \code{set-box!} built and returned. That is functional update, like \code{cons} building a new list, not mutation. A test of mutation must change the box and then read it again \emph{through another path}: through its name, as \code{ex4} does, or through a closure, as \code{ex5} does.
 \end{pitfall}
 
-The same failure shows up whenever two parts of a program hold the same box. In \code{(let a (box 0) (let b a (begin (set-box! b 3) (unbox a))))}, \code{a} and \code{b} name one box, so the answer should be 3; Attempt 1 gives \code{(numV 0)}. A binding in the environment holds a \emph{copy} of a value, and values are immutable, so a box cannot be a value that contains its contents.
+\subsubsection{The root cause}
+All three failures come from the same two facts:
+\begin{enumerate}
+  \item A binding in the environment, including one saved in a closure, holds a \emph{copy} of a value.
+  \item Values are immutable.
+\end{enumerate}
+So if a box value contains its contents, every name and every closure has its own copy of the contents, and \code{set-box!} cannot reach the other copies.
 
 \begin{keypoint}[Mutation needs a level of indirection]
-For a change made through one reference to be seen through another, both must refer to a shared place that holds the contents, rather than contain the contents themselves. The box value must say \emph{where} its contents are, and the contents must be kept somewhere that every part of the evaluation can see and that can change over time.
+For a change made through one reference to be seen through another, both must point to a shared place that holds the contents, instead of containing the contents themselves. The box value must say \emph{where} its contents are. The contents must be kept somewhere that every part of the evaluation can see and that can change over time.
 \end{keypoint}
+
+The next section builds that shared place. A box value becomes an address, \code{(boxV l)}, and the contents live in a second table, the \emph{store}, from addresses to values. In \code{ex5}, the variable \code{a} and the copy saved in \code{f}'s closure then hold the same address, and a write to that address is seen through both.

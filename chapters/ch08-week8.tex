@@ -18,13 +18,21 @@ Further reading:
   \item \cite{TAPL} Section 5.2 (Programming in the Lambda-Calculus): Church booleans and numerals, and recursion, as in Recitation~8 (\Cref{sec:rec8}); optional.
 \end{itemize}
 
-Some constructs cannot be functions. A function call evaluates every argument first, once, so a function cannot skip an argument (\code{or}, \code{if}), repeat one (\code{while}), look at an argument's text (\code{assert}), or assign to the caller's variables (\code{swap}). A \emph{macro} can: it is a function from syntax to syntax that Racket runs before evaluation, rewriting each use into other code. This is the desugaring our interpreters have done all along (\code{let} into \code{lambda}, \code{rec} into boxes), now available to the programmer. Hygiene can also be broken on purpose, one name at a time. The recitation turns away from macros to the lambda calculus, a language with nothing but functions, and encodes booleans, numbers, and recursion in it. This chapter covers:
+A Racket function receives its arguments already evaluated, once each. Some constructs cannot work that way: \code{or} and \code{if} must skip an argument, a loop must evaluate its body many times, an assertion must print its argument's text, and \code{swap} must assign to the caller's variables. This chapter writes them as \emph{macros}: functions from program text to program text that Racket runs before the program starts.
+\begin{enumerate}
+  \item A function \code{or} evaluates both arguments before its body runs, so it cannot skip the second one. A macro rewrites \code{(my-or a b)} into \code{(if a \#t b)} before evaluation, which can.
+  \item Macros are written with \code{syntax-case}: a pattern takes the use apart, and a template builds the code that replaces it. A macro may use itself in its template, but only on smaller input, or expansion never ends.
+  \item Pasting the user's code into a template raises two questions: how often that code runs, and which binding each name refers to. Binding an argument once with \code{let} settles the first; Racket's \emph{hygienic} expander settles the second, by keeping the template's names and the user's names apart.
+  \item With these tools, \code{let}, \code{let*}, and \code{swap} become macros, and hygiene can be broken on purpose, one name at a time.
+  \item The recitation turns to the lambda calculus, a language with nothing but functions, and encodes booleans, numbers, and recursion in it.
+\end{enumerate}
+This chapter covers:
 \begin{itemize}
   \item \Cref{sec:orfun}: why \code{or} cannot be a function under call-by-value;
   \item \Cref{sec:myor}: \code{define-syntax}, \code{syntax-case}, syntax objects and \code{\#'} templates, with \code{my-or}, \code{my-if}, \code{define-syntax-rule}, and \code{unless};
   \item \Cref{sec:mywhile}: a recursive macro that never stops expanding, and a \code{while} loop that expands into a recursive function instead;
   \item \Cref{sec:myassert}: a macro that uses its argument both as code to run and as data to print;
-  \item \Cref{sec:multior}: ellipsis patterns, recursion that terminates by shrinking the arguments, and binding an argument once to avoid evaluating it twice;
+  \item \Cref{sec:multior}: ellipsis patterns, recursion that terminates because the arguments shrink, and binding an argument once to avoid evaluating it twice;
   \item \Cref{sec:hygiene}: variable capture, hygienic expansion, and hygiene as lexical scope for macros;
   \item \Cref{sec:literals}: keywords in patterns with the literal list;
   \item \Cref{sec:mylet}: \code{let}, \code{let*}, and multi-binding \code{let} as macros into \code{lambda};

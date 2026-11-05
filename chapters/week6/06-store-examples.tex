@@ -1,0 +1,233 @@
+\section{Worked Examples: Store and Scope}
+\label{sec:storeexamples}
+
+None of the examples in this section are in the lecture code. They test the two rules of \Cref{sec:storeboxes}: the store is threaded through every step and returned in the \tyname{Result}, while the environment is only passed down and is never returned. Some of them use constructs that the lecture~6 language does not have, such as booleans, \code{if}, \code{equal?}, and \code{pair}/\code{fst}/\code{snd}. Their clauses thread the store exactly as \code{plusC} does (\Cref{sec:storepass}).
+
+\subsection{\texttt{if} Must Evaluate One Branch Only}
+
+\emph{Problem.} \code{(if guard e1 e2)} evaluates the guard, and then exactly one branch. The clause below picks the right \emph{result}, but it evaluates both branches first:
+\begin{lstlisting}
+    [ifC (guard e1 e2)
+         (let* ([rguard (eval-env env sto guard)]
+                [re1 (eval-env env (res-s rguard) e1)]       ; always runs
+                [re2 (eval-env env (res-s rguard) e2)])      ; always runs
+           (cond
+             [(equal? (res-v rguard) (boolV #t)) re1]
+             [(equal? (res-v rguard) (boolV #f)) re2]
+             [else (error 'eval-env "guard non-bool")]))]
+\end{lstlisting}
+The store is threaded correctly. Both branches start in the store after the guard, and the clause returns the chosen branch's whole \tyname{Result}, store included. The bug is in \emph{when} things run. \code{let*} evaluates all its right-hand sides before it enters its body, so \code{re1} and \code{re2} are both computed before \code{cond} chooses between them. Writing \code{let} instead changes nothing, because it also evaluates every right-hand side first. A pure interpreter without a store would have the same bug. It is the \code{my-if} problem of \Cref{sec:myor}, where a conditional written as a function received both branches already evaluated, now inside the interpreter.
+
+\emph{Code.} Evaluate the guard, and then evaluate only the branch it selects:
+\begin{lstlisting}
+    [ifC (guard e1 e2)
+         (type-case Result (eval-env env sto guard)
+           [res (v sto1)
+                (type-case Value v
+                  [boolV (b) (if b
+                                 (eval-env env sto1 e1)
+                                 (eval-env env sto1 e2))]
+                  [else (error 'eval-env "guard non-bool")])])]
+\end{lstlisting}
+
+\subsubsection{When the bug shows} If the branch that was not chosen finishes normally, its value and its store are both thrown away, and the answer is the same as with the correct clause. That is why simple tests pass:
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright}p{0.42\textwidth}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+program & expected & with the \code{let*} clause \\
+\midrule
+\code{(if \#t (+ 1 1) (+ 2 2))} & 2 & 2 \\
+\code{(if \#t 1 (lambda x (+ x z)))} & 1 & 1: evaluating a \code{lambda} only builds a closure, so the unbound \code{z} is never looked up \\
+\code{(if \#t 1 (+ 1 (lambda x x)))} & 1 & \textcolor{sigc}{error}: the closure is an operand of \code{+}, and \code{numV-n} fails on it \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The bug is visible in three situations:
+\begin{itemize}
+  \item \emph{The other branch fails.} The error stops the program before \code{cond} is reached, as in the third row.
+  \item \emph{The other branch does not terminate.} This happens to every recursive function. At the base case the guard is true, but the recursive branch is still evaluated: \code{(fact 0)} evaluates \code{(fact -1)}, which evaluates \code{(fact -2)}, and so on. No recursive function returns.
+  \item \emph{The other branch has an effect outside the store.} The effect is not undone when the branch's store is thrown away. For example, \code{(if \#t 1 (box 0))} gives 1, but \code{new-loc}'s counter has advanced, so the next box gets a different location.
+\end{itemize}
+The quickest tests are a failing branch, such as the third row, or any recursive function.
+
+\begin{remark}
+If \code{if} had to be an ordinary function, the caller could delay the branches by hand. With each branch wrapped in a \code{lambda} of no arguments, a \emph{thunk}, as in \code{(my-if guard (lambda () e1) (lambda () e2))}, evaluating the arguments only builds two closures. The chosen one is then called, and only its body runs.
+\end{remark}
+
+\subsubsection{A second bug: the branch in the old store} This clause evaluates only one branch, but gives it the wrong store:
+\begin{lstlisting}
+    [ifC (guard e1 e2)
+         (type-case Result (eval-env env sto guard)
+           [res (vguard sto1)
+                (if (equal? vguard (boolV #t))
+                    (eval-env env sto e1)            ; should be sto1
+                    (eval-env env sto e2))])]        ; should be sto1
+\end{lstlisting}
+Take \code{b} bound to \code{(box 0)}:
+\begin{lstlisting}
+(if (begin (set-box! b 1) #t) (unbox b) 2)           ; expected 1, gives 0
+\end{lstlisting}
+The branch cannot see the guard's write. Worse, the clause returns the branch's store, which grew from \code{sto}, so the write is lost for the rest of the program as well. This is slip~1 of the pitfall in \Cref{sec:storepass}. Week~7 meets the same clause with \code{if0} (\Cref{sec:recboxes}). The clause also has a smaller bug. It tests only for \code{(boolV \#t)}, so a guard such as \code{(numV 5)} silently takes the else branch instead of reporting ``guard non-bool''.
+
+\subsection{\texttt{begin} in the Wrong Store}
+
+\emph{Problem.} \code{(begin e1 e2)} drops \code{e1}'s value, so \code{e1} is there only for its effect on the store. A \code{seqC} clause that drops \code{e1}'s \emph{store} as well makes \code{e1} useless:
+\begin{lstlisting}
+    [seqC (e1 e2)
+          (type-case Result (eval-env env sto e1)
+            [res (v1 sto1)
+                 (eval-env env sto e2)])]                 ; should be sto1
+\end{lstlisting}
+With \code{b} bound to \code{(box 0)}, \code{(begin (set-box! b 1) (+ (unbox b) (unbox b)))} should give 2. This clause gives 0, and the write is lost after the \code{begin} too. Not using \code{v1} is correct; not using \code{sto1} is the bug.
+
+A binary \code{seqC} is enough for a \code{begin} of any length. \code{(begin e1 e2 e3)} can be parsed as \code{(seqC e1 (seqC e2 e3))}, and if each \code{seqC} threads the store, so does the whole chain:
+\begin{center}
+\code{sto} $\xrightarrow{e_1}$ \code{sto1} $\xrightarrow{e_2}$ \code{sto2} $\xrightarrow{e_3}$ \code{sto3}
+\end{center}
+The \code{begin} returns the value of \code{e3} together with \code{sto3}, which holds the effects of all three.
+
+\begin{remark}[\code{begin} in Racket]
+\code{(begin e1 ... en)} evaluates left to right and returns the value of \code{en}. An empty \code{(begin)} in an expression position is a syntax error, since there is no last value to return. The bodies of \code{lambda}, \code{let}, and \code{define}, and the clauses of \code{cond}, contain an implicit \code{begin}. The branches of \code{if} do not, so two expressions in a branch need an explicit \code{begin}. \code{begin0} also evaluates in order, but returns the value of the \emph{first} expression.
+\end{remark}
+
+\subsection{Aliasing}
+
+\emph{Problem.} The two functions below perform the same writes and reads, grouped differently. Do they always give the same answer?
+\begin{lstlisting}
+;; f1: write both, then read both
+(lambda p
+  (let b1 (fst p)
+    (let b2 (snd p)
+      (begin (set-box! b1 1)
+             (begin (set-box! b2 2)
+                    (+ (unbox b1) (unbox b2)))))))
+
+;; f2: each read right after its own write
+(lambda p
+  (let b1 (fst p)
+    (let b2 (snd p)
+      (+ (begin (set-box! b1 1) (unbox b1))
+         (begin (set-box! b2 2) (unbox b2))))))
+\end{lstlisting}
+The answer depends on what the caller passes:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+argument & \code{f1} & \code{f2} \\
+\midrule
+\code{(pair (box 0) (box 0))}: two different boxes & 3 & 3 \\
+\code{(pair b b)}: the same box twice & \textcolor{sigc}{4} & 3 \\
+\bottomrule
+\end{tabular}
+\end{center}
+With one box, \code{b1} and \code{b2} are two names for the same location. In \code{f1}, the second write replaces the first before either read, so both reads give 2. In \code{f2}, each read comes right after its own write, with no other write in between, so the answer is $1 + 2 = 3$ with or without aliasing.
+\begin{itemize}
+  \item Once there is mutation and aliasing, regrouping code is no longer always safe. Whether \code{b1} and \code{b2} are related cannot be seen in the function body; it depends on the caller. Recitation~6 shows the same effect with tables (\Cref{sec:rec6-vs}).
+  \item Tests of store-related code should include aliased arguments. Two distinct boxes cannot tell \code{f1} from \code{f2}.
+  \item \code{f2} also depends on \code{+} threading the store: its right operand must run in the store left by the left operand.
+\end{itemize}
+
+\subsection{Private State in a Closure}
+
+\emph{Problem.} A counter needs state that survives from one call to the next. Where should the box go, and who else can reach it?
+
+\subsubsection{The box inside} The box is created by an inner \code{let}, whose body is the function:
+\begin{lstlisting}
+(let f (let b (box 0)
+         (lambda x (begin (set-box! b (+ 1 (unbox b)))
+                          (unbox b))))
+  (begin e
+         (f 0)))
+\end{lstlisting}
+Each call of \code{f} adds 1 to the box and returns the new contents. The parameter \code{x} is unused; it is there because a \code{lambda} in our language takes exactly one argument.
+
+\emph{Walkthrough.} In a fresh session, so that the box takes location 0:
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+step & what happens \\
+\midrule
+1 & \code{(box 0)} takes location 0; the store is \code{[0:0]}, and the inner \code{let} binds \code{b = (boxV 0)} \\
+2 & the \code{lambda} is evaluated; its closure saves \code{[b = (boxV 0)]} \\
+3 & the inner \code{let} returns the closure; its environment is gone, but location 0 is still in the store, and the closure still holds \code{b = (boxV 0)} \\
+4 & the outer \code{let} binds \code{f} and evaluates \code{(begin e (f 0))} in \code{[f = }closure\code{]} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\code{e} cannot mention \code{b}. The whole inner \code{let} is only the right-hand side of the outer one, so the scope of \code{b} is the inner body, the \code{lambda}. \code{e} is in the outer body, where only \code{f} is bound. In the interpreter, the environment that the inner \code{let} built was saved in the closure and nowhere else, since \code{eval-env} never returns an environment. The only way for \code{e} to change location 0 is to call \code{f}. If \code{e} calls \code{f} $k$ times, the final \code{(f 0)} returns $k + 1$. This is encapsulation by closure.
+\begin{itemize}
+  \item \code{(box 0)} is outside the \code{lambda}, so it runs once, when \code{f} is defined, and every call shares location 0. Moved inside the \code{lambda}, it would run at every call, and \code{f} would always return 1. This is the rule for \code{new-loc} in \Cref{sec:freshloc}.
+  \item The calls inside \code{e} reach the final \code{(f 0)} only because \code{seqC} threads the store.
+\end{itemize}
+
+\subsubsection{The box outside} Move the box to the outer level:
+\begin{lstlisting}
+(let b (box 0)
+  (let f (lambda x (begin (set-box! b (+ 1 (unbox b)))
+                          (unbox b)))
+    (begin e
+           (f 0))))
+\end{lstlisting}
+\code{f} behaves as before, but now \code{e} can see \code{b}, and can change location 0 without going through \code{f}:
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\code{e} & final \code{(f 0)} \\
+\midrule
+\code{(set-box! b 41)} & 42 \\
+\code{(set-box! b -1)} & 0 \\
+\code{(set-box! b \#t)} & \textcolor{sigc}{error}: \code{+} on a non-number \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsubsection{Under dynamic scope} Suppose the call rule ran the body in the caller's environment instead of the closure's (\Cref{sec:dynscope}). With the box inside, the final \code{(f 0)} fails: its body runs in \code{[f = }closure\code{]} plus \code{x}, where \code{b} is not bound. With the box outside, the final call finds the outer \code{b} at the call site, so the answer is the same as under lexical scope. The two rules differ only when \code{f} is called where another \code{b} is visible, as in
+\begin{lstlisting}
+e = (let b (box 100) (f 0))
+\end{lstlisting}
+The outer \code{(box 0)} is at location 0 and \code{(box 100)} is at location 1.
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+& the call inside \code{e} & the final \code{(f 0)} \\
+\midrule
+lexical & \code{b} is the closure's, location 0: $0 \to 1$ & location 0: $1 \to 2$, returns 2 \\
+dynamic & \code{b} is the caller's, location 1: $100 \to 101$ & location 0: $0 \to 1$, returns 1 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{keypoint}[The scope of state]
+Who can change a box is decided by who can name it. A box bound where only a closure can see it is private to that closure. A box bound further out can be changed by all code in the scope of its name.
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+& box inside & box outside \\
+\midrule
+can \code{e} change the count directly? & no, only by calling \code{f} & yes \\
+possible results of the final \code{(f 0)} & $k + 1$ & any value, or an error \\
+under dynamic scope & error & same as lexical for the final call \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{keypoint}
+Week~7 builds objects from this idea, with private and shared state (\Cref{sec:objects}).
+
+\begin{remark}[Closures and lexical scope are not the same thing]
+Lexical scope is a rule about meaning; a closure is one way to implement it. In an environment interpreter where functions are values, a function can be called far from where it was defined, so it must carry its defining environment along, and the closure is the standard way to do that. But the two can come apart:
+\begin{itemize}
+  \item A substitution interpreter (week~4) is lexically scoped without closures: the argument is substituted into the body at the call.
+  \item C has no nested functions, so the free names of a function body can only be globals, at fixed addresses. A function pointer needs no environment.
+  \item Conversely, an interpreter with \code{closV} is still dynamically scoped if the call rule ignores the saved environment. The two rules differ in a single argument of the call:
+\begin{lstlisting}
+;; lexical: the body runs in the closure's environment
+(eval-env (extend-env (bind (closV-x v1) v2) (closV-env v1)) sto2 (closV-e v1))
+;; dynamic: the body runs in the caller's environment
+(eval-env (extend-env (bind (closV-x v1) v2) env) sto2 (closV-e v1))
+\end{lstlisting}
+\end{itemize}
+\end{remark}
+
+\begin{beyond}[Where dynamic scope is used]
+Dynamic scope suits settings that should change ``for the duration of this call'', such as the current output port or a logging level. Early Lisps used it by default, as Emacs Lisp still does unless lexical binding is turned on; variables in Bash, and Perl's \code{local}, are dynamically scoped too. Racket is lexically scoped, but its \code{parameterize} gives controlled dynamic binding for values declared as parameters. The usual design is lexical scope by default, with dynamic binding used explicitly where it is needed.
+\end{beyond}

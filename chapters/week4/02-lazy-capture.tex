@@ -1,20 +1,34 @@
 \section{Lazy Substitution and Variable Capture}
 \label{sec:lazy}
 
+The eager \code{let} of \Cref{sec:letsubst} always evaluates \code{e1}, even when the body never uses the name. In \code{(let x (+ 5 6) 10)}, the sum \code{(+ 5 6)} is computed and then thrown away. This section tries the other order, substituting \code{e1} \emph{before} evaluating it, and finds that it breaks a basic rule: the names of bound variables should not matter.
+
 \subsection{Lazy Substitution}
 
-There is another way to implement \code{let}: do not evaluate \code{e1} first. Instead, substitute the unevaluated tree into the body. It is then evaluated each time the body uses it.
-\begin{lstlisting}[style=repl]
-(let x (+ 1 1) (+ x 2))
-eager:  ---> (let x 2 (+ x 2))  ---> (+ 2 2)  ---> 4
-lazy:   ---> (+ (+ 1 1) 2)                    ---> 4
-\end{lstlisting}
-\code{subst-lazy} is almost the same as \code{subst-eager}. The only difference is that \code{v} is now an \tyname{ArithE}, namely the unevaluated \code{e1}. Since it is already a tree, it goes into the body as is, with no \code{numC} wrapping:
+\emph{Idea.} Do not evaluate \code{e1} first. Substitute the unevaluated tree \code{e1} into the body; it is then evaluated wherever the body uses it. This is called a \emph{lazy} \code{let}.
+
+\emph{Example.} \code{(let x (+ 1 1) (+ x 2))}, expected 4, both ways:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+\toprule
+step & expression & what happens \\
+\midrule
+eager 1 & \code{(let x (+ 1 1) (+ x 2))} & evaluate \code{e1}: 2 \\
+eager 2 & \code{\subst{(+ x 2)}{2}{x}} $=$ \code{(+ 2 2)} & substitute the number \\
+eager 3 & \code{4} & \\
+\midrule
+lazy 1 & \code{\subst{(+ x 2)}{(+ 1 1)}{x}} $=$ \code{(+ (+ 1 1) 2)} & substitute the unevaluated tree \\
+lazy 2 & \code{4} & \code{(+ 1 1)} is evaluated inside the body \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\emph{Code.} Compared with \code{subst-eager} of \Cref{sec:letsubst}: \code{v} is now an \tyname{ArithE}, the unevaluated \code{e1}, so the \code{idC} case returns it as is, with no \code{numC} wrapping. \code{eval-lazy} differs from \code{eval-eager} only in its \code{letC} line, which no longer evaluates \code{e1}.
 \begin{lstlisting}
-(define (subst-lazy (v : ArithE) (x : symbol) (e : ArithE)) : ArithE
+(define (subst-lazy (v : ArithE) (x : symbol) (e : ArithE)) : ArithE  ;; CHANGED: v
   (type-case ArithE e
     [numC (n) e]
-    [idC (y) (if (equal? x y) v e)]
+    [idC (y) (if (equal? x y) v e)]                          ;; CHANGED: v, not (numC v)
     [plusC (e1 e2) (plusC (subst-lazy v x e1) (subst-lazy v x e2))]
     [timesC (e1 e2) (timesC (subst-lazy v x e1) (subst-lazy v x e2))]
     [letC (y e1 e2)
@@ -28,56 +42,48 @@ lazy:   ---> (+ (+ 1 1) 2)                    ---> 4
     [idC (x) (error 'eval "unbound variable")]
     [plusC (e1 e2) (+ (eval-lazy e1) (eval-lazy e2))]
     [timesC (e1 e2) (* (eval-lazy e1) (eval-lazy e2))]
-    [letC (y e1 e2) (eval-lazy (subst-lazy e1 y e2))]))
+    [letC (y e1 e2) (eval-lazy (subst-lazy e1 y e2))]))     ;; CHANGED: e1 unevaluated
 \end{lstlisting}
-
-\begin{pitfall}[Mixing evaluators]
-Every recursive call in \code{eval-lazy} must be to \code{eval-lazy}. Suppose one of them called \code{eval-eager} instead. The type checker would not complain, because both functions return a number. But inner \code{let}s would then silently become eager.
-\end{pitfall}
+(\code{numC (n) e} and \code{numC (n) (numC n)} build the same node; the two functions just happen to be written differently.)
 
 \subsection{Is Lazy More Efficient?}
 
-It is when \code{x} is unused, because then \code{e1} is never evaluated.
-\begin{lstlisting}[style=repl]
-(let x (+ 5 6) 10)
-eager:  (let x 11 10) ---> 10      (+ 5 6) computed once, for nothing
-lazy:   10                         (+ 5 6) never computed
-\end{lstlisting}
-This also changes which programs fail. If the language had \code{/}, then \code{(let x (/ 5 0) 10)} would not be an error in the lazy version. The same goes for an unbound name in \code{e1}: \code{(let x (+ y y) 10)} is an error eagerly, but 10 lazily.
-
-When \code{x} is used more than once, lazy is \emph{less} efficient. The reason is that \code{e1} is recomputed at every use:
-\begin{lstlisting}[style=repl]
-(let x (+ 5 6) (+ (+ x x) x))
-eager:  (+ 5 6) once     ---> (+ (+ 11 11) 11)
-lazy:   (+ 5 6) 3 times  ---> (+ (+ (+ 5 6) (+ 5 6)) (+ 5 6))
-\end{lstlisting}
-
-\subsection{Where Eager and Lazy Differ}
-
+It depends on how often the body uses the name:
 \begin{center}
-\begin{tabular}{@{}lll@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright}p{0.3\linewidth}>{\raggedright}X>{\raggedright\arraybackslash}X@{}}
 \toprule
 program & eager & lazy \\
 \midrule
-\code{(let x (+ y y) 10)} & \code{unbound variable} & \code{10} \\
-\code{(let y x (let x 2 y))} & \code{unbound variable} & \code{2} \\
+\code{(let x (+ 5 6) 10)}, \code{x} unused & \code{(+ 5 6)} computed once, for nothing; result 10 & \code{(+ 5 6)} never computed; result 10 \\
+\code{(let x (+ 5 6) (+ (+ x x) x))}, \code{x} used 3 times & \code{(+ 5 6)} computed once: \code{(+ (+ 11 11) 11)} & \code{(+ 5 6)} computed 3 times: \code{(+ (+ (+ 5 6) (+ 5 6)) (+ 5 6))} \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{center}
-The first difference is harmless. Since \code{x} is unused, the lazy version never evaluates \code{e1}, so it never notices the unbound \code{y}. The second difference, however, is a real bug.
+Both give 10 and 33. So lazy wins when the name is unused and loses when it is used more than once.
+
+Laziness also changes which programs fail. In \code{(let x (+ y y) 10)}, the name \code{y} is unbound. The eager \code{let} evaluates \code{(+ y y)} and reports \code{unbound variable}; the lazy one never looks at it and returns 10. (Likewise, if the language had division, \code{(let x (/ 5 0) 10)} would not be an error under the lazy \code{let}.) This difference is harmless. The next one is not.
 
 \subsection{Variable Capture}
 
-\begin{lstlisting}[style=repl]
-(let x y (let y 2 (+ x y)))
-lazy:
----> (let y 2 (+ y y))        the free y is captured by the inner let
----> (+ 2 2)
----> 4
+\emph{Problem.} A name is \emph{free} in an expression if no \code{let} in that expression binds it; the \code{y} in the expression \code{y} is free. The lazy \code{let} substitutes whole expressions, and these may contain free names. Substitution can move such a name underneath an inner \code{let} of the same name:
+\begin{lstlisting}
+(let x y (let y 2 (+ x y)))          ; expected: unbound variable
 \end{lstlisting}
-The outer \code{y} is free, because nothing binds it. So the correct answer is an error. Racket agrees: the same program in \code{\#lang racket} is rejected with \code{y: unbound identifier} before it runs.
+Nothing binds the first \code{y}, so the right answer is an error. Racket agrees: the same program in \code{\#lang racket} is rejected with \code{y: unbound identifier} before it runs.
 
-What went wrong? Lazy substitution moved that free \code{y} underneath \code{(let y 2 ...)}. There, it now refers to the inner \code{y} (\Cref{fig:capture}).
+\emph{Walkthrough.} \code{eval-lazy} gives 4 instead:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+\toprule
+step & expression & what happens \\
+\midrule
+1 & \code{\subst{(let y 2 (+ x y))}{y}{x}} $=$ \code{(let y 2 (+ y y))} & outer \code{letC}: substitute the tree \code{y} for \code{x}; the inner \code{let} binds \code{y}, not \code{x}, so the body is substituted \\
+2 & \code{\subst{(+ y y)}{2}{y}} $=$ \code{(+ 2 2)} & inner \code{letC}: both \code{y}'s are replaced, including the one that came from outside \\
+3 & \textcolor{sigc}{\code{4}} & wrong \\
+\bottomrule
+\end{tabularx}
+\end{center}
+In step~1 the free \code{y} lands inside \code{(let y 2 ...)}, and there it refers to the inner binder (\Cref{fig:capture}). We say the inner \code{let} has \emph{captured} it.
 
 \begin{figure}[htbp]
 \centering
@@ -101,17 +107,39 @@ What went wrong? Lazy substitution moved that free \code{y} underneath \code{(le
 \label{fig:capture}
 \end{figure}
 
-To see that this is a bug, rename the inner \code{y} to \code{z} and run the program again:
-\begin{lstlisting}[style=repl]
-(let x y (let z 2 (+ x z)))
-lazy:
----> (let z 2 (+ y z))
----> (+ y 2)
----> eval: unbound variable
+To see that 4 is a bug, rename the inner \code{y} to \code{z}. This should not change the meaning, since \code{z} plays exactly the role \code{y} played:
+\begin{lstlisting}
+(let x y (let z 2 (+ x z)))          ; expected: unbound variable
 \end{lstlisting}
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+\toprule
+step & expression & what happens \\
+\midrule
+1 & \code{\subst{(let z 2 (+ x z))}{y}{x}} $=$ \code{(let z 2 (+ y z))} & outer \code{letC} \\
+2 & \code{\subst{(+ y z)}{2}{z}} $=$ \code{(+ y 2)} & inner \code{letC}: only \code{z} is replaced \\
+3 & \code{eval: unbound variable} & the free \code{y} reaches the \code{idC} case \\
+\bottomrule
+\end{tabularx}
+\end{center}
 
 \begin{keypoint}[Names of bound variables should not matter]
-The two programs differ only in renaming the inner \code{y} to \code{z}, so they must mean the same thing. Yet lazy substitution gives 4 for one and an error for the other. This bug is called \emph{variable capture}, and a substitution that can cause it is called \emph{capturing}.
+\code{(let x y (let y 2 (+ x y)))} and \code{(let x y (let z 2 (+ x z)))} differ only in the name of the inner binder, so they must mean the same thing. The lazy \code{let} gives 4 for the first and an error for the second. This bug is called \emph{variable capture}: a substitution moves a free name under a binder of the same name, which then binds it. A substitution that can do this is called \emph{capturing}.
 \end{keypoint}
 
-\code{eval-eager} does not have this problem. It only ever substitutes numbers, and a number contains no names that could be captured. Lazy substitution is different: it substitutes whole expressions, and those can contain free variables. (Once values can be functions, eager evaluation substitutes code too, and capture comes back; see \Cref{sec:eagerapp}.)
+The eager \code{let} cannot capture. It substitutes only numbers, and a number contains no names. A related program shows the same contrast:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+program & \code{eval-eager} & \code{eval-lazy} \\
+\midrule
+\code{(let x (+ y y) 10)} & \code{unbound variable} & \code{10} (harmless: \code{x} unused) \\
+\code{(let y x (let x 2 y))} & \code{unbound variable} & \textcolor{sigc}{\code{2}} (the free \code{x} is captured) \\
+\bottomrule
+\end{tabular}
+\end{center}
+Once values can be functions, the eager interpreter substitutes code too, and capture comes back (\Cref{sec:eagerapp}, eager application).
+
+\begin{codenote}
+The names \code{subst-lazy} and \code{eval-lazy} are from \code{lec4.rkt}. The posted \code{lec4a.rkt} keeps this capturing substitution only as commented-out code, named \code{subst}, with the comment that free variables of the substituted expression ``can become bound when substituted in; these variables are said to be `captured'\,''. Its live \code{subst} is the fixed version of \Cref{sec:capavoid}. Both programs of the Key Point are \code{lec4a.rkt}'s; the efficiency table and the last table are tests in \code{lec4.rkt}.
+\end{codenote}

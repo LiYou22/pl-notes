@@ -1,33 +1,9 @@
 \section{A Loop: \texttt{my-while}}
 \label{sec:mywhile}
 
-\code{(my-while test body)} should evaluate \code{body} again and again as long as \code{test} is true. Like \code{or}, it cannot be a function: \code{test} and \code{body} must be evaluated many times, and a function receives each argument once, already evaluated.
+\emph{Problem.} \code{(my-while test body)} should evaluate \code{body} again and again, as long as \code{test} is true. A function cannot do this: it receives each argument once, already evaluated, but a loop must evaluate \code{test} and \code{body} once per iteration.
 
-\subsection{A Macro That Never Stops Expanding}
-
-The first attempt mirrors the definition of a while loop: if the test holds, run the body and then the whole loop again.
-\begin{lstlisting}
-(define-syntax-rule (my-while test body)
-  (cond [test (begin body (my-while test body))] [else (void)]))
-\end{lstlisting}
-The definition itself is accepted. The problem appears at the first use. The expander replaces \code{(my-while test body)} by the template, and the template contains \code{(my-while test body)} again, which the expander must also replace, and so on. Expansion happens before the program runs, so \code{test} has no value yet and nothing can stop the unfolding: expansion never terminates, and the program never starts.
-
-\begin{keypoint}
-A macro that uses itself in its template must make the recursive use \emph{smaller} (fewer arguments, a shorter list), so that expansion reaches a base case. Repetition that depends on run-time values, such as a loop condition, cannot be done by expansion. It has to be done by run-time code that the macro generates.
-\end{keypoint}
-
-\subsection{Generating a Recursive Function}
-
-The fix moves the recursion from expansion time to run time. The macro expands, once, into a recursive function and a call to it:
-\begin{lstlisting}
-(define-syntax-rule (my-while test body)
-  (begin (define (loop)
-           (if test (begin body (loop)) (void)))
-         (loop)))
-\end{lstlisting}
-Here \code{(loop)} inside the template is an ordinary function call, not a macro use, so the expander leaves it alone. At run time, each call of \code{loop} evaluates \code{test} afresh; if it is true, it runs \code{body} and calls \code{loop} again, and if it is false, it returns \code{(void)}. The \code{test} and \code{body} expressions are pasted into the body of \code{loop}, which is exactly what makes them run once per iteration.
-
-Using it:
+\emph{Example.} The lecture's test loop counts a box from 0 to 3:
 \begin{lstlisting}
 (define b (box 0))
 
@@ -35,8 +11,66 @@ Using it:
           (begin (print "Hello!")
                  (set-box! b (+ 1 (unbox b)))))
 \end{lstlisting}
-This prints \code{"Hello!"} three times, and \code{b} ends up holding 3.
+It should print \code{"Hello!"} three times (as \code{"Hello!""Hello!""Hello!"}, since \code{print} adds no newline) and leave 3 in \code{b}.
 
-\begin{remark}
-The template defines a function named \code{loop}, and the user's \code{test} or \code{body} might mention a \code{loop} of their own. By hygiene (\Cref{sec:hygiene}), the \code{loop} written in the template and a \code{loop} written by the user are different variables, so the macro's helper cannot capture the user's name.
-\end{remark}
+\subsection{Attempt: A Macro That Never Stops Expanding}
+
+\emph{Idea.} Copy the definition of a while loop: if the test holds, run the body and then the whole loop again.
+\begin{lstlisting}
+(define-syntax-rule (my-while test body)
+  (cond [test (begin body (my-while test body))] [else (void)]))
+\end{lstlisting}
+The definition is accepted. The problem appears at the first use, because the template contains a use of \code{my-while}, which the expander must expand too. Writing \code{T} and \code{B} for the test and the body of the example, and showing only the \code{my-while} steps:
+\begin{lstlisting}[style=repl]
+(my-while T B)
+---> (cond [T (begin B (my-while T B))] [else (void)])
+---> (cond [T (begin B (cond [T (begin B (my-while T B))] [else (void)]))]
+           [else (void)])
+---> ...
+\end{lstlisting}
+Every step replaces one \code{(my-while T B)} by a template that contains a new \code{(my-while T B)} with the same arguments. So the number of macro uses never drops to zero. Expansion happens before the program runs, so \code{T} has no value yet that could stop the unfolding. Expansion never ends, and the program never starts.
+
+\begin{keypoint}
+A macro whose template uses the macro again must make the recursive use \emph{smaller} (fewer arguments, a shorter list), so that expansion reaches a case without a recursive use. Repetition that depends on run-time values, such as a loop test, cannot be done by expansion. It must be done by run-time code that the macro generates.
+\end{keypoint}
+
+\subsection{Fix: Generate a Recursive Function}
+
+\emph{Idea.} Move the recursion from expansion time to run time. The macro expands, once, into the definition of a recursive function \code{loop} and a call to it. Compared with the attempt, the template is new; the pattern is the same:
+\begin{lstlisting}
+(define-syntax-rule (my-while test body)
+  (begin (define (loop)                              ;; NEW
+           (if test (begin body (loop)) (void)))
+         (loop)))
+\end{lstlisting}
+The \code{(loop)} inside the template is an ordinary function call, not a macro use, so the expander does not unfold it. The user's \code{test} and \code{body} are pasted into the body of \code{loop}, and that is what makes them run once per call.
+
+\subsubsection{Walkthrough} The example expands once, into
+\begin{lstlisting}
+(begin (define (loop)
+         (if (< (unbox b) 3)
+             (begin (begin (print "Hello!")
+                           (set-box! b (+ 1 (unbox b))))
+                    (loop))
+             (void)))
+       (loop))
+\end{lstlisting}
+and then runs:
+\begin{center}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+call & \code{(unbox b)} & test & prints & \code{b} holds afterwards \\
+\midrule
+1st \code{(loop)} & 0 & \code{\#t} & \code{"Hello!"} & 1 \\
+2nd \code{(loop)} & 1 & \code{\#t} & \code{"Hello!"} & 2 \\
+3rd \code{(loop)} & 2 & \code{\#t} & \code{"Hello!"} & 3 \\
+4th \code{(loop)} & 3 & \code{\#f} & --- & 3; returns \code{(void)} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The template introduces the name \code{loop}, which the user never wrote. If the user's \code{test} or \code{body} mentions a \code{loop} of their own, the two do not get mixed up; \Cref{sec:hygiene} (hygiene) explains why.
+
+\begin{codenote}
+In the posted \code{lecture08.rkt}, the non-terminating attempt and the test loop are commented out. The live-coded \code{lec8-macros.rkt} runs the test loop.
+\end{codenote}

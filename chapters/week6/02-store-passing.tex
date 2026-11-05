@@ -1,14 +1,30 @@
 \section{Store-Passing Style}
 \label{sec:storepass}
 
+Attempt~1 (\Cref{sec:stateboxes}) put a box's contents directly inside the box value. Every name and every closure then held its own copy of the contents, so \code{set-box!} could not change what the others saw. For example,
+\begin{lstlisting}
+(let a (box 1)                       ; ex5
+  (let f (lambda x (+ x (unbox a)))
+    (begin (set-box! a 2) (f 10))))
+\end{lstlisting}
+should give 12, because \code{f} must see the new contents 2, but Attempt~1 gave 11. This section builds the fix, the \emph{store-passing interpreter}: a second table that holds the contents of all boxes, passed through the whole evaluation. It covers the table itself, how \code{eval-env} passes it along, how new boxes get addresses, and how the existing clauses change. The box clauses themselves come in \Cref{sec:storeboxes}.
+
+The code follows the interpreter written in lecture; the posted \code{lecture6c.rkt} has the same design.
+
 \subsection{Locations and the Store}
 
-The indirection is a second table. A box value no longer contains its contents; it contains a \emph{location}, a number that names a cell in a table called the \emph{store}.
+\emph{Idea.} A box value no longer contains its contents. It contains an address, and the contents live in a table from addresses to values.
 
 \begin{definition}[Location, store]
-A \emph{location} is an address, here a number. The \emph{store} maps locations to values. A box value is a location; its contents are whatever the store currently maps that location to.
+A \emph{location} is an address, here a number. The \emph{store} is a table that maps locations to values. A box value is \code{(boxV l)} for a location \code{l}; its contents are whatever the store currently maps \code{l} to.
 \end{definition}
-So a name now goes through up to two tables: the environment maps the name to a value, and if that value is a box, the store maps the box's location to its contents. The code for the store copies the code for the environment (\Cref{sec:env}) line for line:
+
+For example, after \code{(let a (box 1) ...)}, the environment maps \code{a} to \code{(boxV 0)}, and the store maps location 0 to \code{(numV 1)}. (Locations are handed out in order 0, 1, 2, \ldots{} by a function \code{new-loc}, \Cref{sec:freshloc}, so the first box gets 0.) Looking up a box's contents now goes through two tables:
+\begin{center}
+\code{a} $\xrightarrow{\text{environment}}$ \code{(boxV 0)} \qquad location \code{0} $\xrightarrow{\text{store}}$ \code{(numV 1)}
+\end{center}
+
+The code for the store is a copy of the code for the environment of week~5 (\Cref{sec:env}, a list of \code{(bind name val)} entries searched from the front), with names replaced by locations. Each entry of the store is a \tyname{Storage}, built with the constructor \code{cell}:
 \begin{lstlisting}
 (define-type-alias Location number)
 
@@ -39,21 +55,37 @@ look up & \code{lookup}, newest first & \code{fetch}, newest first \\
 \bottomrule
 \end{tabular}
 \end{center}
-\code{fetch} is \code{lookup} with the names changed. Writing to a location does not remove its old cell: \code{override-store} puts a new cell for the same location on the front, and \code{fetch} stops at the first match. The latest write wins in the same way that the innermost binding wins in \code{lookup} (\Cref{fig:envstack}), with shadowing in time instead of shadowing in the program text.
+
+Writing to a location does not remove its old cell. \code{override-store} puts a new cell for the same location on the front, and \code{fetch} stops at the first match. We write stores as lists, newest first, with \code{l:v} short for \code{(cell l v)}:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+operation & store afterwards (newest first) & \code{(fetch 0 sto)} \\
+\midrule
+create a box holding 1 at location 0 & \code{[0:1]} & 1 \\
+write 2 to location 0 & \code{[0:2, 0:1]} & 2 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The latest write wins, just as the innermost binding wins in \code{lookup}.
 
 \subsection{Results Carry the Store}
 
-A box value is now a location:
+\emph{Problem.} The store changes during evaluation. In
+\begin{lstlisting}
+(begin (set-box! b 5) (unbox b))
+\end{lstlisting}
+the first part changes the store, and the second part must see that change. So the store cannot be one fixed argument handed to everyone. Each step must receive the store left by the step before.
+
+\emph{Idea.} \code{eval-env} takes the current store as an extra argument, and returns two things: the value, and the store as it is \emph{after} the evaluation.
 \begin{lstlisting}
 (define-type Value
   [numV (n : number)]
   [closV (env : Env) (x : symbol) (e : Expr)]
-  [boxV (l : Location)])
-\end{lstlisting}
-Evaluating an expression may now change the store, and whoever evaluates next must see the change. So \code{eval-env} takes the current store as an argument and returns, together with the value, the store as it is \emph{after} the evaluation:
-\begin{lstlisting}
+  [boxV (l : Location)])                   ;; CHANGED: a location, not the contents
+
 (define-type Result
-  [res (v : Value) (sto : Store)])
+  [res (v : Value) (sto : Store)])        ;; NEW: value + store after
 
 (define (eval-env (env : Env) (sto : Store) (e : Expr)) : Result
   (type-case Expr e
@@ -65,15 +97,26 @@ Evaluating an expression may now change the store, and whoever evaluates next mu
 (define (eval (e : Expr))
   (eval-env empty-env empty-store e))
 \end{lstlisting}
-Numbers, \code{lambda}, and names do not touch the store, so they return the store they were given.
+Numbers, \code{lambda}, and variable lookup do not change the store, so they return the store they were given. This way of writing an interpreter has a name.
 
 \begin{keypoint}[Store-passing style]
-Every evaluation takes the store as input and returns the updated store as output. An effect is no longer something that \emph{happens}; it is a difference between the store that went in and the store that came out. The interpreter itself stays pure: no Racket mutation is needed to explain the language's mutation (with one exception, \code{new-loc} below).
+Every evaluation takes the store as input and returns the updated store as output. An effect is no longer something that \emph{happens}: it is the difference between the store that went in and the store that came out. The interpreter itself uses no mutation, except to make up new locations (next subsection).
 \end{keypoint}
 
-\subsection{Fresh Locations}
+\begin{beyond}[Why not a global variable?]
+One could keep the store in a single global Racket variable and mutate it. Passing it explicitly costs an argument and a result everywhere, but it buys three things: mutation is explained without using mutation; old stores are still available as values, so they can be printed or compared; and the order of evaluation is written into the code, because each step needs the store produced by the step before. \Cref{sec:metacirc}, which implements boxes with Racket's own boxes, returns to this.
+\end{beyond}
 
-\code{(box e)} needs a location that no existing box uses. A first attempt at \code{new-loc}, commented out because it is wrong:
+\subsection{Fresh Locations}
+\label{sec:freshloc}
+
+\emph{Problem.} \code{(box e)} needs a location that no existing box uses. So \code{new-loc} must return a different number each time it is called. That takes two things:
+\begin{enumerate}
+  \item a counter that survives from one call to the next;
+  \item code that reads and advances the counter at every call.
+\end{enumerate}
+
+\subsubsection{A wrong version of \code{new-loc}} The lecture first wrote this version. It has the first ingredient but not the second, and is commented out in the code because it is wrong:
 \begin{lstlisting}
 #|
 (define new-loc
@@ -84,7 +127,20 @@ Every evaluation takes the store as input and returns the updated store as outpu
         l))))
 |#
 \end{lstlisting}
-There is no \code{lambda}, so the right-hand side is evaluated once, when the \code{define} runs: it creates the box, reads 0, sets the box to 1, and returns 0. \code{new-loc} is just the number 0, and the box is never seen again. Asking for \code{new-loc} twice gives 0 both times, and \code{(new-loc)} does not even type check:
+\code{(define x e)} evaluates \code{e} \emph{once}, when the definition runs, and binds \code{x} to the result. There is no \code{lambda}, so the whole right-hand side runs at that moment:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & expression & effect \\
+\midrule
+1 & \code{(box 0)} & a box holding 0, named \code{b} \\
+2 & \code{(unbox b)} & \code{l} is 0 \\
+3 & \code{(set-box! b (+ 1 l))} & the box now holds 1; \code{l} is still 0 \\
+4 & \code{l} & the result: 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+So \code{new-loc} is the number 0, not a function. The \code{boxC} clause (\Cref{sec:storeboxes}) calls \code{(new-loc)}, and calling a number is a type error:
 \begin{lstlisting}[style=repl]
 > new-loc
 - number
@@ -92,47 +148,49 @@ There is no \code{lambda}, so the right-hand side is evaluated once, when the \c
 > (new-loc)
 typecheck failed: call of a non-function
 \end{lstlisting}
-The fix wraps the body in \code{(lambda () ...)} inside the \code{let}:
+
+\subsubsection{The fix} Put a \code{lambda} \emph{between} the two \code{let}s:
 \begin{lstlisting}
 (define new-loc
-  (let ([b (box 0)])
-    (lambda ()
-      (let ([l (unbox b)])
+  (let ([b (box 0)])            ; runs once, when the define runs
+    (lambda ()                  ; new-loc is this closure
+      (let ([l (unbox b)])      ; runs at every call
         (begin
           (set-box! b (+ 1 l))
           l)))))
 \end{lstlisting}
-Now the \code{let} runs once and creates one box, and \code{new-loc} is a closure over it; the body runs at every call. This is the counter pattern: \code{make-adder} of \Cref{sec:hof} with a box in place of a number, so the closure's private state can change.
+\begin{itemize}
+  \item The outer \code{let} is outside the \code{lambda}. It runs once and creates the only counter.
+  \item \code{new-loc} is the closure, and the closure captures \code{b}.
+  \item The inner \code{let} is inside the \code{lambda}. It runs at every call, on that same box: it takes the current number, then advances the counter.
+\end{itemize}
 \begin{lstlisting}[style=repl]
 > (new-loc)
-- number
 0
 > (new-loc)
-- number
 1
 > (new-loc)
-- number
 2
 \end{lstlisting}
+Putting the \code{lambda} on the outside instead, around both \code{let}s, also fails: each call would run \code{(box 0)} again, get a fresh counter, and return 0.
+
+\begin{keypoint}[When does this code run?]
+In a definition, code outside a \code{lambda} runs once, when the definition runs; code inside runs at every call. So a counter is split in two:
+\begin{itemize}
+  \item its \emph{state} goes outside the \code{lambda}: it is created once and captured by the closure;
+  \item its \emph{update} goes inside the \code{lambda}: it runs at every call.
+\end{itemize}
+\end{keypoint}
 
 \begin{remark}
-\code{new-loc} implements the language's mutation using Racket's: \code{set-box!} on a Racket box. It is the one place where the store-passing interpreter is not pure. Only freshness matters, so the effect is harmless, but the counter is global: it is never reset between programs. Evaluating \code{ex2} twice in one session gives \code{(res (boxV 0) ...)} the first time and \code{(res (boxV 1) ...)} the second, with the same contents. The traces in this chapter are each run in a fresh session, so locations start at 0.
+\code{new-loc} is the one place where the store-passing interpreter uses Racket's mutation. It plays the same role for locations that \code{gensym} played for variable names in week~4 (\Cref{sec:capavoid}, where bound variables were renamed to never-used names): each call returns something no earlier call returned. The counter is never reset, so evaluating the same program twice in one session gives different locations. The traces in this chapter each start in a fresh session, so locations start at 0.
 \end{remark}
 
 \subsection{Threading the Store Through Arithmetic}
 
-\code{plusC} has two subexpressions, either of which may change the store. The clause evaluates \code{e1} in the incoming store \code{sto}, giving \code{sto1}; evaluates \code{e2} in \code{sto1}, giving \code{sto2}; and returns \code{sto2}:
-\begin{lstlisting}
-    [plusC (e1 e2)
-           (let ([r1 (eval-env env sto e1)])
-             (type-case Result r1
-               [res (v1 sto1)
-                    (let ([r2 (eval-env env sto1 e2)])
-                      (type-case Result r2
-                        [res (v2 sto2)
-                             (res (numV (+ (numV-n v1) (numV-n v2))) sto2)]))]))]
-\end{lstlisting}
-\code{type-case Result} is used here only to take a \code{res} apart into its two fields. \code{timesC} is the same with \code{*}. The store is \emph{threaded}: each evaluation's output store is the next one's input (\Cref{fig:thread}), while \code{env} is passed unchanged to both operands, as before.
+\emph{Problem.} \code{(+ e1 e2)} has two subexpressions, and either may change the store. Which store does each one get, and which store does the addition return?
+
+\emph{Idea.} Pass the store along in evaluation order, like a baton: \code{e1} gets the incoming store \code{sto} and returns \code{sto1}; \code{e2} gets \code{sto1} and returns \code{sto2}; the addition returns \code{sto2}. This is called \emph{threading} the store. The environment, by contrast, is the same for both operands, because \code{+} binds no names.
 
 \begin{figure}[htbp]
 \centering
@@ -151,53 +209,138 @@ Now the \code{let} runs once and creates one box, and \code{new-loc} is a closur
   \node[lbl, below=1mm of e2] {value \code{v2}};
   \node[lbl, below=1mm of s2, align=center] {returned with\\ \code{(numV (+ v1 v2))}};
 \end{tikzpicture}
-\caption{Threading the store through \code{(+ e1 e2)}. The store flows through the operands in sequence; the environment is handed to both unchanged.}
+\caption{Threading the store through \code{(+ e1 e2)}. The store flows through the operands in order; the environment is handed to both unchanged.}
 \label{fig:thread}
 \end{figure}
 
-\begin{pitfall}[Passing the wrong store]
-Every store has type \tyname{Store}, so the type checker accepts any of \code{sto}, \code{sto1}, \code{sto2} in any position. Two plausible slips in \code{plusC} are evaluating \code{e2} in \code{sto}, and returning \code{sto1}. Each is caught by a program that writes to a box inside one operand (these two variants are deliberately wrong):
+The code does exactly this. \code{type-case Result} is used only to take a \code{res} apart into its value and its store:
 \begin{lstlisting}
-(let b (box 0) (+ (begin (set-box! b 5) 0) (unbox b)))   ; P1
-(let b (box 0) (begin (+ 0 (begin (set-box! b 5) 0)) (unbox b)))   ; P2
+    [plusC (e1 e2)
+           (let ([r1 (eval-env env sto e1)])          ; e1 in sto
+             (type-case Result r1
+               [res (v1 sto1)
+                    (let ([r2 (eval-env env sto1 e2)])  ; e2 in sto1
+                      (type-case Result r2
+                        [res (v2 sto2)
+                             (res (numV (+ (numV-n v1) (numV-n v2)))
+                                  sto2)]))]))]          ; return sto2
 \end{lstlisting}
+\code{timesC} is the same with \code{*}.
+
+\subsubsection{Walkthrough} Take \code{(let b (box 0) (+ (begin (set-box! b 5) 0) (unbox b)))}. The box is at location 0, so the addition starts with \code{sto} $=$ \code{[0:0]}:
 \begin{center}
-\begin{tabular}{@{}lccc@{}}
+\begin{tabular}{@{}lllll@{}}
 \toprule
-program & correct \code{plusC} & \code{e2} gets \code{sto} & returns \code{sto1} \\
+step & expression & runs in & value & store after \\
 \midrule
-P1 & \code{(numV 5)} & \textcolor{sigc}{\code{(numV 0)}} & \code{(numV 5)} \\
-P2 & \code{(numV 5)} & \code{(numV 5)} & \textcolor{sigc}{\code{(numV 0)}} \\
+\code{e1} & \code{(begin (set-box! b 5) 0)} & \code{sto} $=$ \code{[0:0]} & 0 & \code{sto1} $=$ \code{[0:5, 0:0]} \\
+\code{e2} & \code{(unbox b)} & \code{sto1} & 5 & \code{sto2} $=$ \code{sto1} \\
+\code{+} & & & $0 + 5 = 5$ & returns \code{sto2} \\
 \bottomrule
 \end{tabular}
 \end{center}
-Evaluating \code{e2} in \code{sto} makes \code{e2} blind to \code{e1}'s writes; returning \code{sto1} forgets \code{e2}'s writes once the addition is over. Each store must be used exactly once, by the next step.
+
+\begin{pitfall}[Passing the wrong store]
+All three stores have type \tyname{Store}, so the type checker accepts any of them in any position. Two slips look plausible:
+\begin{itemize}
+  \item \emph{Slip 1}: evaluate \code{e2} in \code{sto} instead of \code{sto1};
+  \item \emph{Slip 2}: return \code{sto1} instead of \code{sto2}.
+\end{itemize}
+Only a test can catch them, and each needs its own test. In both programs below, \code{b} is location 0 and the store before the addition is \code{[0:0]}.
+
+\emph{P1 writes in \code{e1} and reads in \code{e2}}: \code{(let b (box 0) (+ (begin (set-box! b 5) 0) (unbox b)))}.
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}llll>{\raggedright\arraybackslash}X@{}}
+\toprule
+version & \code{(unbox b)} runs in & reads & sum & \\
+\midrule
+correct & \code{sto1} $=$ \code{[0:5, 0:0]} & 5 & 5 & \\
+slip 1 & \code{sto} $=$ \code{[0:0]} & 0 & \textcolor{sigc}{0} & caught \\
+slip 2 & \code{sto1} & 5 & 5 & not caught: \code{e2} writes nothing, so \code{sto2} $=$ \code{sto1} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\emph{P2 writes in \code{e2} and reads after the addition}: \code{(let b (box 0) (begin (+ 0 (begin (set-box! b 5) 0)) (unbox b)))}.
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}llll>{\raggedright\arraybackslash}X@{}}
+\toprule
+version & addition returns & last read & result & \\
+\midrule
+correct & \code{sto2} $=$ \code{[0:5, 0:0]} & 5 & 5 & \\
+slip 1 & \code{sto2} $=$ \code{[0:5, 0:0]} & 5 & 5 & not caught: \code{e1} writes nothing, so \code{sto} $=$ \code{sto1} \\
+slip 2 & \code{sto1} $=$ \code{[0:0]} & 0 & \textcolor{sigc}{0} & caught \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Slip~1 makes \code{e2} blind to \code{e1}'s writes; slip~2 loses \code{e2}'s writes once the addition is over. A test suite for threading needs both kinds of program. The rule behind both: the store a step returns is the store the next step receives. Never go back to an older store, and never drop a newer one. (A step may still \emph{read} its store more than once, as \code{unbox} does when it fetches from a store and then returns it.)
 \end{pitfall}
 
 \subsection{\texttt{let} Is Application, Again}
 
-\code{letC} would need the same threading: evaluate \code{e1} in \code{sto}, then the body in the resulting store. We avoid writing it by turning \code{let} into application, the equation of \Cref{sec:substrev}:
+\emph{Problem.} \code{(let x e1 e2)} also has two subexpressions, so it needs the same threading: \code{e1} in \code{sto}, giving \code{sto1}, then the body \code{e2} in \code{sto1}.
+
+\emph{Idea.} Do not write that threading again. In week~5 (\Cref{sec:substrev}) we saw that \code{(let x e1 e2)} means the same as \code{((lambda x e2) e1)}. So \code{letC} rewrites itself into an application, and \code{appC}, written once, does the threading:
 \begin{lstlisting}
     [letC (x e1 e2) (eval-env env sto (appC (lambdaC x e2) e1))]
 \end{lstlisting}
-The rewriting happens in \code{eval-env} rather than in \code{parse}, but the effect is the same: the store is threaded through \code{let} by the code for \code{appC}, written once. The equation is valid here because both \code{let} and application are eager.
+The rewrite is valid because both \code{let} and application are eager: \code{e1} is evaluated to a value before the body runs.
 
 \subsection{Application}
 
-\code{appC} evaluates the function in \code{sto} and the argument in \code{sto1}, as \code{plusC} did, and then runs the body:
+\emph{Problem.} A function call \code{(e1 e2)} must thread the store through the function and the argument, as \code{+} did. It must then run the body, which needs both an environment and a store. Where does each come from?
+
+\emph{Idea.} The environment comes from the closure, as in week~5: that is lexical scope, so a name means what it meant where it was written. The store is the current one, the store left after evaluating the function and the argument (\code{sto2} in the code below): a box holds whatever was last written to it, no matter where the reading code was written.
+
 \begin{lstlisting}
     [appC (e1 e2)
-          (type-case Result (eval-env env sto e1)
+          (type-case Result (eval-env env sto e1)            ; function in sto
             [res (v1 sto1)
-                 (type-case Result (eval-env env sto1 e2)
+                 (type-case Result (eval-env env sto1 e2)    ; argument in sto1
                    [res (v2 sto2)
-                        (eval-env (extend-env (bind (closV-x v1) v2) (closV-env v1))
-                                  sto2
+                        (eval-env (extend-env (bind (closV-x v1) v2)
+                                              (closV-env v1)) ; env: the closure's
+                                  sto2                        ; store: the current one
                                   (closV-e v1))])])]
 \end{lstlisting}
-The body gets its environment and its store from different places. The environment is the closure's, \code{(closV-env v1)}, extended with the parameter: lexical scope, unchanged from \Cref{sec:closures}: the body uses and extends the environment saved in the closure, not the current one. The store is \code{sto2}, the \emph{current} one. A closure saves an environment but no store, and \code{closV} has no field for one.
+A closure \code{(closV env x e)} saves an environment but no store; it has no field for one.
+
+\subsubsection{Walkthrough on \code{ex5}} This uses the box clauses written in \Cref{sec:storeboxes}: \code{(box 1)} takes a new location and stores 1 there, and \code{(set-box! a 2)} adds a new cell for that location. The program is
+\begin{lstlisting}
+(let a (box 1)
+  (let f (lambda x (+ x (unbox a)))
+    (begin (set-box! a 2) (f 10))))
+\end{lstlisting}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & environment & store \\
+\midrule
+\code{(box 1)} allocates location 0 & --- & \code{[0:1]} \\
+\code{f} is created & \code{f}'s closure saves \code{[a = (boxV 0)]} & \code{[0:1]} \\
+\code{(set-box! a 2)} & unchanged & \code{[0:2, 0:1]} \\
+\code{(f 10)}: the body runs & the closure's \code{[a = (boxV 0)]}, plus \code{x = 10} & the current \code{[0:2, 0:1]} \\
+\code{(unbox a)} & \code{a} is \code{(boxV 0)} & \code{fetch 0} gives 2 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The result is $10 + 2 = 12$. The closure fixed \emph{which} box \code{a} is, location 0. The current store says what that box holds \emph{now}, 2.
+
+If closures saved the store too, the body of \code{f} would run in the store from the moment \code{f} was created, \code{[0:1]}, and the answer would be 11. That is exactly the wrong answer of Attempt~1 (\Cref{sec:stateboxes}), where the closure froze a copy of the box's contents.
 
 \begin{keypoint}[Environment vs.\ store]
-The environment follows the program text: it is saved in closures and restored when they are called, so a name means what it meant where it was written. The store follows time: it is passed from each step to the next in execution order and is never saved or restored, so a box's contents are whatever was last written, wherever the reading code was written.
+The environment follows the program text: it is saved in closures and restored when they are called. The store follows time: it is passed from each step to the next in evaluation order, and is never saved or restored.
 \end{keypoint}
-If closures saved the store too, \code{f} in \code{ex5} would read \code{a} in the store of the moment \code{f} was created, where it holds 1, and \code{ex5} would give 11, the wrong answer of Attempt 1. \Cref{sec:storeboxes} traces \code{ex5} and draws both tables.
+
+\subsection{Summary}
+
+The store-passing interpreter rests on three rules:
+\begin{enumerate}
+  \item \emph{Results carry the store.} \code{eval-env} takes the store before an expression runs and returns the value together with the store after it.
+  \item \emph{Thread the store.} Subexpressions are evaluated in order, each in the store the previous one returned, and the last store is returned. Never go back to an older store, and never drop a newer one.
+  \item \emph{Environment from the closure, store from the present.} A function body runs in the environment saved in its closure and in the current store.
+\end{enumerate}
+
+\begin{codenote}
+The notes write \code{sto1}, \code{sto2}, following the interpreter written in lecture. The posted \code{lecture6c.rkt} and \code{lecture6d.rkt} write \code{sto-1}, \code{sto-2} for the same stores.
+\end{codenote}

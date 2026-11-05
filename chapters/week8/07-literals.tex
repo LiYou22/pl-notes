@@ -1,23 +1,31 @@
 \section{Keywords in Patterns: \texttt{my-if2}}
 \label{sec:literals}
 
-Every \code{syntax-case} so far had an empty list \code{()} after \code{stx}. That list names \emph{literals}: identifiers that a pattern matches exactly, instead of binding them as pattern variables. They let a macro have keywords of its own:
+\emph{Problem.} We want a conditional with keywords of its own, written \code{(my-if2 e1 then e2 else e3)}. In every pattern so far, each name after the macro's name was a pattern variable, which matches anything. A keyword must instead match only itself.
+
+\emph{Example} (not in the lecture code). \code{(my-if2 (> 2 1) then "yes" else "no")} should give \code{"yes"}, and a use without the keywords, such as \code{(my-if2 (> 2 1) "yes" "no")}, should be rejected.
+
+\emph{Idea.} The list after \code{stx} in \code{syntax-case}, empty so far, names the \emph{literals}: identifiers that a pattern matches exactly, instead of binding them as pattern variables.
 \begin{lstlisting}
 (define-syntax (my-if2 stx)
-  (syntax-case stx (then else)
+  (syntax-case stx (then else)                    ;; CHANGED: literals
     [(my-if2 e1 then e2 else e3)
      #'(if e1 e2 e3)]))
 \end{lstlisting}
-In the pattern, \code{e1}, \code{e2}, and \code{e3} are pattern variables, but \code{then} and \code{else} are listed as literals, so the use must contain those words in those positions:
-\begin{lstlisting}
-(my-if2 (> 2 1) then "yes" else "no")    ; expands to (if (> 2 1) "yes" "no")
-\end{lstlisting}
-A use without the keywords, such as \code{(my-if2 (> 2 1) "yes" "no")}, matches no clause, and the expander reports a syntax error for \code{my-if2} before the program runs.
+In the pattern, \code{e1}, \code{e2}, and \code{e3} are pattern variables, and \code{then} and \code{else} are literals. So a use matches only if it has those two words in those positions.
+
+\subsubsection{Walkthrough} The two uses from the example:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright}p{0.42\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+use & expansion \\
+\midrule
+\code{(my-if2 (> 2 1) then "yes" else "no")} & matches with \code{e1} $=$ \code{(> 2 1)}, \code{e2} $=$ \code{"yes"}, \code{e3} $=$ \code{"no"}; expands to \code{(if (> 2 1) "yes" "no")}, which gives \code{"yes"} \\
+\code{(my-if2 (> 2 1) "yes" "no")} & three subforms after the name, the pattern needs five: no clause matches, so the expander reports a syntax error before the program runs \\
+\bottomrule
+\end{tabularx}
+\end{center}
 
 \begin{pitfall}[Forgetting the literal list]
-Without \code{(then else)}, the pattern \code{(my-if2 e1 then e2 else e3)} would treat \code{then} and \code{else} as two more pattern variables. Every use with five subforms would match, whatever words stood in those positions, and \code{(my-if2 c 1 2 3 4)} would expand to \code{(if c 2 4)} without complaint.
+With \code{()} instead of \code{(then else)}, the pattern \code{(my-if2 e1 then e2 else e3)} treats \code{then} and \code{else} as two more pattern variables. Then every use with five subforms matches, whatever stands in those positions: \code{(my-if2 c 1 2 3 4)} binds \code{then} to 1 and \code{else} to 3, and expands to \code{(if c 2 4)} without complaint.
 \end{pitfall}
-
-\begin{remark}
-A literal is matched as an identifier, by binding, not only by spelling: the \code{else} in the use must refer to the same \code{else} as the one in the macro's literal list. This is hygiene again (\Cref{sec:hygiene}), applied to keywords. \code{cond}'s \code{else} works the same way.
-\end{remark}

@@ -19,11 +19,18 @@ Further reading:
   \item \cite{SICP} Sections 1.1 and 1.2.1 (the substitution model; linear recursion and iteration).
 \end{itemize}
 
-The first week explains how this course approaches programming languages, by building interpreters for small languages, and teaches enough Racket to start. This chapter covers:
+The first week explains how this course studies programming languages, and teaches enough Racket to start.
+\begin{enumerate}
+  \item Sorting languages into categories, such as ``functional'' or ``interpreted'', hides how they really work; we study the building blocks that many languages share instead.
+  \item To be precise about each building block, we implement it, in an interpreter written in Racket.
+  \item A Racket program is an expression that is simplified to a value. Functions repeat work by recursion, and an accumulator makes the recursive call a tail call, so the stack does not grow.
+  \item Lists are chains of pairs, so a function on lists has two cases, one for the empty list and one for a pair.
+\end{enumerate}
+This chapter covers:
 \begin{itemize}
-  \item \Cref{sec:why}: why study programming languages, why classifying them by paradigm is the wrong place to start, and why we study languages by implementing interpreters;
+  \item \Cref{sec:why}: why classifying languages by paradigm is the wrong place to start, the two ways to be precise about languages (mathematical theory and implementation), compilers and interpreters, and course logistics;
   \item \Cref{sec:exprrec}: Racket as an expression language, \code{define}, \code{cond}, recursion, and tail recursion with an accumulator;
-  \item \Cref{sec:lists}: pairs, lists, and the two-case shape of list functions;
+  \item \Cref{sec:lists}: pairs, lists as nested pairs, and \code{my-reverse}, whose two cases follow the two cases of a list;
   \item \Cref{sec:rec1}: Recitation~1, practicing function composition, specifications, recursion, and list functions on a traffic-light example.
 \end{itemize}
 

@@ -1,15 +1,15 @@
 \section{Recitation 8: The Lambda Calculus}
 \label{sec:rec8}
 
-Our interpreters have kept growing: numbers, booleans, \code{let}, boxes, \code{rec}. This recitation goes the other way. It starts from a language with \emph{only} functions, the \emph{lambda calculus} (LC), and builds booleans, numbers, and recursion out of functions alone. The handout \code{recitation8.rkt} is written in \code{\#lang scribble/lp2}, a literate-programming language: the text and the code chunks render as a document, and the chunks run as a program with \code{check-expect} tests.
+Our interpreters have kept growing: numbers, booleans, \code{let}, boxes, \code{rec}. This recitation goes the other way. It starts from a language with \emph{only} functions, the \emph{lambda calculus} (LC), and builds booleans, numbers, and recursion out of functions alone. The handout \code{recitation8.rkt} is written in \code{\#lang scribble/lp2}, a literate-programming language: its text and code chunks render as a document, and the chunks also run as a program with \code{check-expect} tests.
 
 \subsection{Syntax}
 
-LC has three kinds of terms:
+LC has three kinds of terms: variables, functions of one argument, and applications.
 \[
 \mathit{LC} ::= x \mid \lambda x.\, e \mid e_1\ e_2
 \]
-written as s-expressions \code{(var x)}, \code{(lam x e)}, and \code{(app e1 e2)}. The identity function $\lambda x.\, x$ is \code{'(lam x (var x))}, and applying it to $y$ is \code{'(app (lam x (var x)) (var y))}.
+They are written as s-expressions \code{(var x)}, \code{(lam x e)}, and \code{(app e1 e2)}. For example, the identity function $\lambda x.\, x$ is \code{'(lam x (var x))}, and applying it to $y$ is \code{'(app (lam x (var x)) (var y))}.
 
 Terms are built and taken apart with \emph{quasiquote}. The backquote quotes a list, and each comma plugs a Racket value into it:
 \begin{lstlisting}
@@ -19,9 +19,9 @@ Inside a \code{match} pattern, the same notation takes a list apart: \code{\text
 
 \subsection{Given: Renaming, Alpha-Equivalence, Substitution}
 
-The handout provides three functions on terms, which the exercises build on.
+The handout provides four functions on terms, which the exercises build on.
 
-\subsubsection{\code{is-lc?}} checks that an s-expression is a term, so \code{'(lam x x)} (body not a term) and \code{'(var 5)} (not a symbol) are rejected.
+\subsubsection{\code{is-lc?}} checks that an s-expression is a term. For example, it rejects \code{'(lam x x)}, whose body \code{x} is a bare symbol rather than a term, and \code{'(var 5)}, whose variable is not a symbol.
 
 \subsubsection{\code{(rename-var lc x x-new)}} renames the \emph{free} occurrences of \code{x} to \code{x-new}. It stops at a \code{lam} that binds \code{x} again, since the occurrences under it refer to that inner binder:
 \begin{lstlisting}
@@ -42,7 +42,7 @@ The handout provides three functions on terms, which the exercises build on.
 Two terms are \emph{alpha-equivalent} if they are equal up to a consistent renaming of bound variables.
 \end{definition}
 
-\code{equiv-LC} checks this by renaming the binders of two \code{lam}s to one fresh name and comparing the bodies:
+\code{equiv-LC} checks this. On two \code{lam}s, it renames both binders to one fresh name and compares the bodies:
 \begin{lstlisting}
 (define (equiv-LC lc1 lc2)
   (match* (lc1 lc2)
@@ -54,9 +54,9 @@ Two terms are \emph{alpha-equivalent} if they are equal up to a consistent renam
      (and (equiv-LC e11 e21) (equiv-LC e12 e22))]
     [(_ _) #f]))
 \end{lstlisting}
-\code{match*} matches several values at once. Free variables must be literally equal: \code{'(lam x (var y))} is not equivalent to \code{'(lam y (var y))}, because the first body mentions a free \code{y} and the second the bound one. Nested binders may also swap names, so $\lambda x.\, \lambda y.\, x\ y$ and $\lambda y.\, \lambda x.\, y\ x$ are equivalent.
+\code{match*} matches several values at once. Free variables must be literally equal: \code{'(lam x (var y))} is not equivalent to \code{'(lam y (var y))}, because the first body mentions a free \code{y} and the second the bound one. Nested binders may swap names, so $\lambda x.\, \lambda y.\, x\ y$ and $\lambda y.\, \lambda x.\, y\ x$ are equivalent.
 
-\subsubsection{Substitution} \code{(subst lc x arg)} replaces the free occurrences of \code{x} in \code{lc} by \code{arg}, avoiding capture:
+\subsubsection{Substitution} \code{(subst lc x arg)} computes $\subst{\mathit{lc}}{\mathit{arg}}{x}$: it replaces the free occurrences of \code{x} in \code{lc} by \code{arg}, avoiding capture.
 \begin{lstlisting}
 (define (subst lc x arg)
   (match lc
@@ -68,7 +68,7 @@ Two terms are \emph{alpha-equivalent} if they are equal up to a consistent renam
            `(lam ,v-new ,(subst (rename-var body v v-new) x arg))))]
     [`(app ,e1 ,e2) `(app ,(subst e1 x arg) ,(subst e2 x arg))]))
 \end{lstlisting}
-This is the capture-avoiding substitution of \Cref{sec:capavoid}, with a simplification: it renames the binder of \emph{every} \code{lam} it enters to a fresh name, whether or not capture could happen. Then no binder can capture a free variable of \code{arg}, and the code never has to compute which variables are free in \code{arg}. The cost is that results contain names like \code{y1825}, so tests compare them with \code{equiv-LC} instead of \code{equal?}. The capture case is
+This is the capture-avoiding substitution of week~4 (\Cref{sec:capavoid}, which renamed a bound variable when it would capture a free variable of the argument), with a simplification: it renames the binder of \emph{every} \code{lam} it enters to a fresh name, whether or not capture could happen. Then no binder can capture a free variable of \code{arg}, and the code never has to compute which variables are free in \code{arg}. The cost is that results contain names like \code{y1825}, so tests compare them with \code{equiv-LC} instead of \code{equal?}. The capture case is
 \begin{lstlisting}
 (subst '(lam y (var x)) 'x '(var y))     ; alpha-equivalent to '(lam w (var y))
 \end{lstlisting}
@@ -77,12 +77,24 @@ which must not become the identity function \code{'(lam y (var y))}.
 \subsection{Evaluation: Normal Order}
 
 \begin{definition}[Redex, normal form]
-A \emph{redex} is a function applied to an argument, \code{\textasciigrave(app (lam ,x ,body) ,arg)}. \emph{Reducing} it means substituting \code{arg} for \code{x} in \code{body}. A term with no redex anywhere in it is in \emph{normal form}, and the normal form is the answer.
+A \emph{redex} is a function applied to an argument, \code{\textasciigrave(app (lam ,x ,body) ,arg)}. \emph{Reducing} it means replacing it by $\subst{\mathit{body}}{\mathit{arg}}{x}$. A term with no redex anywhere in it is in \emph{normal form}, and the normal form is the answer.
 \end{definition}
+For example, \code{'(app (lam x (var x)) (var y))} is a redex, and reducing it gives \code{'(var y)}, which is in normal form.
 
 The interpreter of this recitation evaluates in \emph{normal order}, which differs from our earlier interpreters in three ways:
 \begin{itemize}
-  \item It reduces the \emph{outermost} redex first. \code{(app (lam x (var z)) (app (lam y (var y)) (var b)))} reduces at once to \code{(var z)}, without touching the argument. Racket and our interpreters would evaluate the argument first.
+  \item It reduces the \emph{outermost} redex first, before the redexes inside the argument. Racket and our interpreters evaluate the argument first. The two orders on \code{(app (lam x (var z)) (app (lam y (var y)) (var b)))}:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & normal order & argument first \\
+\midrule
+0 & $(\lambda x.\, z)\ ((\lambda y.\, y)\ b)$ & $(\lambda x.\, z)\ ((\lambda y.\, y)\ b)$ \\
+1 & $z$ \quad (the argument is dropped, never reduced) & $(\lambda x.\, z)\ b$ \\
+2 & --- & $z$ \\
+\bottomrule
+\end{tabular}
+\end{center}
   \item Among subterms, it goes \emph{left to right}.
   \item It also reduces \emph{under} \code{lam}. Our interpreters treated a function as a value and never looked inside it; here \code{(lam x (app (lam y (var y)) (var x)))} steps to \code{(lam x (var x))}.
 \end{itemize}
@@ -127,7 +139,12 @@ The fifth term is not itself a redex, since its function part is an \code{app}, 
        (and s `(lam ,x ,s)))]
     [`(var ,_) #f]))
 \end{lstlisting}
-\code{(and s2 \dots)} is \code{\#f} when \code{s2} is \code{\#f}, and the rebuilt term otherwise. Each case encodes one rule of normal order. The redex case reduces the outermost redex before looking inside the argument. The \code{app} case goes left to right, trying \code{e2} only when \code{e1} has no redex. The \code{lam} case steps under the binder.
+\code{(and s2 \dots)} is \code{\#f} when \code{s2} is \code{\#f}, and the rebuilt term otherwise. Each case encodes one rule of normal order:
+\begin{itemize}
+  \item the redex case reduces the outermost redex before looking inside the argument;
+  \item the \code{app} case goes left to right, trying \code{e2} only when \code{e1} has no redex;
+  \item the \code{lam} case steps under the binder.
+\end{itemize}
 \end{solution}
 
 \begin{exercise}[Normal form]
@@ -144,11 +161,18 @@ Write \code{(interp-LC lc)}, which steps until no redex is left and returns the 
 \code{step-LC} returns \code{\#f} exactly when \code{lc} is in normal form, and that is the answer. The call is in tail position, so a long reduction does not grow the stack.
 \end{solution}
 
-Not every term has a normal form. The classic example is
-\[
-\Omega = (\lambda w.\, w\ w)\ (\lambda w.\, w\ w),
-\]
-\code{omega} in the handout. Its only redex substitutes the second copy for \code{w} in \code{(app (var w) (var w))}, which gives back $\Omega$ itself, so \code{(interp-LC omega)} runs forever. The test \code{(check-expect (step-LC omega) omega)} can use \code{equal?}: the body \code{(app (var w) (var w))} contains no \code{lam}, so \code{subst} renames nothing and the result is literally \code{omega} again.
+Not every term has a normal form. The classic example is $\Omega = (\lambda w.\, w\ w)\ (\lambda w.\, w\ w)$, \code{omega} in the handout. Its only redex substitutes the second copy of $\lambda w.\, w\ w$ for \code{w} in the body \code{(app (var w) (var w))}:
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+step & term \\
+\midrule
+0 & $(\lambda w.\, w\ w)\ (\lambda w.\, w\ w)$ \\
+1 & $\subst{(w\ w)}{(\lambda w.\, w\ w)}{w} = (\lambda w.\, w\ w)\ (\lambda w.\, w\ w)$, the same term \\
+\bottomrule
+\end{tabular}
+\end{center}
+So \code{(interp-LC omega)} runs forever. The test \code{(check-expect (step-LC omega) omega)} can use \code{equal?}: the body \code{(app (var w) (var w))} contains no \code{lam}, so \code{subst} renames nothing and the result is literally \code{omega} again.
 
 The handout's tests for \code{interp-LC} include
 \begin{lstlisting}
@@ -159,8 +183,24 @@ The handout's tests for \code{interp-LC} include
 What would an interpreter that evaluates arguments first, like Racket, do with \code{\textasciigrave(app (lam x (var z)) ,omega)}?
 \end{exercise}
 \begin{solution}
-It runs forever. Before calling \code{(lam x (var z))}, it evaluates the argument $\Omega$, which steps only to itself. Normal order calls the function first. The function never uses \code{x}, so $\Omega$ is thrown away without being evaluated. In general, if a term has a normal form, normal order is guaranteed to find it (the \emph{standardization theorem}). Evaluating arguments first can loop on such a term, as here.
+It runs forever. The two orders:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & normal order & argument first \\
+\midrule
+0 & $(\lambda x.\, z)\ \Omega$ & $(\lambda x.\, z)\ \Omega$ \\
+1 & $z$ \quad (\code{x} is unused, so $\Omega$ is dropped) & $(\lambda x.\, z)\ \Omega$ \quad ($\Omega$ steps to $\Omega$) \\
+2 & --- & $(\lambda x.\, z)\ \Omega$ \quad \dots{} forever \\
+\bottomrule
+\end{tabular}
+\end{center}
+Evaluating arguments first must finish $\Omega$ before it calls the function, and $\Omega$ never finishes. Normal order calls the function first, and the function throws its argument away.
 \end{solution}
+
+\begin{beyond}[Normal order finds the normal form]
+If a term has a normal form at all, reducing it in normal order is guaranteed to reach it (the \emph{normalization theorem} for leftmost-outermost reduction, usually proved via the \emph{standardization theorem}). Other orders can loop on such a term, as argument-first evaluation does on $(\lambda x.\, z)\ \Omega$.
+\end{beyond}
 
 \subsection{Church Booleans}
 
@@ -168,6 +208,7 @@ LC has no booleans, but they can be \emph{encoded} as functions. A boolean is a 
 \[
 \mathit{true} = \lambda x.\, \lambda y.\, x \qquad \mathit{false} = \lambda x.\, \lambda y.\, y
 \]
+For example, $\mathit{true}\ a\ b$ reduces to $a$ in two steps.
 \begin{lstlisting}
 (define LC-true  '(lam x (lam y (var x))))
 (define LC-false '(lam x (lam y (var y))))
@@ -185,7 +226,7 @@ Nothing but passing the branches to the boolean: $\mathit{if} = \lambda c.\, \la
 (define LC-if
   '(lam c (lam t (lam e (app (app (var c) (var t)) (var e))))))
 \end{lstlisting}
-With $c = \mathit{true}$, $c\ t\ e$ reduces to $t$. Under normal order the branch not taken is never evaluated, so \code{LC-if} needs no special treatment. In Racket it does: there, \code{if} must be a special form, and a function \code{my-if} fails (\Cref{sec:myor}).
+With $c = \mathit{true}$, $c\ t\ e$ reduces to $t$. Under normal order the branch not taken is never evaluated, so \code{LC-if} needs no special treatment. In Racket it does: there, \code{if} must be a special form, and a function \code{my-if} evaluates both branches first (\Cref{sec:myor}, where it made a recursive \code{fact} loop forever).
 \end{solution}
 
 \begin{exercise}[Not, And]
@@ -241,9 +282,24 @@ Each definition takes its numerals, then $f$ and $x$, and builds the body from t
   '(lam m (lam n (lam f (lam x (app (app (var m) (app (var n) (var f)))
                                     (var x)))))))
 \end{lstlisting}
+For example, $\mathit{succ}\ \bar 1$ in normal order, with bound variables renamed back to their original names:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & term & redex reduced \\
+\midrule
+0 & $\mathit{succ}\ \bar 1$ & --- \\
+1 & $\lambda f.\, \lambda x.\, f\ (\bar 1\ f\ x)$ & $n := \bar 1$ \\
+2 & $\lambda f.\, \lambda x.\, f\ ((\lambda x.\, f\ x)\ x)$ & under two \code{lam}s: $\bar 1$ takes $f$ \\
+3 & $\lambda f.\, \lambda x.\, f\ (f\ x) = \bar 2$ & then $x$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Steps 2 and 3 reduce under \code{lam}, which is why the result is a numeral in normal form, as \code{NF-to-nat} expects.
+
 In \code{LC-add}, $n\ f\ x$ is $f$ applied $n$ times to $x$, and $m\ f$ applies $f$ $m$ more times to that. In \code{LC-mul}, $n\ f$ is ``apply $f$ $n$ times'', and $m$ repeats that $m$ times, $m \cdot n$ applications in total. The zero cases need no special handling. For $0 \times 7$, $\bar 0$ ignores its function and returns $x$. For $3 \times 0$, $\bar 0\ f$ is the identity, and three identities applied to $x$ give $x$.
 
-Because normal order reduces under \code{lam}, the result is a numeral in normal form, which is what \code{NF-to-nat} expects. The shorter $\mathit{mul} = \lambda m.\, \lambda n.\, \lambda f.\, m\ (n\ f)$ also passes the tests: $m$ is a numeral, so $m\ (n\ f)$ reduces to a $\lambda x.\, \dots$ itself.
+The shorter $\mathit{mul} = \lambda m.\, \lambda n.\, \lambda f.\, m\ (n\ f)$ also passes the tests: $m$ is a numeral, so $m\ (n\ f)$ reduces to a $\lambda x.\, \dots$ itself.
 \end{solution}
 
 \subsubsection{Given: zero test and predecessor} \code{LC-is-zero} applies the constant function $\lambda u.\, \mathit{false}$ to $\mathit{true}$, $n$ times. Zero applications leave $\mathit{true}$, and one or more give $\mathit{false}$:
@@ -268,7 +324,7 @@ It builds the result one $f$ at a time, but its starting value $\lambda u.\, x$ 
 
 \subsection{Challenge: Recursion with \texttt{Y}}
 
-In Recitation~7 (\Cref{sec:rec7}), \code{Y} looped forever in Racket and \code{Z} was needed instead. This part tries \code{Y} again, in LC with normal order.
+In Recitation~7 (\Cref{sec:rec7}), \code{(Y fact-gen)} looped forever in Racket, because Racket evaluates the argument \code{(W W)} before it calls \code{fact-gen}, and \code{Z} was needed instead. This part tries \code{Y} again, in LC with normal order.
 
 The handout provides Racket helpers that build bigger terms, so that not every \code{app} has to be written by hand. Their arguments are LC terms, so write \code{(SLC-zero? '(var n))}, not \code{(SLC-zero? 'n)}:
 \begin{lstlisting}
@@ -316,15 +372,44 @@ The comma before \code{(SLC-if \dots)} switches back to Racket, so the helpers r
 \end{exercise}
 \begin{solution}
 \begin{enumerate}
-  \item In Racket, \code{(Y fact-gen)} loops because the argument \code{(W W)} must be evaluated before \code{fact-gen} is called, and \code{(W W)} only unfolds into itself (\Cref{sec:rec7}). Normal order reduces the outermost redex first, so \code{fact-gen} is called with \code{(W W)} \emph{unevaluated}, as in the lazy evaluation of \Cref{sec:lazy}. \code{(W W)} unfolds one more level only when it reaches function position, that is, when factorial actually makes a recursive call. At $n = 0$, the \code{if} picks the base case, and the remaining copy of \code{(W W)} is discarded.
-  \item No. $Y\ \mathit{fact\mbox{-}gen}$ reduces to $\lambda n.\, \mathit{if}\ (\mathit{iszero}\ n)\ \bar 1\ (n \times (W\ W)\ (\mathit{pred}\ n))$. Here $n$ is a variable, so the test cannot decide between the branches. But normal order reduces under $\lambda$, and so inside both branches. In the second branch, $(W\ W)$ unfolds into another copy of the factorial body, which contains another $(W\ W)$, and so on. The term has no normal form, and \code{interp-LC} runs forever. With a number, the test decides, and the unfolding stops.
+  \item Normal order reduces the outermost redex first, so \code{fact-gen} is called with \code{(W W)} \emph{unevaluated}, as in the lazy substitution of week~4 (\Cref{sec:lazy}, where an argument was substituted without being evaluated). \code{(W W)} unfolds one more level only when it reaches function position, that is, when factorial actually makes a recursive call. Write $G$ for \code{LC-fact-gen} and $W$ for $\lambda x.\, G\ (x\ x)$. On $Y\ G\ \bar 0$ (12 steps in the Python port):
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & term & redex reduced \\
+\midrule
+0 & $Y\ G\ \bar 0$ & --- \\
+1 & $(W\ W)\ \bar 0$ & $Y\ G$, with $h := G$ \\
+2 & $G\ (W\ W)\ \bar 0$ & $W\ W$, with $x := W$ \\
+3 & $(\lambda n.\, \mathit{if}\ (\mathit{iszero}\ n)\ \bar 1\ (n \times (W\ W)\ (\mathit{pred}\ n)))\ \bar 0$ & $G\ (W\ W)$, with $\mathit{fact} := W\ W$ \\
+4 & $\mathit{if}\ (\mathit{iszero}\ \bar 0)\ \bar 1\ (\bar 0 \times (W\ W)\ (\mathit{pred}\ \bar 0))$ & $n := \bar 0$ \\
+5--11 & $(\lambda y.\, \bar 1)\ (\bar 0 \times (W\ W)\ (\mathit{pred}\ \bar 0))$ & $\mathit{if}$, $\mathit{iszero}\ \bar 0$, and $\mathit{true}$ \\
+12 & $\bar 1$ & the else branch is dropped \\
+\bottomrule
+\end{tabular}
+\end{center}
+  At step~2, an argument-first evaluator would have reduced \code{(W W)} instead of calling $G$, and looped. Here the last copy of \code{(W W)} is never reduced: it sits in the else branch, which step~12 throws away.
+  \item No. $Y\ G$ reduces to $\lambda n.\, \mathit{if}\ (\mathit{iszero}\ n)\ \bar 1\ (n \times (W\ W)\ (\mathit{pred}\ n))$, as in steps 1--3 above. Here $n$ is a variable, so the test cannot pick a branch. But normal order reduces under $\lambda$, and so inside both branches. In the second branch, $(W\ W)$ unfolds into another copy of the factorial body, which contains another $(W\ W)$, and so on. The term has no normal form, and \code{interp-LC} runs forever. With a number, the test picks the base case eventually, and the unfolding stops.
   \item \code{Z} is \code{Y} with each \code{(x x)} wrapped in \code{(lam v \dots)}:
 \begin{lstlisting}
 (define LC-Z
   '(lam h (app (lam x (app (var h) (lam v (app (app (var x) (var x)) (var v)))))
                (lam x (app (var h) (lam v (app (app (var x) (var x)) (var v))))))))
 \end{lstlisting}
-  With a number, it computes factorial as well: $0!$ and $3!$ come out right, and $3!$ takes about the same number of steps as with \code{Y}. Without a number, it also runs forever. The \code{(lam v \dots)} delayed \code{(x x)} in Racket because Racket never evaluates inside a \code{lambda}. Normal order does reduce under \code{lam}, so the wrapper delays nothing, and \code{(x x)} unfolds forever as before.
+  With a number, it computes factorial as well: $0!$ and $3!$ come out right, and $3!$ takes about the same number of steps as with \code{Y} (719 against 704 in the Python port). Without a number, it also runs forever. In Racket, the \code{(lam v \dots)} delayed \code{(x x)} because Racket never evaluates inside a \code{lambda}. Normal order does reduce under \code{lam}, so the wrapper delays nothing, and \code{(x x)} unfolds forever as before.
 \end{enumerate}
+Putting the two weeks together (the Racket column is from \Cref{sec:rec7}):
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+term & Racket: arguments first, not under $\lambda$ & LC: normal order \\
+\midrule
+$Y\ G$ & loops & loops (no normal form) \\
+$Y\ G\ \bar 3$ & loops & $\bar 6$ \\
+$Z\ G$ & a function; stops & loops (no normal form) \\
+$Z\ G\ \bar 3$ & 6 & $\bar 6$ \\
+\bottomrule
+\end{tabular}
+\end{center}
 The lesson: \code{Y} versus \code{Z} is not a property of the combinators alone. It depends on the evaluation strategy, namely whether arguments are evaluated before the call and whether evaluation goes under $\lambda$.
 \end{solution}

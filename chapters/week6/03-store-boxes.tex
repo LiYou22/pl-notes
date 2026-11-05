@@ -1,9 +1,34 @@
 \section{Boxes in the Store-Passing Interpreter}
 \label{sec:storeboxes}
 
+The store-passing interpreter of \Cref{sec:storepass} passes a store, a table from locations to values, into and out of every evaluation step. A box value is now a location \code{(boxV l)}. What is still missing are the clauses for the four box constructs. This section writes them, and then checks them on the two examples that Attempt~1 got wrong:
+\begin{lstlisting}
+(let b (box 0)                                       ; ex4, expected 2
+  (begin (begin (set-box! b 1)
+                (set-box! b (+ 1 (unbox b))))
+         (unbox b)))
+
+(let a (box 1)                                       ; ex5, expected 12
+  (let f (lambda x (+ x (unbox a)))
+    (begin (set-box! a 2) (f 10))))
+\end{lstlisting}
+Attempt~1 (\Cref{sec:stateboxes}), where a box value held its contents directly, gave 0 and 11.
+
 \subsection{The Box Clauses}
 
-With the store in place, the four new clauses are short. \code{boxC} evaluates the initial contents, takes a fresh location, and adds a cell for it; \code{unboxC} evaluates the box and fetches its location:
+Each clause threads the store as \code{plusC} did: subexpressions in order, each in the store left by the previous one. The new work is in the last step of each clause:
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+construct & last step \\
+\midrule
+\code{(box e)} & take a fresh location \code{l} from \code{new-loc}, add the cell \code{l:v} to the store, return \code{(boxV l)} \\
+\code{(unbox e)} & look the box's location up in the store with \code{fetch} \\
+\code{(set-box! e1 e2)} & add a cell for the box's location holding the new value, return the box \\
+\code{(begin e1 e2)} & drop \code{e1}'s value, but run \code{e2} in the store \code{e1} left \\
+\bottomrule
+\end{tabularx}
+\end{center}
 \begin{lstlisting}
     [boxC (e)
           (type-case Result (eval-env env sto e)
@@ -16,7 +41,7 @@ With the store in place, the four new clauses are short. \code{boxC} evaluates t
                    (let ([v2 (fetch (boxV-l v1) sto1)])
                      (res v2 sto1))])]
 \end{lstlisting}
-Note that \code{unboxC} fetches from \code{sto1}, the store \emph{after} evaluating \code{e}, in case evaluating the box expression itself wrote to it. \code{setboxC} evaluates the box and then the new contents, threading the store as \code{plusC} does, and adds a cell for the box's location on top of \code{sto2}:
+\code{unboxC} fetches from \code{sto1}, the store \emph{after} evaluating \code{e}, because evaluating the box expression may itself have written to the store.
 \begin{lstlisting}
     [setboxC (e1 e2)
              (type-case Result (eval-env env sto e1)
@@ -29,74 +54,75 @@ Note that \code{unboxC} fetches from \code{sto1}, the store \emph{after} evaluat
             [res (v1 sto1)
                  (eval-env env sto1 e2)])]
 \end{lstlisting}
-Two details:
 \begin{itemize}
-  \item \code{setboxC} returns \code{v1}, the box itself, not the new contents and not a void value (the language has none). This is a design choice; Racket's \code{set-box!} returns \code{(void)}.
-  \item \code{seqC} discards \code{v1} but \emph{not} \code{sto1}: \code{e2} runs in the store that \code{e1} left behind. In Attempt~1 the \code{seqC} clause looked the same, but there was no store to pass on, so \code{e1} could only be evaluated and forgotten. Here sequencing finally has a purpose: \code{e1} is run for its effect on the store.
+  \item \code{setboxC} returns \code{v1}, the box itself. Our language has no void value, so it must return something; Racket's \code{set-box!} returns \code{(void)}. (Not all lecture files agree; see the code note at the end of this subsection.)
+  \item \code{seqC} drops \code{e1}'s value \code{v1} but keeps its store \code{sto1}. This is what gives sequencing a purpose: \code{e1} runs only for its effect on the store, and \code{e2} sees that effect because it runs in \code{sto1}.
 \end{itemize}
+
+\begin{codenote}[What \code{set-box!} returns]
+\label{rem:setboxret}
+The posted lecture files do not all make the same choice:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright}X l@{}}
+\toprule
+version & value of \code{(set-box! e1 e2)} \\
+\midrule
+written in lecture; these notes & the box \code{v1} \\
+\code{lecture6c.rkt}, \code{lecture6d.rkt} & the new contents \code{v2} \\
+\code{lecture6f.rkt}, the same interpreter with helper functions for the threading (its helper \code{moverride} does the write) & the box, rebuilt as \code{(boxV l)} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The store is the same in every version. So only a program whose result \emph{is} the value of a \code{set-box!} can tell them apart, such as \code{(let b (box 0) (set-box! b 1))}: it gives the box here and in 6f, and \code{(numV 1)} in 6c and 6d. When a task says that a construct ``behaves as in lecture'', check its tests for which.
+\end{codenote}
 
 \subsection{Running the Examples}
 
-Each in a fresh session, so that \code{new-loc} starts at 0:
-\begin{lstlisting}[style=repl]
-> (eval ex1)
-- Result
-(res (numV 4) '())
-> (eval ex2)
-- Result
-(res (boxV 0) (list (cell 0 (numV 1)) (cell 0 (numV 0))))
-\end{lstlisting}
-\begin{lstlisting}[style=repl]
-> (eval ex3)
-- Result
-(res (numV 0) (list (cell 0 (numV 0))))
-> (eval ex4)
-- Result
-(res (numV 2) (list (cell 0 (numV 2)) (cell 0 (numV 1)) (cell 0 (numV 0))))
-> (eval ex5)
-- Result
-(res (numV 12) (list (cell 0 (numV 2)) (cell 0 (numV 1))))
-\end{lstlisting}
-All five are now right. \code{ex1} allocates nothing, so its final store is empty. In \code{ex2} the value is the box, location 0, and the store holds two cells for location 0, the write of 1 in front of the initial 0.
+Each run starts in a fresh session, so that \code{new-loc} starts at 0. Stores are written newest first, with \code{l:v} for \code{(cell l v)}:
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright}p{0.4\textwidth}ll@{}}
+\toprule
+& program & value & final store \\
+\midrule
+\code{ex1} & \code{(begin (+ 1 1) (+ 2 2))} & \code{(numV 4)} & \code{[]} \\
+\code{ex2} & \code{(let b (box 0) (set-box! b 1))} & \code{(boxV 0)} & \code{[0:1, 0:0]} \\
+\code{ex3} & \code{(let b (box 0) (unbox b))} & \code{(numV 0)} & \code{[0:0]} \\
+\code{ex4} & shown above & \code{(numV 2)} & \code{[0:2, 0:1, 0:0]} \\
+\code{ex5} & shown above & \code{(numV 12)} & \code{[0:2, 0:1]} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+All five are now right. \code{ex1} creates no box, so its store stays empty. In \code{ex2}, the value is the box at location 0, and the store holds two cells for location 0: the write of 1 in front of the initial 0.
 
 \subsection{Tracing \texttt{ex4}}
 
-Write the store newest first, with \code{l:v} for \code{(cell l v)}. The outer \code{let} becomes an application of \code{(lambda b ...)} to \code{(box 0)}:
-\begin{lstlisting}[style=repl]
-(let b (box 0) (begin (begin (set-box! b 1)
-                             (set-box! b (+ 1 (unbox b))))
-                      (unbox b)))
-  (lambda b ...)                          ---> closure, sto = []
-  (box 0)       new location 0            sto = [0:0]
-  body in env [b=(boxV 0)]
-    (set-box! b 1)                        sto = [0:1, 0:0]
-    (set-box! b (+ 1 (unbox b)))
-      (unbox b): fetch 0 ---> 1
-      (+ 1 1) ---> 2                      sto = [0:2, 0:1, 0:0]
-    (unbox b): fetch 0 ---> 2
----> (numV 2) with sto = [0:2, 0:1, 0:0]
-\end{lstlisting}
-The environment never changes after the \code{let}: \code{b} is bound to \code{(boxV 0)} throughout. Every change happens in the store, and each \code{begin} hands the store from its first part to its second.
+\code{ex4} is \code{(let b (box 0) (begin (begin (set-box! b 1) (set-box! b (+ 1 (unbox b)))) (unbox b)))}. The \code{let} first becomes an application of \code{(lambda b ...)} to \code{(box 0)} (\Cref{sec:storepass}), so \code{b} is bound once, and then the body runs:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & expression & store after \\
+\midrule
+1 & \code{(box 0)}: new location 0 & \code{[0:0]} \\
+2 & body runs with \code{b = (boxV 0)} & \code{[0:0]} \\
+3 & \code{(set-box! b 1)} & \code{[0:1, 0:0]} \\
+4 & \code{(unbox b)}: \code{fetch 0} gives 1 & unchanged \\
+5 & \code{(+ 1 1)} gives 2; \code{(set-box! b 2)} & \code{[0:2, 0:1, 0:0]} \\
+6 & \code{(unbox b)}: \code{fetch 0} gives 2 & unchanged \\
+\bottomrule
+\end{tabular}
+\end{center}
+The result is \code{(numV 2)}. The environment never changes after step~2: \code{b} is \code{(boxV 0)} throughout. Every change happens in the store, and each \code{begin} hands the store from its first part to its second.
 
 \subsection{Tracing \texttt{ex5}: Two Tables, Two Paths}
 
-\begin{lstlisting}[style=repl]
-(let a (box 1)
-  (let f (lambda x (+ x (unbox a)))
-    (begin (set-box! a 2) (f 10))))
-  (box 1)       new location 0            sto = [0:1]
-  env [a=(boxV 0)]
-  (lambda x ...) ---> f = (closV [a=(boxV 0)] x (+ x (unbox a)))
-  env [f=closure, a=(boxV 0)]
-  (set-box! a 2)                          sto = [0:2, 0:1]
-  (f 10)
-    body env:   the closure's [a=(boxV 0)] + x=10
-    body store: the current one,          sto = [0:2, 0:1]
-    (unbox a): fetch 0 ---> 2
-    (+ 10 2) ---> 12
----> (numV 12) with sto = [0:2, 0:1]
-\end{lstlisting}
-The closure saved the binding \code{a=(boxV 0)}: a location, not a number. The location has not changed since the closure was created, but the store has, and the call reads the current store (\Cref{fig:envstore}). This is how lexical scope and mutation coexist: the closure fixes \emph{which} box \code{a} is, and the store says what is in it \emph{now}.
+\code{ex5} is \code{(let a (box 1) (let f (lambda x (+ x (unbox a))) (begin (set-box! a 2) (f 10))))}. Its step-by-step trace is the table in \Cref{sec:storepass} (the walkthrough of function application); in short:
+\begin{enumerate}
+  \item \code{(box 1)} takes location 0, so \code{a = (boxV 0)} and the store is \code{[0:1]};
+  \item \code{f}'s closure saves the environment \code{[a = (boxV 0)]};
+  \item \code{(set-box! a 2)} makes the store \code{[0:2, 0:1]};
+  \item \code{(f 10)} runs the body in the closure's environment plus \code{x = 10}, and in the current store, so \code{(unbox a)} fetches 2 and the result is \code{(numV 12)}.
+\end{enumerate}
+The closure saved the binding \code{a = (boxV 0)}: a location, not a number. Between creating \code{f} and calling it, the location did not change, but the store did. The call reads the current store (\Cref{fig:envstore}). This is how lexical scope and mutation fit together: the closure fixes \emph{which} box \code{a} is, and the store says what is in it \emph{now}.
 
 \begin{figure}[htbp]
 \centering
@@ -120,7 +146,7 @@ The closure saved the binding \code{a=(boxV 0)}: a location, not a number. The l
   \draw[ptr, accent] (a.east) -- node[above, lbl, text=accent] {\code{fetch 0} stops here} (s2.west);
   \draw[decorate, decoration={brace, mirror, amplitude=4pt}] ($(s1.south west)+(0,-1mm)$) -- ($(nil.south east)+(0,-1mm)$) node[midway, below=2mm, lbl, align=center] {the store when\\ \code{f} was created};
 \end{tikzpicture}
-\caption{\code{ex5} while evaluating \code{(unbox a)} in \code{f}'s body. The environment (left) comes from the closure; the store (right) is the current one. The store at closure-creation time is still there as a suffix, but nothing reads it, since \code{fetch} stops at the newer cell.}
+\caption{\code{ex5} while evaluating \code{(unbox a)} in \code{f}'s body. The environment (left) comes from the closure; the store (right) is the current one. The store from the time \code{f} was created is still there as the tail of the list, but nothing reads it, since \code{fetch} stops at the newer cell.}
 \label{fig:envstore}
 \end{figure}
 
@@ -130,7 +156,7 @@ The closure saved the binding \code{a=(boxV 0)}: a location, not a number. The l
 \toprule
 & environment & store \\
 \midrule
-to subexpressions & the same \code{env} to each & chained: \code{sto}, then \code{sto1}, \ldots \\
+given to subexpressions & the same \code{env} to each & chained: \code{sto}, then \code{sto1}, \ldots \\
 returned by \code{eval-env} & never & always, in the \code{res} \\
 saved in a closure & yes & no \\
 used for a function body & the closure's, extended & the current one, \code{sto2} \\
@@ -140,6 +166,6 @@ follows & the program text & the order of evaluation \\
 \end{center}
 \end{keypoint}
 
-\subsection{The Store Only Grows}
-
-Nothing ever removes a cell. \code{set-box!} conses a new cell for an existing location, and the old one stays behind it, unreachable by \code{fetch}: after \code{ex4} the store holds three cells for location 0, of which only the first matters. Boxes that no part of the program can reach any more also keep their cells. A real implementation would overwrite a location in place and reclaim the memory of unreachable boxes with a garbage collector~\cite[Chapter~11]{PLAI}. For explaining what mutation \emph{means}, a store that only grows is simpler: every past state is still visible in the trace, and the store after any step is the store before it with some cells added on the front.
+\begin{remark}[The store only grows]
+No operation removes a cell. \code{set-box!} adds a new cell for an existing location, and the old one stays behind it, unreachable by \code{fetch}: after \code{ex4} the store holds three cells for location 0, and only the first matters. A real implementation overwrites a location in place and reclaims unreachable boxes with a garbage collector \cite[Chapter~11]{PLAI}. For explaining what mutation means, a store that only grows is simpler: the store after any step is the store before it with some cells added on the front.
+\end{remark}

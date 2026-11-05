@@ -1,95 +1,194 @@
 \section{\texttt{rec} with Boxes}
 \label{sec:recboxes}
 
+This section implements \code{rec} in our interpreter with the backpatching of \Cref{sec:cycles} (create a box holding a placeholder, build the function so that it reads the box, then put the function into the box), instead of with the \code{recV} value of \Cref{sec:recproblem}. Backpatching needs boxes, so the starting point is the week~6 store-passing interpreter with boxes (\Cref{sec:storeboxes}).
+
 \subsection{The Starting Point}
 
-To use backpatching inside our own language, the language needs boxes. So the lecture starts again from the box interpreter of \Cref{sec:storepass} and adds \code{if0C} and \code{recC} to it. \tyname{Expr} has \code{boxC}, \code{unboxC}, \code{setboxC}, and \code{seqC}; \tyname{Value} has \code{boxV} but no \code{recV}; and \code{eval-env} takes a store and returns a \tyname{Result}:
+\emph{Code.} \code{lecture7d.rkt}. Compared with the week~6 store-passing interpreter with boxes (\code{box}, \code{unbox}, \code{set-box!}, and \code{begin}): it adds \code{if0C} and \code{recC} to \tyname{Expr} and to the parser, as in \Cref{sec:recproblem}, and adds an \code{if0C} clause. The \code{recC} clause is still missing. \tyname{Value} has \code{boxV} but no \code{recV}.
+
+Recall the shape of that interpreter. \code{eval-env} takes the current store and returns a \tyname{Result}, which is a value together with the store after the evaluation. Every clause \emph{threads} the store: the store returned by one subexpression is passed to the next one. And \code{let} is not a case of its own; it is rewritten into an application:
 \begin{lstlisting}
-(define (eval-env (env : Env) (sto : Store) (e : Expr)) : Result
-  ...)
-\end{lstlisting}
-Every case threads the store: the store returned by one subexpression is passed to the next one. As in \Cref{sec:storepass}, \code{let} is not a case of its own but is rewritten into an application:
-\begin{lstlisting}
+(define (eval-env (env : Env) (sto : Store) (e : Expr)) : Result ...)
+
     [letC (x e1 e2) (eval-env env sto (appC (lambdaC x e2) e1))]
 \end{lstlisting}
+Stores are written as in week~6: a list, newest cell first, with \code{l:v} for \code{(cell l v)}, so the left number is a location and the right one a value. \code{set-box!} does not overwrite a cell; it adds a new cell for the same location on top, which shadows the older one. Locations come from \code{new-loc}, which hands out 0, 1, 2, \ldots{} from a counter; the counter starts at 0 in a fresh session, so the first box created is at location 0.
 
-\subsubsection{Threading the store through \code{if0}} \code{if0} changes in the same way as \code{plusC}:
+\subsubsection{Threading the store through \code{if0}} \emph{Problem.} The \code{if0C} clause of \Cref{sec:recproblem} has no store. Its guard may change the store, and the chosen branch must see that change.
+
+\emph{Example} (not in the lecture code). The guard writes 7 into the box and then evaluates to 0, and the branch reads the box:
+\begin{lstlisting}
+(let b (box 5)
+  (if0 (begin (set-box! b 7) (+ (unbox b) -7))
+       (unbox b)        ; expected 7, the value the guard stored
+       99))
+\end{lstlisting}
+
+\emph{Code.} The clause has the same shape as \code{plusC}: evaluate the guard, take its \tyname{Result} apart, and continue in the store it returned.
 \begin{lstlisting}
     [if0C (guard e1 e2)
           (type-case Result (eval-env env sto guard)
-            (res (v sto-1)
+            (res (v sto1)
                  (if (equal? v (numV 0))
-                     (eval-env env sto-1 e1)
-                     (eval-env env sto-1 e2))))]
+                     (eval-env env sto1 e1)
+                     (eval-env env sto1 e2))))]
 \end{lstlisting}
-There are three reasons for this shape. First, \code{eval-env} now returns a \tyname{Result}, so the value \code{v} has to be taken out before it can be compared with 0. Second, the guard may have side effects, and the chosen branch must see them. So the branch runs in \code{sto-1}, not \code{sto}:
-\begin{lstlisting}
-(let b (box 5)
-  (if0 (begin (set-box! b 0) (unbox b))
-       (unbox b)    ; must see 0, the value the guard stored
-       99))
-\end{lstlisting}
-With \code{sto}, the branch would still see 5. Third, the branch's own \tyname{Result} is returned as it is, so the store after the branch reaches the rest of the program.
+\begin{enumerate}
+  \item \code{eval-env} now returns a \tyname{Result}, so the value \code{v} has to be taken out before it can be compared with 0.
+  \item The branch runs in \code{sto1}, the store after the guard, so it sees the guard's writes.
+  \item The branch's own \tyname{Result} is returned as it is, so the store after the branch reaches the rest of the program.
+\end{enumerate}
+
+\emph{Walkthrough.} In a fresh session, \code{(box 5)} takes location 0, so the \code{if0} starts in \code{sto} $=$ \code{[0:5]} (location 0 holds 5):
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright}p{0.17\textwidth}>{\raggedright}Xlll@{}}
+\toprule
+step & expression & runs in & value & store after \\
+\midrule
+guard & \code{(begin (set-box! b 7) (+ (unbox b) -7))} & \code{sto} $=$ \code{[0:5]} & 0 & \code{sto1} $=$ \code{[0:7, 0:5]} \\
+branch & \code{(unbox b)} & \code{sto1} & 7 & \code{sto1} \\
+branch, if it ran in \code{sto} & \code{(unbox b)} & \code{sto} & \textcolor{sigc}{5} & --- \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{codenote}
+These notes follow the posted files \code{lecture7d.rkt} and \code{lecture7e.rkt}, in which \code{rec} is rewritten into a call to \code{fix} (next subsection). The course page calls this version a bit cleaner than the one written in lecture. The version written in lecture inlines the backpatching instead; it is in the live-coded copy \code{lec7.rkt} and is shown in \Cref{sec:recinline}, the subsection on inlining \code{fix}. The posted files write \code{sto-1}, \code{sto-2}; these notes write \code{sto1}, \code{sto2}, as in week~6.
+\end{codenote}
 
 \subsection{Desugaring \texttt{rec} into \texttt{fix}}
 
-The Racket \code{fix} of \Cref{sec:cycles} can be written in our language too. Our functions take exactly one argument, so the function passed to \code{fix} takes the recursive call first and returns a function of \code{x}: it is \code{(lambda f (lambda x e))} instead of \code{(lambda (rec n) ...)}. Then
+\emph{Problem.} We want \code{rec} without a new kind of value. The Racket \code{fix} of \Cref{sec:cycles} (a function that does the backpatching for any function taking the recursive call as an extra argument) already makes functions recursive. Can \code{rec} simply use it?
+
+\emph{Idea.} \emph{Desugar} \code{rec}: rewrite it into constructs the interpreter already runs, as \code{letC} is rewritten into an application. Two changes adapt \code{fix} to our language:
+\begin{enumerate}
+  \item Our functions take exactly one argument. So the function passed to \code{fix} takes the recursive call first and returns a function of \code{x}: \code{(lambda f (lambda x e))} instead of \code{(lambda (rec n) \ldots)}.
+  \item \code{fix} must be written in our language, with our \code{box}, so that it runs inside the interpreter.
+\end{enumerate}
+Then
 \begin{lstlisting}
-(rec f x e)  =  (fix (lambda f (lambda x e)))
+(rec f x e)   is rewritten into   (fix (lambda f (lambda x e)))
 \end{lstlisting}
-and \code{fix} is an ordinary program in our language, parsed once:
+
+\emph{Code.} \code{lecture7e.rkt}. Compared with \code{lecture7d.rkt}: a \code{recC} clause and the definition of \code{fix}. Everything else is the same.
 \begin{lstlisting}
-(define fix
+    [recC (f x e)                                                    ;; NEW
+          (eval-env env sto (appC fix (lambdaC f (lambdaC x e))))]
+
+(define fix                                                          ;; NEW
   (parse
    '(lambda f
-      (let b (box 0)
-        (let frec (lambda x ((f (unbox b)) x))
+      (let b (box 0)                                 ; 1. placeholder
+        (let frec (lambda x ((f (unbox b)) x))       ; 2. build
           (begin
-            (set-box! b frec)
+            (set-box! b frec)                        ; 3. patch
             frec))))))
 \end{lstlisting}
-The \code{recC} case builds the application and evaluates it:
+\begin{itemize}
+  \item \code{fix} is an \tyname{Expr}, not a Racket function. It is parsed once, and \code{recC} splices it into the program as if the programmer had written it.
+  \item The pieces around it are \tyname{Expr} constructors too, \code{(lambdaC f (lambdaC x e))}, not a \code{closV}: \code{eval-env} turns them into closures itself.
+  \item The placeholder is 0, because the language has no symbols such as \code{'dummy}.
+  \item \code{recC} now produces an ordinary \code{closV}, so \code{recV} is no longer needed.
+\end{itemize}
+
+\emph{Walkthrough.} The file's first test is \code{(let fact (rec f x (if0 x 1 (* x (f (+ x -1))))) (fact 6))}, expected 720. Its body calls itself \code{f}, which is also the name of \code{fix}'s own parameter. To keep the two apart, the trace uses the same test with the body's name changed to \code{self}:
 \begin{lstlisting}
-    [recC (f x e)
-          (eval-env env sto (appC fix (lambdaC f (lambdaC x e))))]
+(let fact (rec self x (if0 x 1 (* x (self (+ x -1)))))
+  (fact 6))                                                ; expected 720
 \end{lstlisting}
-\code{fix} is an \tyname{Expr}, not a Racket function: the interpreter splices it into the program as if the programmer had written it. The pieces around it are \tyname{Expr} constructors too, \code{(lambdaC f (lambdaC x e))} and not a \code{closV}, because \code{eval-env} evaluates them into closures itself. With this version, \code{recC} produces an ordinary \code{closV}, so the \code{recV} value of \Cref{sec:recproblem} is no longer needed. Both examples of \Cref{sec:recproblem} still give 720 and 8.
+So below, \code{f} always means \code{fix}'s parameter. Write \code{e} for the body \code{(if0 x \ldots)}, and \code{G} for the closure of \code{(lambda self (lambda x e))}. The \code{rec} is evaluated in the outer environment \code{[]}, so \code{G} saves \code{[]}. Evaluating the \code{rec} runs \code{fix}'s body once, in a fresh session. Every cell in the store column is for location 0 (the first location \code{new-loc} hands out); its value is either the placeholder 0 or \code{frec}:
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright}X>{\raggedright}p{0.27\textwidth}l@{}}
+\toprule
+step & expression & environment & store after (location:value) \\
+\midrule
+1 & \code{(fix (lambda self (lambda x e)))}: the argument becomes \code{G} & \code{[]} & \code{[]} \\
+2 & \code{fix}'s body starts & \code{[f = G]} & \code{[]} \\
+3 & \code{(box 0)} puts the placeholder 0 at location 0 & \code{[b = (boxV 0), f = G]} & \code{[0:0]} \\
+4 & \code{(lambda x ((f (unbox b)) x))} becomes the closure \code{frec} & \code{frec} saves the environment of step 3 & \code{[0:0]} \\
+5 & \code{(set-box! b frec)}: a new cell for location 0, on top of the placeholder's & unchanged & \code{[0:frec, 0:0]} \\
+6 & \code{fix} returns \code{frec}; \code{let} binds it & \code{[fact = frec]} & \code{[0:frec, 0:0]} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+After step~5 the cycle exists, and it runs through the store:
+\begin{center}
+\code{frec} $\xrightarrow{\text{saved environment}}$ \code{b = (boxV 0)} \qquad location \code{0} $\xrightarrow{\text{store}}$ \code{frec}
+\end{center}
+Then \code{(fact 6)} calls \code{frec}, and every call of \code{frec} with an argument \code{v} goes through the same four steps:
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+step & what happens \\
+\midrule
+1 & \code{frec}'s body runs in \code{[x = v, b = (boxV 0), f = G]} \\
+2 & \code{(unbox b)} fetches \code{frec}: \code{fetch} stops at the newest cell for location 0 \\
+3 & \code{(f frec)}, that is \code{(G frec)}, returns a closure of \code{(lambda x e)} whose saved environment is \code{[self = frec]} \\
+4 & that closure is applied to \code{v}, so \code{e} runs in \code{[x = v, self = frec]}; a recursive call \code{(self (+ x -1))} calls \code{frec} again, back to step 1 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The result is 720. The store stays \code{[0:frec, 0:0]} during all the calls, since no call creates a box. Only one \code{frec} is ever created; the closure of \code{(lambda x e)} is rebuilt in step~3 of every call. The file's second test, the \code{fibb} program of \Cref{sec:recproblem}, gives 8 as before.
 
-\subsubsection{What \code{fix} does} The steps are those of the Racket \code{fix}. \code{b} is the placeholder box, holding 0 because the language has no symbols. \code{frec} is created inside the scope of \code{b}. \code{set-box!} puts \code{frec} into \code{b}, and \code{fix} returns \code{frec}. When the program calls \code{frec} with an argument \code{v}:
-\begin{enumerate}
-  \item \code{(unbox b)} fetches \code{frec} itself from the store;
-  \item \code{(f frec)} returns the real function \code{(lambda x e)}, closed over an environment in which \code{f} is \code{frec};
-  \item that function is applied to \code{v}, and every call to \code{f} in \code{e} is a call to \code{frec}, which repeats from step 1.
-\end{enumerate}
-So the real function is rebuilt at every call; only \code{frec} exists once. The store after the factorial example shows the backpatch. It holds two cells for location 0, the newer one on top:
-\begin{lstlisting}[style=repl]
-(list (cell 0 (closV [b = (boxV 0), f = (closV '() 'f (lambdaC 'x ...))]
-                     'x
-                     ((f (unbox b)) x)))      ; frec, written by set-box!
-      (cell 0 (numV 0)))                      ; the placeholder, written by box
-\end{lstlisting}
-\code{frec}'s environment contains \code{(boxV 0)}, and location 0 contains \code{frec}: this is the cycle, running through the store.
+\subsubsection{No fresh names needed} \code{fix} binds the names \code{b} and \code{frec}, and the user's body \code{e} does not see them.
 
-\subsubsection{No fresh names needed} The names \code{b} and \code{frec} are bound inside \code{fix}'s body, and \code{e} is not written inside that body. \code{e} is part of the argument \code{(lambda f (lambda x e))}, which is evaluated in the environment of the \code{rec}, before \code{fix} binds anything. By lexical scope, \code{fix}'s names are invisible to \code{e}, even when \code{e} uses the same names from outside:
+\emph{Example} (not in the lecture code). The body uses an outer variable that is also called \code{b}:
 \begin{lstlisting}[style=repl]
 (let b 100 ((rec g n (if0 n b (g (+ n -1)))) 3))
 ---> 100
 \end{lstlisting}
-The \code{b} in the body is the outer \code{b}, not \code{fix}'s box.
+The \code{b} in the body is the outer \code{b}, not \code{fix}'s box, for three reasons:
+\begin{enumerate}
+  \item \code{e} is not written inside \code{fix}'s body. It is part of the argument \code{(lambda g (lambda n e))}.
+  \item That argument is evaluated in the environment of the \code{rec}, where \code{b} is 100, before \code{fix} binds anything.
+  \item By lexical scope, \code{e} later runs in the environment its closure saved, extended only with \code{g} and \code{n}.
+\end{enumerate}
+
+\subsection{Why a Forwarding Function?}
+
+\code{frec} is a \emph{forwarding function}: a small function that unboxes \code{b} only when it is called, and passes the call on to the real function. The two simpler choices for what \code{fix} returns both fail. For the program \code{(let fact (rec self x (if0 x 1 (* x (self (+ x -1))))) (fact 6))} of the walkthrough above:
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright}p{0.26\textwidth}>{\raggedright}X>{\raggedright\arraybackslash}p{0.27\textwidth}@{}}
+\toprule
+\code{fix} returns & when \code{(unbox b)} runs & \code{(fact 6)} \\
+\midrule
+the box \code{b} & never, unless the user writes it & applies a box: error \\
+\code{(f (unbox b))}, bound with \code{let} & at once, before \code{set-box!}, so \code{f} receives the placeholder value 0 & the first recursive call applies the number 0: error \\
+\code{frec} $=$ \code{(lambda x ((f (unbox b)) x))} & at each call of \code{frec}, after the patch & 720 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\begin{itemize}
+  \item Returning the box would make the user write \code{((unbox self) (+ x -1))}, as the Racket factorial of \Cref{sec:cycles} does. But the point of \code{rec} is that \code{self} is called like any other function.
+  \item Unboxing at once fails, in three steps:
+  \begin{enumerate}
+    \item our \code{let} is eager, so \code{(f (unbox b))} is evaluated before the body of the \code{let}, and so before \code{set-box!};
+    \item at that moment the box still holds the placeholder 0, so \code{f} receives 0 as \code{self};
+    \item patching the box later changes nothing, since 0 has already been passed, and the first recursive call \code{(self \ldots)} applies the number 0.
+  \end{enumerate}
+  \item The forwarding function is already a value, so creating it runs nothing inside it. Its \code{(unbox b)} runs only when it is called, and by then the box has been patched.
+\end{itemize}
+
+\begin{keypoint}[Delaying with a \code{lambda}]
+Replacing an expression \code{g} by \code{(lambda x (g x))} is called \emph{$\eta$-expansion} (eta-expansion). Here \code{g} is \code{(f (unbox b))}. Both forms behave the same when called, but the second evaluates \code{g} only at the call. This is the tool for a value that is not ready now but will be ready by the time it is used.
+\end{keypoint}
 
 \subsection{Inlining \texttt{fix}}
+\label{sec:recinline}
 
-Instead of calling \code{fix}, \code{recC} can write the backpatching out in place. Writing \code{z} for a fresh name,
+\emph{Idea.} Instead of calling \code{fix}, \code{recC} can write the backpatching out in place. Writing \code{z} for the box,
 \begin{lstlisting}
-(rec f x e)
-  =  (let z (box 0)
-       (let f (lambda x ((unbox z) x))
-         (begin (set-box! z (lambda x e))
-                f)))
+(rec f x e)   is rewritten into   (let z (box 0)
+                                    (let f (lambda x ((unbox z) x))
+                                      (begin (set-box! z (lambda x e))
+                                             f)))
 \end{lstlisting}
-The roles are swapped compared with \code{fix}. Here \code{f} is the forwarding function, and the box holds the real function \code{(lambda x e)}, which is created inside \code{(let f ...)} so its closure can see \code{f}. As a \code{recC} case:
+The roles are swapped compared with \code{fix}. Here \code{f} itself is the forwarding function, and the box holds the real function \code{(lambda x e)}. That function is created inside \code{(let f \ldots)}, so its closure can see \code{f}.
+
+\emph{Code.} The version written in lecture (\code{lec7.rkt}). Compared with \code{lecture7e.rkt}: only the \code{recC} clause changes, and \code{gensym} is imported with \code{typed-in}, which brings an untyped Racket function into \code{plai-typed} under a type we state, here \code{(-> symbol)}. \code{gensym} returns a symbol never used before, as in \Cref{sec:capavoid} (renaming for capture-avoiding substitution). \code{fix} is not used.
 \begin{lstlisting}
-    [recC (f x e)
+    [recC (f x e)                                                  ;; CHANGED
           (let ([z (gensym)])
             (eval-env env sto
                       (letC z (boxC (numC 0))
@@ -97,31 +196,32 @@ The roles are swapped compared with \code{fix}. Here \code{f} is the forwarding 
                                   (seqC (setboxC (idC z) (lambdaC x e))
                                         (idC f))))))]
 \end{lstlisting}
-Now \code{e} \emph{is} written inside the scope of \code{z}, so the box's name must be fresh. It comes from \code{gensym}, imported with \code{typed-in} as in \Cref{sec:capavoid}. A fixed name such as \code{'z} would shadow any \code{z} that \code{e} uses from outside:
-\begin{lstlisting}[style=repl]
+
+\emph{Why the name must be fresh.} Now \code{e} \emph{is} written inside the scope of \code{z}. A fixed name such as \code{'z} would therefore shadow any \code{z} that \code{e} uses from outside.
+
+\emph{Example} (not in the lecture code). In a fresh session, so that \code{new-loc}'s counter starts at 0 and the box takes location 0:
+\begin{lstlisting}
 (let z 100 ((rec g n (if0 n z (g (+ n -1)))) 3))
----> 100        with gensym
----> a box      with the fixed name 'z
 \end{lstlisting}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+name of the box & the \code{z} in the body means & result \\
+\midrule
+\code{(gensym)}, never used before & the outer \code{z} & \code{(numV 100)} \\
+the fixed name \code{'z} & the box & \code{(boxV 0)} \\
+\bottomrule
+\end{tabular}
+\end{center}
 
 \begin{keypoint}[A closed helper needs no fresh names]
-A desugaring that puts the user's code inside new binders has to invent fresh names for them. Passing the user's code as an \emph{argument} to a closed function such as \code{fix} avoids the problem: lexical scope keeps the helper's names and the user's names apart.
+A desugaring that wraps the user's code in new binders has to make up fresh names for them, as the inlined version does with \code{gensym}. A desugaring that passes the user's code as an \emph{argument} to a \emph{closed} function, one with no free variables such as \code{fix}, needs none: lexical scope keeps the helper's names and the user's names apart.
 \end{keypoint}
 
-\subsection{Why a Forwarding Function?}
+\begin{codenote}
+Besides \code{recC}, the live-coded \code{lec7.rkt} differs from \code{lecture7e.rkt} in ways that do not change the results above. It still has \code{recV} in \tyname{Value} and in \code{appC}, though \code{recC} never builds one. Its \code{letC} binds directly instead of becoming an application. Its \code{if0C} tests \code{(zero? (numV-n v))}, which raises an error on a guard that is not a number. And its \code{set-box!} returns the box, while \code{lecture7d.rkt} and \code{lecture7e.rkt} return the new contents; \code{fix} and the inlined version drop that value with \code{begin}.
+\end{codenote}
 
-In \code{fix}, \code{frec} is not the box, and not the result of \code{(f (unbox b))} either. It is a small function that does the unboxing when it is called. The two simpler choices both fail.
-
-\paragraph{Return the box.} If \code{fix} returned \code{b} itself, the program would get a \code{boxV}, and a call such as \code{(fact 6)} would apply a box, which is an error. The body would have to write \code{((unbox f) (+ x -1))}, as the Racket version of \Cref{sec:cycles} does. But the point of \code{rec} is that the programmer calls \code{f} like any other function.
-
-\paragraph{Unbox right away.} Write \code{(let frec (f (unbox b)) ...)} instead. Our \code{let} is eager, so \code{(unbox b)} runs at once, before \code{set-box!}. \code{f} receives the placeholder 0 as its recursive call, and the first recursive call in \code{e} applies the number 0. Patching the box later changes nothing, since 0 has already been passed.
-
-\paragraph{The forwarding function.} \code{(lambda x ((f (unbox b)) x))} is a function, so the program can call it directly. Creating it does not run \code{(unbox b)}. The unbox runs only when \code{frec} is called, and by then the box has been patched. The inlined version's \code{(lambda x ((unbox z) x))} works for the same reason.
-
-\begin{keypoint}[Delaying with a \code{lambda}]
-Replacing an expression \code{g} by \code{(lambda x (g x))} is called \emph{$\eta$-expansion}. Both behave the same when called, but the second one evaluates \code{g} only at the call. This is the tool for any value that is not ready now but will be ready by the time it is used. The Z combinator of \Cref{sec:rec7} uses it to get recursion with no boxes at all.
-\end{keypoint}
-
-\begin{remark}
-Two other designs avoid the forwarding function. One substitutes \code{(unbox z)} for \code{f} in \code{e}, which needs the capture-avoiding substitution of \Cref{sec:capavoid}. The other uses mutable variables, where the environment maps names to locations (\Cref{sec:rec6}): bind \code{f} to a placeholder, create the closure, and then \code{set!} \code{f} to it. That is how Racket's \code{letrec} behaves.
-\end{remark}
+\begin{beyond}[Two other designs]
+Two other designs avoid the forwarding function. One substitutes \code{(unbox z)} for \code{f} in \code{e}, which needs the capture-avoiding substitution of week~4 (\Cref{sec:capavoid}). The other uses mutable variables, where the environment maps names to locations (\Cref{sec:mutvars}): bind \code{f} to a placeholder, create the closure, and then \code{set!} \code{f} to it. This is essentially how Racket's \code{letrec} behaves.
+\end{beyond}

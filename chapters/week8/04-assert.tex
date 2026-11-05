@@ -1,29 +1,42 @@
 \section{Macros See the Code: \texttt{my-assert}}
 \label{sec:myassert}
 
-The macros so far needed control over \emph{when} an argument is evaluated. A macro can also use the argument's \emph{text}:
+\emph{Problem.} An assertion should check a condition and, when it fails, say \emph{which} condition failed. A function \code{(define (my-assert v) \dots)} cannot: for \code{(my-assert (= (+ 1 1) 3))} it receives only the value \code{\#f}, and the expression \code{(= (+ 1 1) 3)} is gone.
+
+\emph{Example.} From the lecture code:
+\begin{lstlisting}
+(my-assert (= (+ 1 1) 2))    ; prints nothing
+(my-assert (= (+ 1 1) 3))    ; prints: assertion failed: (= (+ 1 1) 3)
+\end{lstlisting}
+
+\emph{Idea.} The macros so far used their argument's code to control \emph{when} it is evaluated. A macro can also put the argument's code into the output as \emph{data}, by quoting it.
+
 \begin{lstlisting}
 (define-syntax-rule (my-assert e)
   (unless e (printf "assertion failed: ~s\n" 'e)))
 \end{lstlisting}
-In the template, \code{e} appears twice. The first \code{e} is evaluated as the condition. The second is inside a quote: \code{'e} is \code{(quote e)}, and since \code{e} is a pattern variable it is replaced by the user's expression first, so the quote produces that expression as data. An assertion that holds, such as
-\begin{lstlisting}
-(my-assert (= (+ 1 1) 2))
-\end{lstlisting}
-prints nothing: the condition is true, so \code{unless} returns \code{(void)}. A failing one,
-\begin{lstlisting}
+The pattern variable \code{e} appears twice in the template:
+\begin{itemize}
+  \item the first \code{e} is the condition of \code{unless}, so it is evaluated;
+  \item the second is inside a quote: \code{'e} is \code{(quote e)}. The expander first replaces \code{e} by the user's expression, so the quote produces that expression as a list, unevaluated.
+\end{itemize}
+The \code{\textasciitilde s} in the format string prints a value the way \code{write} does, so a list prints with its parentheses.
+
+\subsubsection{Walkthrough} The failing assertion expands in two steps, because the template uses \code{unless}, the macro defined in \Cref{sec:myor} as \code{(if b (void) e)}:
+\begin{lstlisting}[style=repl]
 (my-assert (= (+ 1 1) 3))
+---> (unless (= (+ 1 1) 3)
+       (printf "assertion failed: ~s\n" '(= (+ 1 1) 3)))
+---> (if (= (+ 1 1) 3)
+         (void)
+         (printf "assertion failed: ~s\n" '(= (+ 1 1) 3)))
 \end{lstlisting}
-expands to
-\begin{lstlisting}
-(unless (= (+ 1 1) 3) (printf "assertion failed: ~s\n" '(= (+ 1 1) 3)))
-\end{lstlisting}
-and prints \code{assertion failed: (= (+ 1 1) 3)}: the expression as written, not its value \code{\#f} and not a simplified form. The \code{\textasciitilde s} directive of \code{printf} prints a value the way \code{write} does.
+At run time the test is \code{\#f}, so the \code{printf} runs and prints \code{assertion failed: (= (+ 1 1) 3)}: the expression as the user wrote it, not its value \code{\#f}. For \code{(my-assert (= (+ 1 1) 2))} the test is \code{\#t}, the result is \code{(void)}, and nothing is printed.
 
 \begin{keypoint}
-A function \code{(define (my-assert v) \dots)} would receive only \code{\#f} and could not report which assertion failed. A macro receives the expression itself, so it can both evaluate it and print it.
+A macro receives the argument's code, so it can use it twice in different roles: once as code to evaluate, and once, quoted, as data to print.
 \end{keypoint}
 
-\begin{remark}
-In this file, \code{unless} is the macro defined earlier, which takes exactly one body expression. The template uses it with one, so it works with either version.
-\end{remark}
+\begin{codenote}
+In the posted \code{lecture08.rkt} the two assertions are commented out; the live-coded \code{lec8-macros.rkt} runs them.
+\end{codenote}

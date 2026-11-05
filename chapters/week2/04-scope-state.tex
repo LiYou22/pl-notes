@@ -1,9 +1,13 @@
 \section{Scope and State}
 \label{sec:scopestate}
 
+This section answers two questions. First, where is a name visible: \code{let} and \code{let*} introduce local names, and lexical scope says which binding each use of a name refers to. Second, what can a call do besides return a value: printing and boxes are \emph{side effects}, and they break the rule that an expression can be replaced by its value.
+
 \subsection{\texttt{let} and \texttt{let*}}
 
-\code{let} binds names to values for the extent of its body. The clauses go in one pair of brackets; square and round brackets are interchangeable in Racket, so both of these are the same form:
+\emph{Problem.} Without local names, a value needed twice is written, and computed, twice: \rkt|(+ (+ 1 2) (+ 1 2))|.
+
+\emph{Idea.} \code{let} binds names to values for its body. The clauses go in one pair of brackets. Square and round brackets are interchangeable in Racket, so both of these are the same form:
 \begin{lstlisting}
 (let ([x (+ 1 2)])
   (+ x x))            ; 6
@@ -13,7 +17,7 @@
   (+ x y))            ; 12
 \end{lstlisting}
 
-The catch is \emph{when} each name starts to exist. \code{let} evaluates all of its right-hand sides first, in the scope \emph{outside} the \code{let}, and only then binds the names. So a later clause cannot use an earlier one:
+\subsubsection{A clause cannot see the clause above it} \code{let} first evaluates \emph{all} of its right-hand sides, in the scope \emph{outside} the \code{let}, and only then binds the names. So a later clause cannot use an earlier one:
 \begin{lstlisting}
 (let ([x (+ 1 2)]
       [y (+ 1 x)])     ; x is not bound here
@@ -22,28 +26,49 @@ The catch is \emph{when} each name starts to exist. \code{let} evaluates all of 
 \end{lstlisting}
 Read the message as ``that name is not in scope here''.
 
-\code{let*} binds the clauses one at a time, each in the scope of the previous ones, so this version works and gives 7:
+\subsubsection{\code{let*}} \code{let*} binds its clauses one at a time, each in the scope of the ones above it. So this version works:
 \begin{lstlisting}
 (define let-example
   (let* ([x (+ 1 2)]
          [y (+ 1 x)])
-    (+ x y)))
+    (+ x y)))          ; 7
 \end{lstlisting}
-There is no magic in \code{let*}; it is nested \code{let}s:
-\[
-\code{(let* ([x a] [y b]) body)} \quad\text{means}\quad \code{(let ([x a]) (let ([y b]) body))}.
-\]
-Use \code{let} by default, since it tells the reader the bindings are independent, and \code{let*} only when a clause really needs the one above it. Neither lets a clause refer to \emph{itself}: a local recursive function needs \code{letrec}, or the named \code{let} of \Cref{sec:listsrec}.
+There is no magic in \code{let*}: it means nested \code{let}s, one per clause. The table first rewrites \code{let-example} that way, then evaluates it:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+step & expression & names in scope \\
+\midrule
+0 & \code{(let* ([x (+ 1 2)] [y (+ 1 x)]) (+ x y))} & none \\
+1 & \code{(let ([x (+ 1 2)]) (let ([y (+ 1 x)]) (+ x y)))} & none; this is what step 0 means \\
+2 & \code{(let ([y (+ 1 x)]) (+ x y))} & \code{x} $=$ 3 \\
+3 & \code{(+ x y)} & \code{x} $=$ 3, \code{y} $=$ 4 \\
+4 & \code{7} & \\
+\bottomrule
+\end{tabularx}
+\end{center}
+In general, \code{(let* ([x a] [y b]) body)} means \code{(let ([x a]) (let ([y b]) body))}. Use \code{let} by default, since it tells the reader that the bindings are independent, and \code{let*} only when a clause really needs the one above it. Neither lets a clause refer to \emph{itself}: a local recursive function needs \code{letrec}, or the named \code{let} of \Cref{sec:listsrec}, which names a local loop function.
+
+\begin{codenote}
+The error message above is copied from the comments in \code{lec2.rkt}.
+\end{codenote}
 
 \subsection{Lexical Scope}
 
-A \code{let} is an expression, so it can appear anywhere a value can, including in another \code{let}'s right-hand side:
+\emph{Problem.} A \code{let} is an expression, so it can appear anywhere a value can, even in another \code{let}'s right-hand side. When \code{let}s nest, which names are visible where?
+
+\emph{Example.} This works:
 \begin{lstlisting}
 (define nested-let-example
   (let ([x (let ([y 3]) (+ y y))])
-    (+ x x)))           ; x = 6, so 12
+    (+ x x)))           ; 12
 \end{lstlisting}
-But \code{y} exists only inside the inner \code{let}. Writing \rkt|(+ x y)| in the outer body is the same undefined-identifier error, even though \code{y} was ``used'' a moment earlier (\Cref{fig:scope}).
+The inner \code{let} binds \code{y} $=$ 3 and computes $3 + 3 = 6$; the outer \code{let} binds \code{x} $=$ 6, and its body computes $6 + 6 = 12$. But this fails, with the same error as before:
+\begin{lstlisting}
+(let ([x (let ([y 3]) (+ y y))])
+  (+ x y))              ; y: undefined
+\end{lstlisting}
+\code{y} was bound a moment earlier, but only inside the inner \code{let}. The body of the outer \code{let} is outside that inner \code{let} (\Cref{fig:scope}).
 
 \begin{figure}[htbp]
 \centering
@@ -60,57 +85,126 @@ But \code{y} exists only inside the inner \code{let}. Writing \rkt|(+ x y)| in t
   \node[lbl, right=3mm of a2] {scope of \code{y}: the green box};
   \node[lbl, right=3mm of b2, align=left] {scope of \code{x}: the body;\\ \code{y} is \emph{not} visible here};
 \end{tikzpicture}
-\caption{Scopes nest like the text. The body of the outer \code{let} is outside the inner \code{let}, so \code{y} is unbound there.}
+\caption{Scopes nest like the program text. The body of the outer \code{let} is outside the inner \code{let}, so \code{y} is unbound there.}
 \label{fig:scope}
 \end{figure}
 
+\emph{Idea.} Where a name is visible is decided by where its binding is written, not by what ran before. In the failing program, \code{(+ y y)} ran before \code{(+ x y)}, but that does not matter.
+
 \begin{definition}[Lexical scope]
-Under \emph{lexical} (static) scope, which binding a use of a name refers to is determined by where the binding is \emph{written} in the program text, not by what happened to run before.
+Under \emph{lexical} (or \emph{static}) scope, the binding that a use of a name refers to is determined by where the binding is \emph{written} in the program text: the use must be inside the part of the text that the binding covers.
 \end{definition}
 
-This is the same rule that makes the closure in \code{make-adder} work: the \code{x} in \code{(lambda (y) (+ x y))} refers to the \code{x} of the enclosing \code{define}, wherever the returned function is later called.
+The same rule makes closures work (\Cref{sec:hof}, where \code{make-adder} returned a function that remembered its \code{x}). In
+\begin{lstlisting}
+(define (make-adder x)
+  (lambda (y) (+ x y)))
+\end{lstlisting}
+the \code{x} in the body of the \code{lambda} is written inside \code{make-adder}, so it refers to \code{make-adder}'s parameter \code{x}, wherever the returned function is later called.
 
 \subsection{Pure Code and Side Effects}
 
-Everything so far is \emph{pure}: a call depends only on its arguments and does nothing but return a value. Run the same expression twice and you get the same answer, so an expression can always be replaced by its value without changing the program. That is what makes the step-by-step traces of \code{rev} and the folds valid reasoning, not just illustration.
+\emph{Problem.} Everything so far is \emph{pure}: a call depends only on its arguments, and does nothing but return a value. \rkt|(square 4)| is 16 every time, so it can be replaced by 16 anywhere in a program without changing what the program does. That is why the trace tables of this chapter are valid reasoning: each row replaces an expression by its value. But some programs must do something besides return a value, such as print.
 
-A \emph{side effect} is anything else a call does: printing, mutating a variable, reading input, raising an error. In a language built on statements, \code{i++} is exactly this. Running it twice is not the same as running it once, so it cannot be replaced by its value.
+\begin{definition}[Side effect]
+A \emph{side effect} is anything a call does besides returning a value: printing, changing a variable or a box, reading input, raising an error.
+\end{definition}
+
+\emph{Example.}
 \begin{itemize}
   \item \code{"Hello World"} is a value. Evaluating it does nothing else.
-  \item \rkt|(print "Hello World")| writes to the console and returns \code{(void)}. The output is the point; the return value is not.
+  \item \rkt|(print "Hello World")| writes to the console and returns \code{(void)}, Racket's ``no useful value''. The output is the point; the return value is not.
 \end{itemize}
-Racket does not forbid effects; it makes them ordinary expressions, so staying pure is a choice made function by function.
+In a language built on statements, \code{i++} is a side effect: running it twice is not the same as running it once, so it cannot be replaced by its value. Racket does not forbid effects. It makes them ordinary expressions, so staying pure is a choice made function by function.
 
-\subsubsection{Sequencing} A function body may hold several expressions. They run in order, the earlier ones only for their effects, and the value of the \emph{last} one is returned:
+\subsubsection{Sequencing} To print something and then return a value, a function needs more than one expression. A function body may hold several. They run in order, the earlier ones only for their effects, and the value of the \emph{last} one is returned:
 \begin{lstlisting}
 (define (foo x)
   (print "Hello")
   (+ x 1))
 \end{lstlisting}
-\rkt|(foo 1)| returns 2 and prints along the way. The returned number is perfectly predictable; the printing is what makes \code{foo} impure. \code{begin} is the same sequencing as a single expression, for places where only one expression is allowed, such as a \code{cond} branch or an arm of \code{if}:
+\rkt|(foo 1)|:
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+step & expression & console afterwards & value \\
+\midrule
+1 & \code{(print "Hello")} & \code{"Hello"} & \code{(void)}, thrown away \\
+2 & \code{(+ x 1)}, with \code{x} $=$ 1 & \code{"Hello"} & 2, returned \\
+\bottomrule
+\end{tabular}
+\end{center}
+The returned number is perfectly predictable; the printing is what makes \code{foo} impure.
+
+\code{begin} is the same sequencing as a single expression. It is needed where only one expression is allowed, such as a \code{cond} branch or an arm of \code{if}:
 \begin{lstlisting}
 (begin
   (print "Hello")
   (print "World")
-  (+ 1 2))          ; returns 3, after printing
+  (+ 1 2))          ; prints both strings, then returns 3
 \end{lstlisting}
 
-\subsubsection{Three ways to print} All return \code{(void)}; they differ only in what appears on the console. \rkt|(print "Hello")| shows \code{"Hello"}, the value as Racket would write it, quotes included. \rkt|(display "Hello")| shows \code{Hello}, the human-readable form. \rkt|(printf "The number foo is: ~a !" (* 3 3))| shows \code{The number foo is: 9 !}: \code{\textasciitilde a} splices in the display form of the next argument.
+\subsubsection{Three ways to print} All three return \code{(void)}. They differ only in what appears on the console:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+call & console shows & what is shown \\
+\midrule
+\code{(print "Hello")} & \code{"Hello"} & the value as Racket writes it, quotes included \\
+\code{(display "Hello")} & \code{Hello} & the human-readable form \\
+\code{(printf "The number foo is: \textasciitilde a !" (* 3 3))} & \code{The number foo is: 9 !} & the format string, with \code{\textasciitilde a} replaced by the display form of the next argument \\
+\bottomrule
+\end{tabularx}
+\end{center}
 
 \subsection{Boxes: State You Can See}
 
-A \emph{box} is a mutable container with exactly one slot, the smallest possible piece of state. It is a value like any other, so it can be passed to a function that changes it.
-\begin{lstlisting}
-(define bar (box 3))
+\emph{Problem.} A pure function can only return a new value; it cannot change a value that its caller already holds. Sometimes the caller wants exactly that: one counter that several parts of the program update and read.
 
+\emph{Idea.} A \emph{box} is a mutable container with exactly one slot, the smallest possible piece of state. It is a value like any other, so it can be passed to a function, and the function can change what the box holds. Three operations work on boxes:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+expression & does & returns \\
+\midrule
+\code{(define bar (box 3))} & makes a new box holding 3, named \code{bar} & --- \\
+\code{(unbox bar)} & reads the box & 3 \\
+\code{(set-box! bar 10)} & overwrites the contents with 10 & \code{(void)} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\code{increment-box} adds 1 to whatever box it is given:
+\begin{lstlisting}
 (define (increment-box b)
   (set-box! b (+ 1 (unbox b))))
 \end{lstlisting}
-\rkt|(box 3)| makes a box, \rkt|(unbox bar)| reads it, and \rkt|(set-box! bar 10)| overwrites it and returns \code{(void)}. \code{increment-box} is called for its effect and returns nothing useful, so the caller has to \code{unbox} afterwards to see the new contents:
+It is called for its effect and returns \code{(void)}, so the caller has to \code{unbox} afterwards to see the new contents.
+
+\subsubsection{Walkthrough} The lecture's test calls \code{increment-box} twice on one box, and checks the contents after each call:
 \begin{lstlisting}
 (let ([b (box 3)])
   (increment-box b)
-  (unbox b))          ; 4
+  (check-equal? (unbox b) 4)
+  (increment-box b)
+  (check-equal? (unbox b) 5))
 \end{lstlisting}
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+step & expression & contents of \code{b} afterwards & value \\
+\midrule
+1 & \code{(box 3)} & 3 & a new box, named \code{b} \\
+2 & \code{(increment-box b)} & 4 & \code{(void)} \\
+3 & \code{(unbox b)} & 4 & 4 \\
+4 & \code{(increment-box b)} & 5 & \code{(void)} \\
+5 & \code{(unbox b)} & 5 & 5 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The same expression \code{(unbox b)} gives 4 at step 3 and 5 at step 5. So it cannot be replaced by its value: code that uses boxes is not pure.
 
-The point of a box is that mutability is \emph{visible}. A plain 3 can never change; a box holding 3 announces that someone may change it, so a reader can tell where the state lives. By convention, a name ending in \code{!} mutates something: a warning that calling it twice is not the same as calling it once.
+\begin{keypoint}[Mutability you can see]
+A plain 3 can never change. A box holding 3 announces that someone may change it, so a reader can tell where the state of a program lives. By convention, a name ending in \code{!}, such as \code{set-box!}, changes something: a warning that calling it twice is not the same as calling it once.
+\end{keypoint}
+
+Week~6 adds \code{box}, \code{unbox}, and \code{set-box!} to the interpreter (\Cref{sec:stateboxes}, where the first, obvious representation of a box turns out unable to express \code{set-box!}).

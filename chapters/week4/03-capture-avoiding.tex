@@ -1,21 +1,36 @@
 \section{Capture-Avoiding Substitution}
 \label{sec:capavoid}
 
+The lazy \code{let} of \Cref{sec:lazy} substitutes unevaluated expressions, and an expression can contain a free name, one that no \code{let} inside it binds. In
+\begin{lstlisting}
+(let x y (let y 2 (+ x y)))          ; expected: unbound variable
+\end{lstlisting}
+substituting \code{y} for \code{x} produces \code{(let y 2 (+ y y))}: the free \code{y} lands under the inner \code{(let y 2 ...)}, which captures it, and the program gives 4. This section fixes the substitution so that this cannot happen. It is then called \emph{capture-avoiding}.
+
 \subsection{Rename, Then Substitute}
 
-The fix is called \emph{capture-avoiding substitution}. Before substituting into the body of an inner \code{let}, we rename that \code{let}'s bound variable to a fresh name, one that appears nowhere else. This is always allowed. Renaming a bound variable never changes what a program means, which was the point of the \code{y}/\code{z} example. So we are free to rename whenever it helps.
-\begin{lstlisting}[style=repl]
-(let x y (let y 2 (+ x y)))
----> (let x y (let g3189 2 (+ x g3189)))    rename the inner y first
----> (let g3189 2 (+ y g3189))              the free y is no longer captured
----> (+ y 2)
----> eval: unbound variable                 same answer as the z version
-\end{lstlisting}
-The only remaining question is where the fresh name comes from.
+\emph{Idea.} Before substituting into the body of an inner \code{let}, rename that \code{let}'s binder, and every use of it in the body, to a \emph{fresh} name: one that appears nowhere else in the program. Renaming a bound name never changes what a program means; that was the point of the \code{y}/\code{z} example in \Cref{sec:lazy}, where \code{(let x y (let y 2 (+ x y)))} and \code{(let x y (let z 2 (+ x z)))} must agree. After the renaming, the inner \code{let} no longer binds \code{y}, so the incoming \code{y} stays free.
+
+\emph{Walkthrough.} Write \code{g1} for the fresh name:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+\toprule
+step & expression & what happens \\
+\midrule
+1 & \code{\subst{(+ x y)}{g1}{y}} $=$ \code{(+ x g1)} & rename the inner binder: \code{(let y 2 (+ x y))} becomes \code{(let g1 2 (+ x g1))} \\
+2 & \code{\subst{(let g1 2 (+ x g1))}{y}{x}} $=$ \code{(let g1 2 (+ y g1))} & outer \code{letC}: now the free \code{y} is not captured \\
+3 & \code{\subst{(+ y g1)}{2}{g1}} $=$ \code{(+ y 2)} & inner \code{letC} \\
+4 & \code{eval: unbound variable} & the same answer as the \code{z} version \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The remaining question is where the fresh name comes from.
 
 \subsection{\texttt{gensym}: Fresh Names}
 
-\code{gensym} (``generate symbol'') is a Racket function. Every time it is called, it returns a brand-new symbol:
+\emph{Problem.} A name chosen by hand, such as \code{'tmp}, is not safe: the program might already use \code{tmp}, and then the renaming would cause exactly the capture it was meant to avoid. We need a name that is guaranteed to be new.
+
+\emph{Idea.} \code{gensym} (``generate symbol'') is a Racket function that returns a brand-new symbol every time it is called:
 \begin{lstlisting}[style=repl]
 > (gensym)
 'g3189
@@ -24,31 +39,31 @@ The only remaining question is where the fresh name comes from.
 > (equal? (gensym) (gensym))
 #f
 \end{lstlisting}
-A name chosen by hand, such as \code{'tmp}, does not work. The program might already use \code{tmp}. If it does, the renaming would create exactly the capture it was meant to avoid.
+The printed names vary from run to run; the last line is a test in \code{lec4.rkt}.
 
 \begin{definition}[Uninterned symbol]
-An ordinary symbol is \emph{interned}: \code{'y} is the same symbol wherever it is written, so \rkt|(equal? 'y 'y)| is \code{\#t}. The symbol returned by \code{gensym} is \emph{uninterned}: it is different from every other symbol, including one spelled the same way.
+An ordinary symbol is \emph{interned}: \code{'y} is the same symbol wherever it is written, so \rkt|(equal? 'y 'y)| is \code{\#t}. A symbol returned by \code{gensym} is \emph{uninterned}: it is different from every other symbol, including one spelled the same way.
 \end{definition}
-So even if a program literally contained the name \code{g3189}, that name would not be \code{equal?} to the \code{g3189} returned by \code{gensym}:
+So even a program that literally contains the name \code{g3189} cannot clash with the \code{g3189} that \code{gensym} returned (not in the lecture code):
 \begin{lstlisting}
 (define g (gensym))                                ; prints as 'g3189
 (equal? g (string->symbol (symbol->string g)))     ; #f
 \end{lstlisting}
-This is why a gensym can never be captured by a name the user wrote, and can never capture one either.
+A gensym therefore can never be captured by a name the user wrote, and can never capture one.
 
-\subsubsection{Importing it into \code{plai-typed}} \code{plai-typed} does not provide \code{gensym}. We cannot simply import it from Racket, because the type checker cannot check a plain Racket import without knowing its type. \code{typed-in} solves this. It imports a function from a Racket module and declares its type at the same time:
+\subsubsection{Importing it into \code{plai-typed}} \code{plai-typed} does not provide \code{gensym}, and its type checker cannot use a plain Racket import without knowing the type. \code{typed-in} imports a function from a Racket module and declares its type at the same time:
 \begin{lstlisting}
 (require (typed-in racket/base [gensym : (-> symbol)]))
 \end{lstlisting}
-The type \code{(-> symbol)} means ``takes no arguments and returns a symbol''. The checker trusts this declaration. It does not check Racket's code.
+The type \code{(-> symbol)} means ``takes no arguments and returns a symbol''. The checker trusts this declaration; it does not check Racket's code.
 
 \subsection{\texttt{subst-lazy-v2}}
 
-Only the binding case changes. If the inner \code{let} binds the same name as the one being replaced, we stop, as before. Otherwise, we do three steps:
+\emph{Code.} Compared with \code{subst-lazy} of \Cref{sec:lazy}: only the \code{letC} case changes. If the inner \code{let} binds the name being replaced, stop, as before. Otherwise, take three steps:
 \begin{enumerate}
-  \item Let \code{z} be \rkt|(gensym)|, a name that appears nowhere else.
-  \item Rename \code{y} to \code{z} in the body, with \rkt|(subst-lazy (idC z) y e2)|. This step cannot cause capture, because no \code{let} inside \code{e2} binds the fresh \code{z}.
-  \item Substitute \code{v} for \code{x} in the renamed body.
+  \item let \code{z} be \rkt|(gensym)|;
+  \item rename \code{y} to \code{z} in the body, with \rkt|(subst-lazy (idC z) y e2)|;
+  \item substitute \code{v} for \code{x} in the renamed body.
 \end{enumerate}
 \begin{lstlisting}
 (define (subst-lazy-v2 (v : ArithE) (x : symbol) (e : ArithE)) : ArithE
@@ -57,28 +72,40 @@ Only the binding case changes. If the inner \code{let} binds the same name as th
     [idC (y) (if (equal? x y) v e)]
     [plusC (e1 e2) (plusC (subst-lazy-v2 v x e1) (subst-lazy-v2 v x e2))]
     [timesC (e1 e2) (timesC (subst-lazy-v2 v x e1) (subst-lazy-v2 v x e2))]
-    [letC (y e1 e2)
+    [letC (y e1 e2)                                                ;; CHANGED
           (if (equal? x y)
               (letC y (subst-lazy-v2 v x e1) e2)
-              (let [(z (gensym))]
+              (let [(z (gensym))]                                  ; step 1
                 (letC z
                       (subst-lazy-v2 v x e1)
-                      (subst-lazy-v2 v x (subst-lazy (idC z) y e2)))))]))
+                      (subst-lazy-v2 v x                           ; step 3: substitute
+                        (subst-lazy (idC z) y e2)))))]))           ; step 2: rename
 \end{lstlisting}
-\begin{lstlisting}
-(subst-lazy-v2 (idC 'y) 'x (parse '(let y 2 (+ x y))))
-;; = (letC 'g3445 (numC 2) (plusC (idC 'y) (idC 'g3445)))
-\end{lstlisting}
-The inner \code{y} became \code{g3445}. The \code{y} that came from outside is still free, so evaluation reports it as unbound. Now the \code{y} version and the \code{z} version of the program agree.
+The binder \code{y} is replaced by \code{z} in the \code{letC} node itself, and \code{e1} is substituted without renaming, because \code{e1} is outside the scope of \code{y}.
 
-The accompanying code, \code{lec4c.rkt}, splits the \code{letC} case three ways instead of two:
-\begin{itemize}
-  \item \code{x} equals \code{y}: stop;
-  \item \code{y} is \code{possibly-free?} in \code{v}: rename;
-  \item otherwise: substitute without renaming.
-\end{itemize}
-However, its \code{possibly-free?} is a stub that always returns \code{\#t}. So in practice it behaves exactly like the two-way code above. Implementing \code{possibly-free?} properly, so that renaming happens only when it is needed, is left as an exercise (see the definition of free variables, \Cref{def:freevars}).
+\emph{Walkthrough.} \rkt|(subst-lazy-v2 (idC 'y) 'x (parse '(let y 2 (+ x y))))|, with \code{g1} for the gensym:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+\toprule
+step & expression & what happens \\
+\midrule
+1 & \code{z} $=$ \code{g1} & \code{x} $\ne$ \code{y}, so rename \\
+2 & \code{\subst{(+ x y)}{g1}{y}} $=$ \code{(+ x g1)} & rename in the body \\
+3 & \code{\subst{(+ x g1)}{y}{x}} $=$ \code{(+ y g1)} & substitute; \code{e1} $=$ \code{2} has no \code{x} \\
+result & \rkt|(letC 'g1 (numC 2) (plusC (idC 'y) (idC 'g1)))| & the incoming \code{y} is still free \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Evaluating the full program \code{(let x y (let y 2 (+ x y)))} with this substitution then reports \code{unbound variable}, the same answer as \code{(let x y (let z 2 (+ x z)))}.
 
 \begin{remark}
-Step~2 uses the old \code{subst-lazy}, which can capture in general. Here it is safe. The expression being substituted, \rkt|(idC z)|, contains only the fresh name \code{z}, and nothing in \code{e2} can bind that name.
+Step~2 uses the old, capturing \code{subst-lazy}, and here that is safe. It substitutes \rkt|(idC z)|, whose only name is the fresh \code{z}, and no binder in \code{e2} can be named \code{z}.
 \end{remark}
+
+\begin{remark}
+\code{lec4a.rkt} ends with a note: another way to avoid capture is to check, before running, that the program has no unbound names. Then every expression that gets substituted has no free names, and there is nothing to capture. The lecture still teaches capture-avoiding substitution, because it ``shows up in other situations where there is not such an easy work around''.
+\end{remark}
+
+\begin{codenote}
+The evaluator for the \code{let}-only language with this substitution is \code{eval-lazy} with \code{subst-lazy-v2} in its \code{letC} line. That is the \code{eval} of \code{lec4a.rkt}, where the substitution is called \code{subst} and the error message is \code{"unbound variable!"}. In \code{lec4.rkt}, the capture-avoiding tests run through \code{eval-lazy-v2} of \Cref{sec:lambda}, which has the same \code{letC} line. \code{lec4a.rkt}'s \code{letC} case has three branches instead of two: \code{x} equals \code{y}, stop; \code{(possibly-free? y erep)}, rename; otherwise, substitute without renaming. Its \code{possibly-free?} is a stub that always returns \code{\#t}, so it behaves exactly like the code above. The file suggests, ``for fun'', implementing \code{possibly-free?} properly, so that renaming happens only when \code{y} really occurs free in the substituted expression; free variables are defined precisely in week~5 (\Cref{def:freevars}).
+\end{codenote}

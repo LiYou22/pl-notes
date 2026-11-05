@@ -1,0 +1,113 @@
+\section{Mutable Variables}
+\label{sec:mutvars}
+
+Boxes give mutable cells that are values. Racket also lets us change a \emph{variable} directly, with \code{set!}:
+\begin{lstlisting}
+(let v (+ 1 1)                 ; ex6, expected 6
+  (begin (set! v 3)
+         (+ v v)))
+\end{lstlisting}
+After \code{(set! v 3)}, every later use of \code{v} must see 3, so the answer is $3 + 3 = 6$. This section adds \code{set!} to the store-passing interpreter of \Cref{sec:storepass} (the one where \code{eval-env} takes a store and returns a value together with the updated store). The code is the professor's \code{lecture6d.rkt}, which was posted with the lecture.
+
+\subsection{The Problem}
+
+In the interpreter so far, the environment maps a name directly to a value: \code{v} is bound to \code{(numV 2)}. A \code{set!} clause would have to change that binding, and it cannot:
+\begin{enumerate}
+  \item The environment is an immutable list, so changing a binding means building a new environment.
+  \item But \code{eval-env} returns a value and a store, not an environment. So the new environment cannot be handed on, not even to the second half of the same \code{begin}.
+  \item A closure created before the \code{set!} keeps the environment it saved, with the old value.
+\end{enumerate}
+This is the same situation as Attempt~1 for boxes (\Cref{sec:stateboxes}, where a box value contained its contents, so every copy kept the old contents). The closure case:
+\begin{lstlisting}
+(let v 1                       ; closure example, expected 15 (not in the lecture code)
+  (let f (lambda x (+ x v))
+    (begin (set! v 5)
+           (f 10))))
+\end{lstlisting}
+Racket gives $10 + 5 = 15$, because \code{f}'s body must see the new value of \code{v}.
+
+\subsection{The Idea: A Variable Names a Location}
+
+Use the same indirection as for boxes. The environment maps each name to a \emph{location}, and the store maps that location to the variable's current value:
+\begin{center}
+\code{v} $\xrightarrow{\text{environment}}$ location \code{0} $\xrightarrow{\text{store}}$ \code{(numV 2)} \qquad written \code{[v} $\mapsto$ \code{loc 0]} and \code{[0:2]}
+\end{center}
+Then \code{(set! v 3)} does not touch the environment. It writes 3 to location 0 in the store, and every reader of \code{v}, including a closure that saved the environment earlier, finds the new value there.
+
+\subsection{The Code}
+
+Compared with the box interpreter of \Cref{sec:storeboxes}: a binding holds a location instead of a value, \code{lookup} returns that location, the clauses for \code{idC} and \code{appC} change, and a clause for \code{setC} is new. Everything else is the same.
+\begin{lstlisting}
+  [setC (x : symbol) (e2 : Expr)]                  ;; NEW in Expr
+            [(set!) (setC (s-exp->symbol (second l)) (parse (third l)))]
+
+(define-type Binding
+  [bind (name : symbol) (loc : Location)])         ;; CHANGED: was (val : Value)
+
+(define (lookup (x : symbol) (env : Env)) : Location   ;; CHANGED: returns a location
+  ...)
+\end{lstlisting}
+The two changed clauses and the new one. (The professor's code names \code{setC}'s second field \code{e2} in the type and \code{e} in the clause; \code{type-case} matches fields by position, so the names need not agree.)
+\begin{lstlisting}
+    [idC (x) (res (fetch (lookup x env) sto) sto)]          ;; CHANGED: name -> loc -> value
+    [appC (e1 e2)
+          (type-case Result (eval-env env sto e1)
+            [res (v1 sto1)
+                 (type-case Result (eval-env env sto1 e2)
+                   [res (v2 sto2)
+                        (let ([l (new-loc)])                ;; CHANGED: a cell for x
+                          (eval-env
+                           (extend-env (bind (closV-x v1) l) (closV-env v1))
+                           (override-store (cell l v2) sto2)
+                           (closV-e v1)))])])]
+    [setC (x e)                                              ;; NEW
+          (type-case Result (eval-env env sto e)
+            [res (v sto1)
+                 (let ([l (lookup x env)])
+                   (res v (override-store (cell l v) sto1)))])]
+\end{lstlisting}
+\begin{itemize}
+  \item \code{appC}: every call gets a fresh location \code{l} for the parameter, binds the parameter to \code{l}, and stores the argument value \code{v2} there. Since \code{let} is rewritten into an application, \code{let} gets a fresh location the same way.
+  \item \code{setC}: evaluates the new value, looks up the variable's location in the environment, and adds a cell for that location. It returns the new value.
+\end{itemize}
+
+\subsection{Walkthrough}
+
+\code{ex6} is \code{(let v (+ 1 1) (begin (set! v 3) (+ v v)))}, rewritten into \code{((lambda v (begin ...)) (+ 1 1))}:
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+step & expression & environment & store after \\
+\midrule
+1 & \code{(+ 1 1)} gives 2 & --- & \code{[]} \\
+2 & call: new location 0 for \code{v} & \code{[v} $\mapsto$ \code{loc 0]} & \code{[0:2]} \\
+3 & \code{(set! v 3)}: \code{v} is at 0 & \code{[v} $\mapsto$ \code{loc 0]} & \code{[0:3, 0:2]} \\
+4 & \code{(+ v v)}: each \code{v} fetches location 0 & \code{[v} $\mapsto$ \code{loc 0]} & unchanged \\
+\bottomrule
+\end{tabular}
+\end{center}
+Each \code{v} in step~4 reads 3, so the result is \code{(numV 6)}.
+
+The closure example \code{(let v 1 (let f (lambda x (+ x v)) (begin (set! v 5) (f 10))))}, in a fresh session:
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright}p{0.3\textwidth}>{\raggedright}X l@{}}
+\toprule
+step & environment & store after \\
+\midrule
+\code{v} bound to 1 & \code{[v} $\mapsto$ \code{loc 0]} & \code{[0:1]} \\
+\code{f} is created (and bound at location 1) & \code{f}'s closure saves \code{[v} $\mapsto$ \code{loc 0]} & \code{[1:}closure\code{, 0:1]} \\
+\code{(set! v 5)} & unchanged & \code{[0:5, 1:}closure\code{, 0:1]} \\
+\code{(f 10)}: \code{x} at location 2 & the closure's \code{[v} $\mapsto$ \code{loc 0]}, plus \code{x} $\mapsto$ \code{loc 2} & \code{[2:10, 0:5, \ldots]} \\
+\code{(+ x v)} & \code{x} fetches 10, \code{v} fetches 5 & unchanged \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The result is \code{(numV 15)}: the closure saved the \emph{location} of \code{v}, and \code{set!} changed what is stored there.
+
+\begin{keypoint}[Two kinds of mutable state, one mechanism]
+A box and a mutable variable are both a location in the store. They differ in where the location is kept. A box keeps it inside a \emph{value}, \code{(boxV l)}, so it can be passed to a function, stored, and changed by whoever holds it. A variable keeps it in the \emph{environment}, so it can be changed only through its name, by code in that name's scope.
+\end{keypoint}
+
+\begin{codenote}
+\code{lecture6d.rkt} starts from \code{lecture6c.rkt}, so its \code{set-box!} returns the new contents, not the box (\Cref{rem:setboxret}, the table of what each lecture file's \code{set-box!} returns), and it writes \code{sto-1} where these notes write \code{sto1}. Its last test is \code{ex6}.
+\end{codenote}

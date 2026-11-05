@@ -1,62 +1,76 @@
 \section{Names: \texttt{let} and Substitution}
 \label{sec:letsubst}
 
+The calculator of week~3 (\Cref{sec:calc}, with only numbers, \code{+}, and \code{*}) has no names. To use the value of \code{(+ 1 5)} twice, we have to write the expression twice: \code{(+ (+ 1 5) (+ 1 5))}. This section adds a form that names a value, and implements it by \emph{substitution}: rewriting the program so that the name is replaced by its value.
+
 \subsection{The Plan}
 
-At the end of \Cref{ch:week3}, the calculator had three forms: \code{numC}, \code{plusC}, and \code{timesC}. This section adds names, through a new form \code{(let x e1 e2)}. It means: compute \code{e1}, replace every \code{x} in \code{e2} with the result, and then compute \code{e2}.
-\begin{lstlisting}[style=repl]
-(let x 5 (+ x x))
----> (+ 5 5)                 replace every x in the body with 5
----> 10
-
-(let x (+ 1 5) (+ x x))
----> (let x 6 (+ x x))       e1 is evaluated first
----> (+ 6 6)
----> 12
+\emph{Example.} The new form is \code{(let x e1 e2)}:
+\begin{lstlisting}
+(let x (+ 1 5) (+ x x))          ; expected 12
 \end{lstlisting}
+
+\emph{Idea.} To run \code{(let x e1 e2)}:
+\begin{enumerate}
+  \item evaluate \code{e1} to a number \code{v};
+  \item replace every \code{x} in the body \code{e2} with \code{v};
+  \item evaluate the resulting body.
+\end{enumerate}
+We write \code{\subst{e}{v}{x}} for the result of step~2, ``\code{e} with \code{v} for \code{x}''. For example, \code{\subst{(+ x x)}{6}{x}} is \code{(+ 6 6)}. On the example:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & expression & what happens \\
+\midrule
+1 & \code{(let x (+ 1 5) (+ x x))} & evaluate \code{e1}: \code{(+ 1 5)} gives 6 \\
+2 & \code{\subst{(+ x x)}{6}{x}} $=$ \code{(+ 6 6)} & substitute 6 for \code{x} in the body \\
+3 & \code{12} & evaluate the body \\
+\bottomrule
+\end{tabular}
+\end{center}
+Because \code{e1} is evaluated \emph{before} it is substituted, this \code{let} is called \emph{eager}. \Cref{sec:lazy} tries the other order.
 
 \subsection{Two New Variants}
 
+\emph{Code.} Compared with the calculator of week~3: two new variants, \code{idC} and \code{letC}.
 \begin{lstlisting}
 (define-type ArithE
   [numC (n : number)]
-  [idC (x : symbol)]
+  [idC (x : symbol)]                                     ;; NEW
   [plusC (e1 : ArithE) (e2 : ArithE)]
   [timesC (e1 : ArithE) (e2 : ArithE)]
-  [letC (x : symbol) (e1 : ArithE) (e2 : ArithE)])
+  [letC (x : symbol) (e1 : ArithE) (e2 : ArithE)])       ;; NEW
 \end{lstlisting}
-\Cref{sec:lambda} will add two more variants for functions, and from then on every function on \tyname{ArithE} needs a case for them.
+\Cref{sec:lambda}, which adds functions, will add two more variants, and from then on every function on \tyname{ArithE} needs a case for them.
 
-\subsubsection{What is \code{idC} for?} An \code{idC} represents a \emph{use} of a name, such as the \code{x} in \code{(+ x 1)}. We need it because of types. The operands of \code{plusC} must be \tyname{ArithE}s, and a bare symbol like \code{'x} is not one. Wrapping the symbol in \code{idC} turns it into an \tyname{ArithE}, so the name can sit in the tree until substitution replaces it. In this sense, \code{idC} does for symbols what \code{numC} does for numbers.
+\subsubsection{What is \code{idC} for?} An \code{idC} is a \emph{use} of a name, such as the \code{x} in \code{(+ x 1)}. The operands of \code{plusC} must be \tyname{ArithE}s, and a bare symbol \code{'x} is not one: \rkt|(plusC 'x (numC 1))| is a type error. Wrapping the symbol in \code{idC} makes it an \tyname{ArithE}, so the name can sit in the tree until substitution replaces it. \code{idC} does for symbols what \code{numC} does for numbers.
 
-A name can appear in two roles, and only one of them becomes an \code{idC}:
+The name right after \code{let} is the name being \emph{bound}; we call it the \emph{binder}. It is a plain symbol field of \code{letC}, not an \code{idC}, because it is never evaluated or replaced. Its only job is to tell substitution which name to look for:
 \begin{lstlisting}
 ;; (let x 5 (+ x 1))
 (letC 'x (numC 5) (plusC (idC 'x) (numC 1)))
-;;    ^ binding: a plain symbol    ^ use: an idC
+;;    ^ binder: a plain symbol    ^ use: an idC
 \end{lstlisting}
-The name right after \code{let} is the one being \emph{bound}. It is stored as a plain symbol in \code{letC}, because it is never evaluated or replaced. Its only job is to tell substitution which name to look for.
 
-Keywords like \code{+} and \code{let} never become \code{idC}s either, because \code{parse} uses them up when it decides which variant to build. Note also that \rkt|(plusC 'x (numC 1))| is a type error: \code{'x} is a \tyname{symbol}, not an \tyname{ArithE}.
-
-\subsubsection{Parsing} A lone symbol becomes an \code{idC}. In \code{(let x e1 e2)}, the \code{x} is kept as a plain symbol, and \code{e1} and \code{e2} are parsed recursively:
+\subsubsection{Parsing} Two lines are new. A lone symbol becomes an \code{idC}. In \code{(let x e1 e2)}, the \code{x} is kept as a plain symbol, and \code{e1} and \code{e2} are parsed recursively. Keywords such as \code{+} and \code{let} never become \code{idC}s, because \code{case} uses them up when it picks a variant.
 \begin{lstlisting}
 (define (parse (s : s-expression)) : ArithE
   (cond
     [(s-exp-number? s) (numC (s-exp->number s))]
-    [(s-exp-symbol? s) (idC (s-exp->symbol s))]
+    [(s-exp-symbol? s) (idC (s-exp->symbol s))]                    ;; NEW
     [(s-exp-list? s)
      (let [(l (s-exp->list s))]
        (case (s-exp->symbol (first l))
          [(+) (plusC (parse (second l)) (parse (third l)))]
          [(*) (timesC (parse (second l)) (parse (third l)))]
-         [(let) (letC (s-exp->symbol (second l)) (parse (third l)) (parse (fourth l)))]))]))
+         [(let) (letC (s-exp->symbol (second l))                   ;; NEW
+                      (parse (third l)) (parse (fourth l)))]))]))
 \end{lstlisting}
-As in \Cref{sec:calc}, this parser does no error checking. For example, \rkt|(parse '(let x 1))| fails inside \code{fourth}, with the message \code{list contains too few elements}.
+Like the first parser of week~3, this one does no error checking. For example, \rkt|(parse '(let x 1))| fails inside \code{fourth}, with the message \code{list contains too few elements}.
 
 \subsection{Eager Substitution}
 
-\rkt|(subst-eager v x e)| replaces every \code{x} in \code{e} with the number \code{v}. Most cases simply recurse into the children. The interesting cases are the two that involve names, \code{idC} and \code{letC}.
+\emph{Code.} \rkt|(subst-eager v x e)| computes \code{\subst{e}{v}{x}}, where \code{v} is a number. Most cases recurse into the children. The two cases that involve names, \code{idC} and \code{letC}, are the interesting ones.
 \begin{lstlisting}
 (define (subst-eager (v : number) (x : symbol) (e : ArithE)) : ArithE
   (type-case ArithE e
@@ -69,15 +83,23 @@ As in \Cref{sec:calc}, this parser does no error checking. For example, \rkt|(pa
                 (subst-eager v x e1)
                 (if (equal? x y) e2 (subst-eager v x e2)))]))
 \end{lstlisting}
-
-\subsubsection{Why \code{(numC v)} and \code{(idC y)}?} \code{subst-eager} must return an \tyname{ArithE}, but \code{v} is a number. So when it finds the name, it wraps \code{v} as \rkt|(numC v)| before putting it back into the tree. When it finds a different name, it leaves that name alone: \rkt|(idC y)| rebuilds the same node, which is the same as returning \code{e}.
+\begin{itemize}
+  \item \code{idC}: \code{subst-eager} must return an \tyname{ArithE}, but \code{v} is a number. So when it finds the name \code{x}, it wraps \code{v} as \rkt|(numC v)|. When it finds a different name \code{y}, it leaves it alone: \rkt|(idC y)| rebuilds the same node.
+  \item \code{letC}: always substitute into \code{e1}; substitute into the body only if the inner \code{let} binds a different name. The next subsection explains why.
+\end{itemize}
+\emph{Walkthrough.} A test from the file:
 \begin{lstlisting}
 (subst-eager 5 'x (plusC (idC 'x) (idC 'y)))   ; = (plusC (numC 5) (idC 'y))
 \end{lstlisting}
+The \code{plusC} case recurses into both children; \rkt|(idC 'x)| matches and becomes \rkt|(numC 5)|, and \rkt|(idC 'y)| does not match and stays.
 
 \subsection{Shadowing}
 
-What is \code{(let x 5 (let x 6 (+ x x)))}: 12 or 10? The answer is 12. The inner \code{let} binds its own \code{x}, so inside its body, \code{x} means 6. We say the inner \code{x} \emph{shadows} the outer one (\Cref{fig:shadow}).
+\emph{Problem.} The body of a \code{let} may contain another \code{let} of the same name:
+\begin{lstlisting}
+(let x 5 (let x 6 (+ x x)))          ; expected 12
+\end{lstlisting}
+The answer is 12, as in Racket. Inside the inner body, \code{x} means 6: the inner \code{x} \emph{shadows} the outer one. In general, a use of a name refers to the nearest enclosing binder of that name (\Cref{fig:shadow}).
 
 \begin{figure}[htbp]
 \centering
@@ -97,24 +119,45 @@ What is \code{(let x 5 (let x 6 (+ x x)))}: 12 or 10? The answer is 12. The inne
 \label{fig:shadow}
 \end{figure}
 
-This is what the \rkt|(equal? x y)| check in the \code{letC} case is for. If an inner \code{let} binds the same name we are substituting for, substitution does not go into that \code{let}'s body.
-\begin{lstlisting}[style=repl]
-(let x 5 (let x 6 (+ x x)))
----> (let x 6 (+ x x))       the outer subst leaves the inner body alone
----> (+ 6 6)
----> 12
-\end{lstlisting}
-Without the check, substitution would produce \code{(let x 6 (+ 5 5))}, which is 10.
+\emph{Idea.} When the outer \code{let} substitutes for \code{x}, it must leave alone the \code{x}'s that belong to an inner binder of \code{x}. That is the \rkt|(equal? x y)| test in the \code{letC} case of \code{subst-eager}: if the inner \code{let} binds the same name, do not go into its body. So \code{\subst{e}{v}{x}} replaces only the uses of \code{x} that refer to the binder being removed; the others are left as they are.
 
-The check only protects the inner \emph{body}. The inner \code{e1} is still substituted, because it lies \emph{outside} the inner binding: the inner \code{x} is visible only in the inner body.
-\begin{lstlisting}[style=repl]
-(let x 1 (let x (+ x 1) x))
----> (let x (+ 1 1) x)       the x in e1 is the outer x
----> 2
+\emph{Walkthrough.} With the test, and without it:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+\toprule
+step & expression & what happens \\
+\midrule
+1 & \code{(let x 5 (let x 6 (+ x x)))} & outer \code{letC}: \code{e1} gives 5 \\
+2 & \code{\subst{(let x 6 (+ x x))}{5}{x}} $=$ \code{(let x 6 (+ x x))} & the inner \code{let} binds \code{x}, so its body is left alone \\
+3 & \code{\subst{(+ x x)}{6}{x}} $=$ \code{(+ 6 6)} & inner \code{letC} \\
+4 & \code{12} & \\
+\midrule
+2' & \code{(let x 6 (+ 5 5))} & without the test: the inner body is substituted \\
+3' & \code{\subst{(+ 5 5)}{6}{x}} $=$ \code{(+ 5 5)} & no \code{x} left \\
+4' & \textcolor{sigc}{\code{10}} & wrong \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The test protects only the inner \emph{body}. The inner \code{e1} lies outside the inner binding, since the inner \code{x} is visible only in the inner body. So a use of \code{x} in the inner \code{e1} refers to the outer \code{x}, and is substituted:
+\begin{lstlisting}
+(let x 1 (let x (+ x 1) x))          ; expected 2
 \end{lstlisting}
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+\toprule
+step & expression & what happens \\
+\midrule
+1 & \code{(let x 1 (let x (+ x 1) x))} & outer \code{letC}: \code{e1} gives 1 \\
+2 & \code{\subst{(let x (+ x 1) x)}{1}{x}} $=$ \code{(let x (+ 1 1) x)} & the inner \code{e1} is substituted, the inner body is not \\
+3 & \code{\subst{x}{2}{x}} $=$ \code{2} & inner \code{letC}: \code{(+ 1 1)} gives 2 \\
+\bottomrule
+\end{tabularx}
+\end{center}
 
 \subsection{\texttt{eval-eager}}
 
+\emph{Code.} The \code{letC} line follows the plan: evaluate \code{e1}, substitute the resulting number for \code{y} in \code{e2}, and evaluate what comes out.
 \begin{lstlisting}
 (define (eval-eager (e : ArithE)) : number
   (type-case ArithE e
@@ -124,15 +167,28 @@ The check only protects the inner \emph{body}. The inner \code{e1} is still subs
     [timesC (e1 e2) (* (eval-eager e1) (eval-eager e2))]
     [letC (y e1 e2) (eval-eager (subst-eager (eval-eager e1) y e2))]))
 \end{lstlisting}
-The \code{letC} line follows the plan exactly: evaluate \code{e1}, substitute the resulting number for \code{y} in \code{e2}, and evaluate what comes out.
+Why is the \code{idC} case an error?
+\begin{enumerate}
+  \item If a name is bound by some \code{let}, that \code{let} substitutes it away before \code{eval-eager} reaches it.
+  \item So an \code{idC} that \code{eval-eager} does reach was never bound, as in \code{(+ x 1)}.
+  \item A name that was never bound has no value, so this is an error. Such a name is called \emph{free} or \emph{unbound}.
+\end{enumerate}
 
-Why is the \code{idC} case an error? If a name is bound by some \code{let}, that \code{let} substitutes it away before \code{eval-eager} ever reaches it. So any \code{idC} that \code{eval-eager} does see was never bound, as in \code{(+ x 1)}, and that is an error.
-\begin{lstlisting}[style=repl]
-(let x 5 (let y (+ x 1) (* x y)))
-letC x: eval e1 = 5, subst 5 for x in the body
----> (let y (+ 5 1) (* 5 y))
-letC y: eval e1 = 6, subst 6 for y in the body
----> (* 5 6)
----> 30
-\end{lstlisting}
-Each \code{let} removes the \code{idC}s for its own name. Once every \code{let} has been processed, no \code{idC} is left.
+\emph{Walkthrough.} The file's test \code{(let x 5 (let y (+ x 1) (* x y)))}, expected 30:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+\toprule
+step & expression & what happens \\
+\midrule
+1 & \code{(let x 5 (let y (+ x 1) (* x y)))} & \code{letC x}: \code{e1} gives 5 \\
+2 & \code{\subst{(let y (+ x 1) (* x y))}{5}{x}} $=$ \code{(let y (+ 5 1) (* 5 y))} & the inner \code{let} binds \code{y}, not \code{x}, so its \code{e1} and its body are both substituted \\
+3 & \code{\subst{(* 5 y)}{6}{y}} $=$ \code{(* 5 6)} & \code{letC y}: \code{(+ 5 1)} gives 6 \\
+4 & \code{30} & \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Each \code{let} removes the \code{idC}s of its own name. Once every \code{let} has run, no \code{idC} is left.
+
+\begin{codenote}
+The posted files of this week start from the lazy \code{let} of \Cref{sec:lazy} (\code{lec4a.rkt}), whose comments call the eager version ``our interpreter for last week''. The eager code here, and the names \code{subst-eager} and \code{eval-eager}, come from the live-coded \code{lec4.rkt}, which these notes follow for the whole lecture. Its \tyname{ArithE} and \code{parse} already include the two function variants of \Cref{sec:lambda}; they are left out here.
+\end{codenote}

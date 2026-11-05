@@ -1,38 +1,63 @@
 \section{Structs and Trees}
 \label{sec:structs}
 
+A nonempty list has two parts, a first element and a rest, and Racket's \code{cons}, \code{first}, and \code{rest} build and take apart exactly that. Other data has other parts. This section defines a new kind of value with named parts, uses it for binary trees, and then takes trees apart with pattern matching.
+
 \subsection{\texttt{struct}}
 
-\code{struct} defines a new kind of compound value. One line
+\emph{Problem.} A node of a binary tree has three parts: a label, a left subtree, and a right subtree. We could store a node as a three-element list, but then ``the left subtree'' would be ``the second element'' only by convention, and nothing would tell a tree node apart from any other three-element list.
+
+\emph{Example.} The tree we want to build, with 1 at the root and leaves 2 and 3:
+\begin{lstlisting}[style=repl]
+  1
+ / \
+2   3
+\end{lstlisting}
+
+\emph{Idea.} \code{struct} defines a new kind of compound value with named fields, together with the functions to build one, recognize one, and read its fields. One line
 \begin{lstlisting}
 (struct bt (label left right) #:transparent)
 \end{lstlisting}
 generates five functions:
-\begin{itemize}
-  \item \code{bt}, the constructor: \rkt|(bt 1 empty empty)|;
-  \item \code{bt?}, a predicate that answers \code{\#t} for these values;
-  \item \code{bt-label}, \code{bt-left}, \code{bt-right}, the accessors for the three fields.
-\end{itemize}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+function & role & example \\
+\midrule
+\code{bt} & constructor & \code{(bt 1 empty empty)} \\
+\code{bt?} & predicate & \code{(bt? tree)} is \code{\#t} \\
+\code{bt-label} & accessor & \code{(bt-label tree)} is 1 \\
+\code{bt-left} & accessor & \code{(bt-left tree)} is the whole left subtree \\
+\code{bt-right} & accessor & \code{(bt-right tree)} is the whole right subtree \\
+\bottomrule
+\end{tabular}
+\end{center}
+Here \code{tree} is the tree drawn above, defined in the next subsection.
 
 \begin{pitfall}[Forgetting \code{\#:transparent}]
-Without \code{\#:transparent}, a struct value prints as \code{\#<bt>} with its contents hidden, and \code{equal?} is true only when the two values are the very same object. Two trees that look identical then compare as different, and every test that compares trees fails. With the flag, values print readably and \code{equal?} compares field by field.
+With \code{\#:transparent}, a struct value prints with its fields, and \code{equal?} compares two values field by field. Without it, a value prints as \code{\#<bt>} with its contents hidden, and \code{equal?} is true only when the two values are the very same object. Two trees that look identical then compare as different, and every test that compares trees fails.
 \end{pitfall}
 
-\code{struct} does \emph{not} check the types of its fields. \rkt|(bt 1 2 3)| is accepted, even though 2 and 3 are not trees. Nothing goes wrong until some traversal calls \code{bt-label} on the number 2, possibly far from the line that built the bad value. \Cref{sec:definetype} returns to this point: \code{define-type} in \code{plai-typed} rejects such a value where it is built.
+\begin{remark}
+\code{struct} does not check what its fields hold. \rkt|(bt 1 2 3)| is accepted, even though 2 and 3 are not trees. Nothing goes wrong until some traversal calls \code{bt-label} on the number 2, possibly far from the line that built the bad value. \code{define-type} in week~3 (\Cref{sec:definetype}, which declares a type for every field) rejects such a value where it is built.
+\end{remark}
 
 \subsection{Binary Trees}
 
-The empty tree is represented by \code{'()}, so a binary tree is either \code{empty} or a \code{bt} with a label and two subtrees.
+\emph{Problem.} Add up all the labels in a tree. For the tree above the answer is $1 + 2 + 3 = 6$.
+
+\emph{Idea.} First fix what a tree is. The empty tree is represented by \code{'()} (also written \code{empty}), so a binary tree has two shapes:
+\begin{itemize}
+  \item \code{empty}, or
+  \item \code{(bt label left right)}, where \code{left} and \code{right} are binary trees.
+\end{itemize}
+The second shape mentions trees in \emph{two} places, so a function over trees makes two recursive calls, one per subtree. A list mentions a list in one place, its rest, and list functions made one recursive call. The shape of the code follows the shape of the data.
 \begin{lstlisting}
 (define tree
   (bt 1
       (bt 2 empty empty)
       (bt 3 empty empty)))
-\end{lstlisting}
 
-The definition of a tree mentions trees in \emph{two} places, left and right, so a function over trees has two recursive calls. Lists mentioned themselves once, and list functions had one. The shape of the code follows the shape of the data (\Cref{fig:bt}).
-
-\begin{lstlisting}
 (define (sum-bt t)
   (cond
     [(empty? t) 0]
@@ -41,6 +66,7 @@ The definition of a tree mentions trees in \emph{two} places, left and right, so
                 (sum-bt (bt-right t)))]
     [else (error 'sum-bt "not a tree: ~a" t)]))
 \end{lstlisting}
+The \code{else} branch catches values that are neither shape, such as the 2 inside \rkt|(bt 1 2 3)|.
 
 \begin{figure}[htbp]
 \centering
@@ -50,23 +76,30 @@ The definition of a tree mentions trees in \emph{two} places, left and right, so
     child {node {bt 2} child {node[astl] {'()}} child {node[astl] {'()}}}
     child {node {bt 3} child {node[astl] {'()}} child {node[astl] {'()}}};
 \end{tikzpicture}
-\hspace{1.2cm}
-\begin{tikzpicture}[baseline=-14mm]
-  \node[draw=none, fill=none, align=left, font=\small] {
-    \code{(sum-bt tree)}\\
-    $= 1 + \code{(sum-bt (bt 2 ...))} + \code{(sum-bt (bt 3 ...))}$\\
-    $= 1 + (2 + 0 + 0) + (3 + 0 + 0)$\\
-    $= 6$};
-\end{tikzpicture}
-\caption{The value \code{tree}. Each \code{bt} node causes two recursive calls, one per subtree.}
+\caption{The value \code{tree}. Each \code{bt} node (blue) causes two recursive calls of \code{sum-bt}, one per subtree; each \code{'()} (green) returns 0.}
 \label{fig:bt}
 \end{figure}
 
-Tree recursion is usually not made tail-recursive: with two recursive calls, at most one of them can be the last thing the function does, and the other has to be remembered.
+\subsubsection{Walkthrough} \rkt|(sum-bt tree)| on the tree of \Cref{fig:bt}, one row per call, read from the bottom up:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+call & computes & returns \\
+\midrule
+\code{(sum-bt tree)} & $1 + \text{left} + \text{right}$ & $1 + 2 + 3 = 6$ \\
+\code{(sum-bt (bt 2 '() '()))} & $2 + \code{(sum-bt '())} + \code{(sum-bt '())}$ & $2 + 0 + 0 = 2$ \\
+\code{(sum-bt (bt 3 '() '()))} & $3 + \code{(sum-bt '())} + \code{(sum-bt '())}$ & $3 + 0 + 0 = 3$ \\
+\code{(sum-bt '())}, four times & empty branch & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Tree recursion is usually not made tail-recursive. With two recursive calls, at most one of them can be the last thing the function does, and the other one still has to be remembered.
 
 \subsection{\texttt{match}}
 
-\code{match} checks the shape and extracts the fields in one step, which reads better once all the fields are needed anyway:
+\emph{Problem.} Most of \code{sum-bt} is bookkeeping: test the shape with \code{bt?}, then take the node apart with \code{bt-label}, \code{bt-left}, and \code{bt-right}.
+
+\emph{Idea.} A \emph{pattern} describes a shape and names its parts. \code{match} tries the patterns in order; the first one that fits the value both confirms the shape and binds the names to the parts.
 \begin{lstlisting}
 (define (sum-bt/match t)
   (match t
@@ -74,4 +107,15 @@ Tree recursion is usually not made tail-recursive: with two recursive calls, at 
     [(bt label left right)
      (+ label (sum-bt/match left) (sum-bt/match right))]))
 \end{lstlisting}
-The pattern \rkt|(bt label left right)| matches only \code{bt} values and binds the three names to the fields in order.
+The pattern \code{'()} matches only the empty list. The pattern \rkt|(bt label left right)| matches only \code{bt} values, and binds the three names to the three fields, in order. For the first call, \rkt|(sum-bt/match tree)|:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+pattern tried & fits? & names bound \\
+\midrule
+\code{'()} & no & --- \\
+\code{(bt label left right)} & yes & \code{label} $=$ 1, \code{left} $=$ \code{(bt 2 '() '())}, \code{right} $=$ \code{(bt 3 '() '())} \\
+\bottomrule
+\end{tabular}
+\end{center}
+The body then computes $1 + 2 + 3 = 6$, with the same calls as for \code{sum-bt}. \code{sum-bt/match} has no \code{else} clause: on a value that fits no pattern, \code{match} itself raises a ``no matching clause'' error (Recitation~2, \Cref{sec:rec2}, comes back to this).

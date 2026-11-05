@@ -15,12 +15,20 @@ Further reading:
   \item \cite{TAPL} Section 5.2 (Programming in the Lambda-Calculus), whose last part on recursion defines \code{fix}, the call-by-value fixed-point combinator, which is \code{Z} of \Cref{sec:rec7}; optional.
 \end{itemize}
 
-Under lexical scope, a function cannot call itself by the name it is being defined with: when the closure is created, that name is not bound yet. This chapter adds a form \code{rec} for recursive functions and implements it twice. The first version teaches application to rebind the function's own name at every call. The second version uses no new kind of value at all. It builds the cycle that recursion needs out of a box, by first creating a placeholder and then filling it in, a technique called \emph{backpatching}, packaged as a function \code{fix}. The same ideas then build objects: an object is a closure that dispatches on messages, its fields are mutable variables or boxes, it finds \code{self} either by backpatching or by taking itself as an argument, and it inherits by delegating to a parent object. The recitation gets recursion with no mutation at all, from the Y and Z combinators. This chapter covers:
+So far, a function in our language cannot call itself. This chapter adds a form \code{rec} for recursive functions and implements it in our interpreter four ways: three in the lecture and one in the recitation. It then uses the same ideas to build objects out of closures.
+\begin{enumerate}
+  \item Under lexical scope, a \code{lambda} is turned into a closure \emph{before} \code{let} binds its name, so the body cannot see that name. \emph{Implementation~1} of \code{rec} is a new value \code{recV}: application binds the function's own name again at every call.
+  \item A different route builds the cycle that recursion needs with mutation: create a box holding a placeholder, build the function so that it reads the box, then put the function into the box. This is called \emph{backpatching}. In plain Racket, a function \code{fix} packages it once for any function.
+  \item \emph{Implementation~2} rewrites \code{rec} into a call to \code{fix}, written in our own language and run by the store-passing interpreter with boxes. \emph{Implementation~3}, the version written in class, writes the backpatching out in place with a fresh name. Both need no new kind of value, but the function they return must wait to read the box until it is called.
+  \item Objects are closures that take a message and return a method. Their fields are boxes or mutable variables, they find \code{self} by backpatching or by taking it as an argument, and they inherit by passing unknown messages to a parent object.
+  \item The recitation gets recursion with no mutation at all, from the Y and Z combinators. \emph{Implementation~4} rewrites \code{rec} into a call to \code{Z}.
+\end{enumerate}
+This chapter covers:
 \begin{itemize}
-  \item \Cref{sec:recproblem}: \code{if0} and \code{rec}, why \code{let} cannot define a recursive function, and a first implementation with a new value \code{recV};
-  \item \Cref{sec:cycles}: cyclic data built from Racket boxes, backpatching a recursive function in Racket, and \code{fix};
-  \item \Cref{sec:recboxes}: \code{rec} in the store-passing interpreter, desugared into a call to \code{fix}, or inlined with a fresh name, and why both need a forwarding function;
-  \item \Cref{sec:objects}: objects as closures over messages, constructors, private, shared, and static state, two ways to get \code{self}, trees built from objects, and inheritance by delegation;
+  \item \Cref{sec:recproblem}: the forms \code{if0} and \code{rec}, why \code{let} cannot define a recursive function, and the first implementation with \code{recV} (\code{lecture7a.rkt}, \code{lecture7b.rkt});
+  \item \Cref{sec:cycles}: cycles built from Racket boxes, backpatching, a recursive factorial with a box, and \code{fix} (\code{lecture7c.rkt});
+  \item \Cref{sec:recboxes}: \code{rec} in the store-passing interpreter, rewritten into a call to \code{fix} (\code{lecture7d.rkt}, \code{lecture7e.rkt}) or inlined with a fresh name, and why both need a forwarding function;
+  \item \Cref{sec:objects}: objects as closures over messages, constructors, private, shared, and static state, two ways to get \code{self}, trees of objects, and inheritance by delegation (\code{lecture7f.rkt});
   \item \Cref{sec:rec7}: Recitation~7, circular lists and trees with boxes, fixed points, the Y and Z combinators, and \code{rec} implemented with \code{Z}.
 \end{itemize}
 

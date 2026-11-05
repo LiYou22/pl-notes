@@ -1,11 +1,22 @@
 \section{Recitation 7: Recursion}
 \label{sec:rec7}
 
-This recitation asks two closely related questions: how to build a \emph{circular} data structure, and how to let something refer to \emph{itself} in its own definition. A plain \code{let} answers neither, for the reason of \Cref{sec:recproblem}: the right-hand side is evaluated before the name is bound. The recitation shows two ways around this. The first ties the knot with boxes, as in \Cref{sec:cycles}. The second uses \emph{fixed-point combinators}, which give recursion with no mutation at all. A challenge at the end uses one of them to implement \code{rec} in the interpreter. The code is plain \code{\#lang racket}, with tests written with \code{check-expect} from \code{test-engine/racket-tests}, except for the challenge, which is \code{plai-typed}.
+This recitation asks two closely related questions: how to build a \emph{circular} data structure, and how to let something refer to \emph{itself} in its own definition. A plain \code{let} answers neither, because the right-hand side is evaluated before the name is bound. Both of these programs fail with an unbound identifier:
+\begin{lstlisting}
+(let ([b b])
+  b)
+
+(let ([fact (lambda (n)
+              (if (equal? 0 n)
+                  1
+                  (* n (fact (- n 1)))))])
+  (fact 5))
+\end{lstlisting}
+The recitation shows two ways around this. The first ties the knot with boxes, as the lecture did (\Cref{sec:cycles}, backpatching: create a box holding a placeholder, build what refers to the box, then patch the box). The second uses \emph{fixed-point combinators}, closed functions that turn a non-recursive description of a function into the recursive function itself (defined precisely in the subsection on recursion without mutation). They give recursion with no mutation at all. A challenge at the end uses one of them to implement \code{rec} in the interpreter. The code is plain \code{\#lang racket}, with tests written with \code{check-expect} from \code{test-engine/racket-tests}; the challenge is \code{plai-typed}.
 
 \subsection{Tying the Knot with Boxes}
 
-\code{self-box} is a box that contains itself, and \code{two-cycle} is two boxes that point to each other, $\code{b1} \to \code{b2} \to \code{b1}$:
+\code{self-box} is a box that contains itself, and \code{two-cycle} is two boxes that point to each other, \code{b1} $\to$ \code{b2} $\to$ \code{b1}. They are the two cycles built at the start of the lecture's Racket code (\Cref{sec:cycles}, a box holding itself and a two-box cycle):
 \begin{lstlisting}
 (define self-box
   (let ([b (box 'dummy)])
@@ -23,13 +34,13 @@ This recitation asks two closely related questions: how to build a \emph{circula
 (check-expect (eq? (unbox (unbox two-cycle)) two-cycle) #t)
 (check-expect (eq? (unbox two-cycle) two-cycle) #f)
 \end{lstlisting}
-The tests use \code{eq?}, which asks whether two values are the \emph{same} object in memory. Unboxing \code{self-box} once gets back to it; \code{two-cycle} needs two steps, and one step gets to the other box. Racket prints the two values as \code{\#0='\#\&\#0\#} and \code{\#0='\#\&\#\&\#0\#} (\Cref{sec:cycles}).
+The tests use \code{eq?}, which asks whether two values are the \emph{same} object in memory. Unboxing \code{self-box} once gets back to it. \code{two-cycle} needs two steps; one step gets to the other box. Racket prints the two values as \code{\#0='\#\&\#0\#} and \code{\#0='\#\&\#\&\#0\#}, where \code{\#0=} labels a value and \code{\#0\#} refers back to it.
 
 \begin{exercise}[Recursive functions with boxes]
-Implement factorial as \code{fact-box} by putting the function in a box, without letting \code{fact-box} call itself by name.
+Implement factorial as \code{fact-box} by putting the function in a box. Inside the body, call \code{(unbox fact)} instead of \code{fact}. \code{fact-box} must not call itself by name.
 \end{exercise}
 \begin{solution}
-This is the factorial of \Cref{sec:cycles}, with the call \code{((unbox fact) n)} at the end:
+This is the lecture's Racket factorial with a box, with the argument \code{n} supplied at the end:
 \begin{lstlisting}
 (define (fact-box n)
   (let* ([fact (box 'dummy)]
@@ -47,7 +58,7 @@ This is the factorial of \Cref{sec:cycles}, with the call \code{((unbox fact) n)
 \end{solution}
 
 \begin{pitfall}[\code{(unbox fact)} is the function, not the call]
-\code{(* k (unbox fact) (- k 1))} is also syntactically fine, but it multiplies three things: \code{k}, the function itself, and \code{k - 1}. It fails with \code{*: contract violation, expected: number?, given: \#<procedure:fact-fun>}. The test \code{(fact-box 0)} still passes, because the base case never reaches the multiplication, so only \code{(fact-box 5)} shows the bug. The call needs its own parentheses: \code{((unbox fact) (- k 1))}.
+\code{(* k (unbox fact) (- k 1))} is also syntactically fine, but it multiplies three things: \code{k}, the function itself, and \code{k - 1}, so \code{*} fails with a contract violation. The test \code{(fact-box 0)} still passes, because the base case never reaches the multiplication. Only \code{(fact-box 5)} shows the bug. The call needs its own parentheses: \code{((unbox fact) (- k 1))}.
 \end{pitfall}
 
 \subsubsection{A loop with no recursive definition} What does this program do?
@@ -57,14 +68,20 @@ This is the factorial of \Cref{sec:cycles}, with the call \code{((unbox fact) n)
     (set-box! nonterminating (lambda (x) ((unbox nonterminating) x)))
     ((unbox nonterminating) 5)))
 \end{lstlisting}
-It runs forever, although nothing in it is defined in terms of itself. The loop is in the store, not in the program text. The \code{lambda} reaches the box through its environment, and after \code{set-box!} the box holds that same \code{lambda}. So each call unboxes the function and calls it again. \code{(define (loop x) (loop x))} loops for the same reason: a recursive \code{define} also ties a knot, and Racket ties it for us (\Cref{sec:recboxes}). The call is in tail position, so Racket does not grow the stack; memory use stays flat and the program simply never stops.
+It runs forever, although nothing in it is defined in terms of itself. The loop is in the store, not in the program text:
+\begin{enumerate}
+  \item the \code{lambda} reaches the box through its saved environment;
+  \item after \code{set-box!}, the box holds that same \code{lambda};
+  \item so each call unboxes the function and calls it again, with the same argument 5.
+\end{enumerate}
+Compare \code{(define (loop x) (loop x))}: it loops forever too, but there the self-reference is visible in the text, as the name \code{loop}. In both, the call is in \emph{tail position}: it is the last thing the function does, so its result is returned as it is and nothing is left to do after it. Racket does not grow the stack for such a call, so the program simply never stops.
 
 \begin{exercise}[Circular linked lists]
 Write \code{circ-list}, which takes $n \ge 1$ and returns a circular list of $n$ boxes. Each box holds a pair \code{(cons value next)}. The head holds $n$, the next box $n - 1$, and so on down to 1, and the box holding 1 points back to the head:
 \[
 \text{head } (n) \to (n-1) \to \dots \to (1) \to \text{head}
 \]
-For $n < 1$, signal \code{(error 'circ-list "n must be at least 1")}. Use a recursive helper stored in a box, which takes a number \code{k} and a box \code{b}, fills \code{b} with \code{k} and the next box, and builds the rest of the list.
+For $n < 1$, signal \code{(error 'circ-list "n must be at least 1")}. Hint: allocate the head first. Then write a recursive helper, stored in a box, which takes a number \code{k} and a box \code{b}, fills \code{b} with \code{k} and the next box, and builds the rest of the list. When \code{k} is 1, the next box is the head.
 \end{exercise}
 \begin{solution}
 Two knots are tied here. The head is allocated first as a placeholder, so the last box can point to it. And the helper \code{build} is recursive, so it lives in a box too:
@@ -87,7 +104,19 @@ Two knots are tied here. The head is allocated first as a placeholder, so the la
           ((unbox build) n head)
           head))))
 \end{lstlisting}
-\code{build} fills the box it is given, which is the head on the first call, and allocates the next box only when $k > 1$. The box for 1 is filled with \code{head} instead of a new box, which closes the cycle. With the helpers
+For \code{(circ-list 3)}, writing \code{B2} and \code{B1} for the boxes that \code{build} allocates:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+call & new box & box filled \\
+\midrule
+\code{(build 3 head)} & \code{B2} & \code{head} holds \code{(cons 3 B2)} \\
+\code{(build 2 B2)} & \code{B1} & \code{B2} holds \code{(cons 2 B1)} \\
+\code{(build 1 B1)} & none & \code{B1} holds \code{(cons 1 head)}: the cycle closes \\
+\bottomrule
+\end{tabular}
+\end{center}
+With the helpers
 \begin{lstlisting}
 (define (node-value b) (car (unbox b)))
 (define (node-next b) (cdr (unbox b)))
@@ -103,7 +132,7 @@ the expected results are
 (check-expect (eq? (node-next (node-next (node-next circ-3))) circ-3) #t)
 (check-error (circ-list 0) "circ-list: n must be at least 1")
 \end{lstlisting}
-\code{circ-1} is a one-box cycle, like \code{self-box}, so its next box is itself. Racket prints \code{(circ-list 3)} as \code{\#0='\#\&(3 . \#\&(2 . \#\&(1 . \#0\#)))}.
+\code{circ-1} is a one-box cycle, like \code{self-box}: \code{(build 1 head)} fills the head with \code{(cons 1 head)}, so its next box is itself. Racket prints \code{(circ-list 3)} as \code{\#0='\#\&(3 . \#\&(2 . \#\&(1 . \#0\#)))}.
 \end{solution}
 
 \begin{exercise}[Recursive trees]
@@ -129,7 +158,8 @@ The pattern \code{(? number? n)} matches any number and binds it to \code{n}. A 
           (lambda (t)
             (match t
               [(? number? n) (list 'leaf n)]
-              [(list left right) (list 'node ((unbox tree) left) ((unbox tree) right))]
+              [(list left right)
+               (list 'node ((unbox tree) left) ((unbox tree) right))]
               [_ (error 'tree "not a tree")]))])
     (begin
       (set-box! tree tree-fun)
@@ -141,12 +171,14 @@ The pattern \code{(? number? n)} matches any number and binds it to \code{n}. A 
 (check-error (tree-box (list 1 2 3)) "tree: not a tree")
 (check-error (tree-box (list 5 (list 6))) "tree: not a tree")
 \end{lstlisting}
-\code{(list 5 (list 6))} is an error because the inner list has one element, which matches neither a number nor a two-element list. The pitfall above applies here as well: \code{(list 'node ((unbox tree) left) (unbox tree) right)} builds a list of four elements, with the function itself as the third one.
+\code{(list 5 (list 6))} is an error because the inner list has one element, which matches neither a number nor a two-element list. The pitfall on \code{(unbox fact)} being the function, not the call, applies here as well: \code{(list 'node ((unbox tree) left) (unbox tree) right)} builds a list of four elements, with the function itself as the third one.
 \end{solution}
 
 \subsection{Recursion without Mutation}
 
-Can we get recursion without boxes? The idea is that a function does not refer to itself. Instead, it takes ``the recursive call'' as an argument, as the function passed to \code{fix} in \Cref{sec:cycles} does, but one argument at a time:
+\emph{Problem.} Can we get recursion without boxes?
+
+\emph{Idea.} A function does not refer to itself. Instead, it takes ``the recursive call'' as an argument. This is what the function passed to the lecture's Racket \code{fix} does (\Cref{sec:cycles}, where \code{fix} backpatches a box), but here it takes its arguments one at a time:
 \begin{lstlisting}
 (define fact-gen
   (lambda (rec)
@@ -155,22 +187,23 @@ Can we get recursion without boxes? The idea is that a function does not refer t
           1
           (* n (rec (- n 1)))))))
 \end{lstlisting}
-\code{fact-gen} is not factorial. Given a function \code{rec} that computes factorial, it returns a function that computes factorial too, by doing one step and leaving the rest to \code{rec}. What we need is a function that is not changed by \code{fact-gen}.
+\code{fact-gen} is not factorial. Given a function \code{rec} that computes factorial, it returns a function that computes factorial too, by doing one step and leaving the rest to \code{rec}. For example, if \code{rec} is a correct factorial, \code{((fact-gen rec) 3)} is \code{(* 3 (rec 2))} $=$ 6. So we need a function that \code{fact-gen} maps to itself.
 
-\begin{definition}[Fixed point]
-A \emph{fixed point} of a function $f$ is a value $v$ with $f(v) = v$. A \emph{fixed-point combinator} is a function $Y$ such that, for every $f$,
+\begin{definition}[Fixed point, combinator]
+A \emph{fixed point} of a function $f$ is a value $v$ with $f(v) = v$; for example, 0 and 1 are the fixed points of $x \mapsto x^2$. A \emph{combinator} is a function with no free variables. A \emph{fixed-point combinator} is a combinator $Y$ such that, for every $f$,
 \[
 Y\ f = f\ (Y\ f),
 \]
 that is, $Y\ f$ is a fixed point of $f$.
 \end{definition}
+Two kinds of arrows appear in the traces below. \code{e1 => e2} means that \code{e2} is \code{e1} after one evaluation step. \code{e1 = e2} means that the two sides are equal by evaluation: steps taken forward from each side reach a common expression. These steps may apply any function to any argument, even one that is not yet a value; they need not follow Racket's eager order. For example, \code{(+ 1 2) = (+ 0 3)}, since both step to \code{3}, although neither steps to the other.
+
 If such a $Y$ exists, \code{(Y fact-gen)} is factorial, because unfolding the equation once gives exactly the factorial step:
 \begin{lstlisting}[style=repl]
 Y fact-gen
 =  fact-gen (Y fact-gen)
 =  (lambda (n) (if (equal? 0 n) 1 (* n ((Y fact-gen) (- n 1)))))
 \end{lstlisting}
-Here \code{=} means the two sides are equal, but not by a single evaluation step; \code{=>} below is one step.
 
 \subsubsection{The Y combinator} One such $Y$ is
 \begin{lstlisting}
@@ -186,9 +219,9 @@ Y f
 => f ((lambda (x) (f (x x))) (lambda (x) (f (x x))))
 =  f (Y f)
 \end{lstlisting}
-The last step is \code{=}, not \code{=>}: the argument of \code{f} is what \code{(Y f)} stepped to on the first line, but nothing steps back to \code{(Y f)}.
+The last step is \code{=}, not \code{=>}. The argument of \code{f} on the third line is the expression that \code{(Y f)} stepped to on the second line. So \code{f (Y f)} also steps to that third line, and the two sides meet: they are \code{=}. But no evaluation step turns that argument back into \code{(Y f)}, so it is not a \code{=>} step.
 
-\subsubsection{Why \code{Y} loops in Racket} \code{(define fact-y (Y fact-gen))} never finishes. Write $W$ for \code{(lambda (x) (fact-gen (x x)))}. Then
+\subsubsection{Why \code{Y} loops in Racket} \code{(define fact-y (Y fact-gen))} never finishes. Write \code{W} for \code{(lambda (x) (fact-gen (x x)))}. Then
 \begin{lstlisting}[style=repl]
 (Y fact-gen)
 => (W W)
@@ -196,19 +229,28 @@ The last step is \code{=}, not \code{=>}: the argument of \code{f} is what \code
 => (fact-gen (fact-gen (W W)))
 => ...
 \end{lstlisting}
-Racket evaluates arguments eagerly, so before it can call \code{fact-gen}, it must evaluate the argument \code{(W W)}. That is the expression it started from, one step later. \code{fact-gen} is never called, although it would not even use \code{rec} right away: it would return a \code{lambda} at once.
-
-In a lazy language, \code{Y} works. The argument \code{(W W)} is passed unevaluated, as in the lazy substitution of \Cref{sec:lazy}. \code{fact-gen} returns its \code{(lambda (n) ...)}, and \code{(W W)} is evaluated only when the body calls \code{rec}, which unfolds one more level. A base case that does not call \code{rec} stops the unfolding.
+\begin{enumerate}
+  \item Racket evaluates arguments eagerly, so before it can call \code{fact-gen}, it must evaluate the argument \code{(W W)}.
+  \item \code{(W W)} steps to \code{(fact-gen (W W))}, which again needs \code{(W W)} first.
+  \item So \code{fact-gen} is never called, although it would not even use \code{rec} right away: it would return a \code{lambda} at once.
+\end{enumerate}
+In a lazy language, \code{Y} works:
+\begin{enumerate}
+  \item The argument \code{(W W)} is passed unevaluated, as in the lazy substitution of week~4 (\Cref{sec:lazy}, where an argument is substituted without being evaluated first).
+  \item So \code{fact-gen} is called at once, and returns its \code{(lambda (n) \ldots)}.
+  \item \code{(W W)} is evaluated only when that body calls \code{rec}, and then it unfolds one more level.
+  \item A base case that does not call \code{rec} stops the unfolding.
+\end{enumerate}
 
 \begin{exercise}[The Z combinator]
 Write \code{Z}, the version of \code{Y} for eager evaluation. For every \code{f} and value \code{v} it satisfies
 \[
 Z\ f\ v = f\ (Z\ f)\ v.
 \]
-Hint: start from \code{Y}, and delay the self-application by wrapping it in a \code{lambda}: \code{(x x)} becomes \code{(lambda (v) ((x x) v))}.
+Hint: start from \code{Y}, and delay the self-application by wrapping it in a \code{lambda}: \code{(x x)} becomes \code{(lambda (v) ((x x) v))}. The two behave the same when called, but Racket does not evaluate a \code{lambda}'s body until the \code{lambda} is called, so \code{(x x)} waits.
 \end{exercise}
 \begin{solution}
-This is the $\eta$-expansion of \Cref{sec:recboxes}, applied to both copies of \code{(x x)}:
+This is the $\eta$-expansion of the lecture (\Cref{sec:recboxes}, replacing \code{g} by \code{(lambda x (g x))} so that \code{g} is evaluated only at the call), applied to both copies of \code{(x x)}:
 \begin{lstlisting}
 (define Z
   (lambda (h)
@@ -221,7 +263,7 @@ This is the $\eta$-expansion of \Cref{sec:recboxes}, applied to both copies of \
 (check-expect (fact-z 0) 1)
 (check-expect (fact-z 5) 120)
 \end{lstlisting}
-Write $W'$ for \code{(lambda (x) (fact-gen (lambda (v) ((x x) v))))}. Now
+Write \code{W'} for \code{(lambda (x) (fact-gen (lambda (v) ((x x) v))))}. Now
 \begin{lstlisting}[style=repl]
 (Z fact-gen)
 => (W' W')
@@ -229,17 +271,16 @@ Write $W'$ for \code{(lambda (x) (fact-gen (lambda (v) ((x x) v))))}. Now
 => (lambda (n) (if (equal? 0 n) 1 (* n (rec (- n 1)))))
        where rec = (lambda (v) ((W' W') v))
 \end{lstlisting}
-The argument of \code{fact-gen} is a \code{lambda}, which is already a value, so \code{fact-gen} is called, and the result is a function. Evaluation stops there. \code{(W' W')} is evaluated only when \code{rec} is called, and then it produces the same function again, one level down:
+The argument of \code{fact-gen} is a \code{lambda}, which is already a value, so \code{fact-gen} is called, and the result is a function. Evaluation stops there. \code{(W' W')} is evaluated only when \code{rec} is called, and then it produces the same function again, one level down. The next trace uses \code{=>*}, which means \emph{zero or more} steps, because each line skips the steps that unfold \code{(W' W')} into the factorial function again:
 \begin{lstlisting}[style=repl]
 ((Z fact-gen) 3)
-=> (* 3 (rec 2))
-=> (* 3 ((W' W') 2))
-=> (* 3 (* 2 (rec 1)))
-=> (* 3 (* 2 (* 1 (rec 0))))
-=> (* 3 (* 2 (* 1 1)))
-=> 6
+=>* (* 3 (rec 2))
+=>* (* 3 ((W' W') 2))
+=>* (* 3 (* 2 (rec 1)))
+=>* (* 3 (* 2 (* 1 (rec 0))))
+=>* (* 3 (* 2 (* 1 1)))
+=>* 6
 \end{lstlisting}
-Each line skips the steps that unfold \code{(W' W')} into the factorial function again.
 \end{solution}
 
 \begin{exercise}[Putting it together]
@@ -258,15 +299,20 @@ The body of \code{tree-fun} is unchanged, except that the recursive call is the 
 (define tree-z
   (lambda (t) ((Z tree-gen) t)))
 \end{lstlisting}
-The four tests of \code{tree-box} pass for \code{tree-z} as well.
+The four tests of \code{tree-box}, with \code{tree-z} in place of \code{tree-box}, pass as well.
 \end{solution}
 
-\subsubsection{\code{Z} versus \code{fix}} Both turn a function like \code{fact-gen} into a recursive function. \code{fix} ties the knot with a box: there is one \code{frec}, and it finds itself in the store. \code{Z} uses nothing but functions: the function never finds ``itself'', it rebuilds a copy with \code{(x x)} at every recursive call. (The Racket \code{fix} of \Cref{sec:cycles} takes \code{rec} and \code{n} together, \code{(lambda (rec n) ...)}; \code{Z} takes them one at a time, like the \code{fix} of \Cref{sec:recboxes}.)
+\subsubsection{\code{Z} versus \code{fix}} Both turn a function like \code{fact-gen} into a recursive function, in different ways:
+\begin{itemize}
+  \item \code{fix} ties the knot with a box: there is one forwarding function \code{frec}, and it finds itself in the store.
+  \item \code{Z} uses nothing but functions: the function never finds ``itself''; it rebuilds a copy with \code{(x x)} at every recursive call.
+\end{itemize}
+The lecture's Racket \code{fix} takes \code{rec} and \code{n} together, \code{(lambda (rec n) \ldots)}. \code{Z} takes them one at a time, like the \code{fix} written in our language (\Cref{sec:recboxes}).
 
 \subsection{Challenge: \texttt{rec} via \texttt{Z}}
 \label{sec:rec7-interp}
 
-The file \code{recitation7-interp.rkt} contains the interpreter of \Cref{sec:recproblem} with \code{if0C} and \code{recC}, but with no \code{recV} and no boxes: \tyname{Value} has only \code{numV} and \code{closV}. The task is to implement \code{rec} by rewriting it into a call to \code{Z}, as \Cref{sec:recboxes} rewrote it into a call to \code{fix}. A helper \code{run} parses and evaluates:
+The file \code{recitation7-interp.rkt} contains the interpreter of \Cref{sec:recproblem} (closures, \code{if0C}, and \code{recC}), but with no \code{recV} and no boxes: \tyname{Value} has only \code{numV} and \code{closV}. The task is to implement \code{rec} by rewriting it into a call to \code{Z}, as the lecture rewrote it into a call to \code{fix}, \code{(rec f x e)} into \code{(fix (lambda f (lambda x e)))} (\Cref{sec:recboxes}). A helper \code{run} parses and evaluates:
 \begin{lstlisting}
 (define (run (s : s-expression)) : Value
   (eval (parse s)))
@@ -320,14 +366,22 @@ Exactly as with \code{fix}, \code{(rec f x e)} becomes \code{(Z (lambda f (lambd
                 (f 3))))
       (numV 10))
 \end{lstlisting}
-The last test checks that the body of a \code{rec} can still use variables from outside it. It passes for the reason of \Cref{sec:recboxes}: \code{Z} is a closed program, and the user's \code{e} is passed to it as an argument, so \code{Z}'s names \code{h}, \code{x}, and \code{v} never capture anything in \code{e}. That holds even though the tests use \code{x} as their own parameter name.
+The last test checks that the body of a \code{rec} can still use variables from outside it, here \code{k}. It passes for the same reason as with \code{fix}: \code{Z} is a closed program, and the user's \code{e} is passed to it as an argument, so \code{Z}'s names \code{h}, \code{x}, and \code{v} never capture anything in \code{e}. That holds even though the tests use \code{x} as their own parameter name.
 \end{solution}
 
 \begin{exercise}[Y instead of Z]
-Replace \code{Z} by \code{Y} in the \code{recC} case and run the file again. What happens, and why?
+In your \code{recC} case, replace \code{Z} by \code{Y} (the handout defines \code{Y} in our language, after the \code{Z} tests) and run the file again. What happens, and why? (Press Stop in DrRacket to get control back, then change it back.)
 \end{exercise}
 \begin{solution}
-The \code{Z} tests still pass, but the first \code{rec} test never finishes, and memory use grows steadily until DrRacket is stopped. This is the loop of the Racket \code{Y}, one level down. Our language is eager too: \code{appC} evaluates the argument \code{e2} to a value before it runs the body. So \code{(h (x x))} evaluates \code{(x x)}, which evaluates \code{(h (x x))} again, without ever calling \code{h}. Unlike the Racket loop above, this one also grows the Racket stack: each \code{appC} evaluates its argument with a nested call to \code{eval-env}, which is not a tail call.
+The two \code{Z} tests still pass, since they use \code{Z} directly, but the first \code{rec} test never finishes. This is the loop of the Racket \code{Y}, one level down: our language is eager too, since \code{appC} evaluates the argument \code{e2} to a value before it runs the body. Write \code{G} for \code{(lambda f (lambda x e))} and \code{W} for \code{(lambda x (G (x x)))}, Y's self-application with \code{h} replaced by \code{G}:
+\begin{lstlisting}[style=repl]
+(Y G)
+=> (W W)
+=> (G (W W))            ; appC must first evaluate the argument (W W)
+=> (G (G (W W)))        ; ... which needs (W W) again
+=> ...
+\end{lstlisting}
+\code{G} is never called, so the evaluation never reaches the user's function.
 \end{solution}
 
 \begin{exercise}[Three ways to implement \code{rec}]
@@ -341,14 +395,14 @@ For each of \code{recV}, \code{fix}, and \code{Z}: does it need a new kind of \t
 \midrule
 new kind of \tyname{Value} & yes, \code{recV} & no & no \\
 boxes / a store & no & yes & no \\
-interpreter changes & \code{appC} gets a case & only \code{recC} & only \code{recC} \\
+interpreter changes & a new \tyname{Value} variant \code{recV}, a \code{recC} clause, and a \code{recV} case in \code{appC} & only \code{recC}, plus the program \code{fix} & only \code{recC}, plus the program \code{Z} \\
 where the self-reference is & environment, rebound by each call & a cycle through the store & rebuilt by \code{(x x)} at each call \\
 \bottomrule
 \end{tabular}
 \end{center}
-\code{recV} changes the interpreter the most, but it is the most direct: the function's own name is bound to the function, at each call. \code{fix} and \code{Z} change nothing but \code{recC}, because both turn \code{rec} into a program the interpreter can already run. \code{fix} needs the language to have boxes. \code{Z} needs only \code{lambda} and application, which is why recursion needs no special support in an untyped language with first-class functions.
+The \code{fix} column assumes the store-passing interpreter with boxes of \Cref{sec:recboxes}; the other two columns use the plain closure interpreter. \code{recV} changes the interpreter the most, but it is the most direct: the function's own name is bound to the function, at each call. \code{fix} and \code{Z} change nothing but \code{recC}, because both turn \code{rec} into a program the interpreter can already run. \code{fix} needs the language to have boxes. \code{Z} needs only \code{lambda} and application, which is why an untyped language with first-class functions needs no special support for recursion.
 \end{solution}
 
-\begin{remark}
+\begin{beyond}[Why typed languages build recursion in]
 \code{Z} relies on \code{(x x)}, and this self-application cannot be typed directly in a language like \code{plai-typed}: \code{x} would need a type of functions whose argument has that same type. This is the same obstacle as the box that contains itself in \Cref{sec:cycles}. (A recursive \code{define-type} that wraps \code{x} gets around it.) Typed languages therefore usually build recursion in, as \code{define} and \code{letrec} are built into Racket.
-\end{remark}
+\end{beyond}

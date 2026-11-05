@@ -1,0 +1,157 @@
+\section{The Meta-Circular Interpreter}
+\label{sec:metacirc}
+
+The store-passing interpreter (\Cref{sec:storepass,sec:storeboxes}) works, but it is long: a new \tyname{Result} type, an extra argument and result for \code{eval-env}, and every clause rewritten to pass the store along. This section takes a shortcut. It implements our language's boxes with Racket's own boxes, and our functions with Racket's own functions. The result is short and correct, and the interesting question is what it fails to \emph{explain}. The code is the professor's \code{lecture6e.rkt}.
+
+\begin{definition}[Meta-circular interpreter]
+An interpreter is \emph{meta-circular} when it implements a feature of the language it interprets by the same feature of the language it is written in. For example, it implements the interpreted language's \code{set-box!} by calling Racket's \code{set-box!}. (Abelson and Sussman's \emph{Structure and Interpretation of Computer Programs} \cite[Section~4.1]{SICP} uses the word for an evaluator written in the language it evaluates. Here we use it for one feature at a time.)
+\end{definition}
+
+\subsection{Boxes Implemented by Boxes}
+
+\emph{Idea.} A box value holds a Racket box, a real mutable cell, instead of a location. Then there is no store to pass around: Racket keeps the contents.
+
+Compared with the closure interpreter of week~5 (\Cref{sec:closures}, no store, \code{eval-env} returns just a \tyname{Value}): \tyname{Value} gets \code{boxV}, and \code{eval-env} gets four clauses. Every old clause is unchanged.
+\begin{lstlisting}
+(define-type Value
+  [numV (n : number)]
+  [closV (env : Env) (x : symbol) (e : Expr)]
+  [boxV (b : (boxof Value))])               ;; NEW: a Racket box
+
+    [boxC (e)
+          (boxV (box (eval-env env e)))]
+    [unboxC (e)
+            (unbox (boxV-b (eval-env env e)))]
+    [setboxC (e1 e2)
+             (let ([v1 (eval-env env e1)]
+                   [v2 (eval-env env e2)])
+               (begin
+                 (set-box! (boxV-b v1) v2)
+                 v1))]
+    [seqC (e1 e2)
+          (begin
+            (eval-env env e1)
+            (eval-env env e2))]
+\end{lstlisting}
+Each clause does in Racket what the construct does in our language. \code{boxC} makes a Racket box, \code{unboxC} reads it, \code{setboxC} mutates it and returns the box, and \code{seqC} is Racket's \code{begin}.
+
+\emph{Why this works when Attempt~1 did not.} Attempt~1 (\Cref{sec:stateboxes}) also made the box value hold something directly. The difference is what it holds:
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}ll>{\raggedright\arraybackslash}X@{}}
+\toprule
+version & a box value holds & copying it into an environment or closure copies \\
+\midrule
+Attempt~1 & \code{(boxV (v : Value))}, the contents & the contents: each copy can diverge \\
+meta-circular & \code{(boxV (b : (boxof Value)))}, a Racket box & a reference to the same one cell: every copy sees changes \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The Racket box supplies the indirection that the store supplied in the store-passing interpreter.
+
+\subsubsection{Walkthrough on \code{ex5}} The program is \code{(let a (box 1) (let f (lambda x (+ x (unbox a))) (begin (set-box! a 2) (f 10))))}. Write $c$ for the one Racket box that \code{(box 1)} creates:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & environment & Racket box $c$ holds \\
+\midrule
+\code{(box 1)} & \code{a = (boxV} $c$\code{)} & \code{(numV 1)} \\
+\code{(lambda x ...)} & \code{f}'s closure saves \code{a = (boxV} $c$\code{)} & \code{(numV 1)} \\
+\code{(set-box! a 2)} & unchanged & \code{(numV 2)} \\
+\code{(f 10)}, \code{(unbox a)} & the closure's \code{a = (boxV} $c$\code{)} & reads \code{(numV 2)} \\
+\bottomrule
+\end{tabular}
+\end{center}
+The result is $10 + 2 = 12$. The five examples of \Cref{sec:boxexamples} give the same numbers as in the store-passing interpreter, for example \code{(numV 2)} for \code{ex4}, which sets a box to 1, then to $1 + 1$, and reads it. Only the printed box differs: \code{(let b (box 0) (set-box! b 1))} gives \code{(boxV (box (numV 1)))} here instead of \code{(boxV 0)}.
+
+\subsection{Functions Implemented by Functions}
+
+\emph{Idea.} Apply the same shortcut to functions. A function value no longer records its parameter, body, and environment; it simply \emph{is} a Racket function from values to values.
+
+Compared with the previous version: \code{closV} holds a Racket function, and only \code{lambdaC} and \code{appC} change.
+\begin{lstlisting}
+(define-type Value
+  [numV (n : number)]
+  [closV (f : (Value -> Value))]            ;; CHANGED: a Racket function
+  [boxV (b : (boxof Value))])
+
+    [lambdaC (x e)
+             (closV (lambda (arg-value)
+                      (eval-env (extend-env (bind x arg-value) env) e)))]
+    [appC (e1 e2)
+          (let [(v1 (eval-env env e1))
+                (v2 (eval-env env e2))]
+            ((closV-f v1) v2))]
+\end{lstlisting}
+\code{lambdaC} builds a Racket \code{lambda}. Given the argument's value, it evaluates the body in \code{env} extended with the parameter. \code{appC} evaluates the function and the argument and calls the Racket function.
+
+The \code{env} inside that Racket \code{lambda} is the environment where our \code{lambda} was evaluated, and Racket's own closure saves it. So our language gets lexical scope without any code for it. The test from week~5 that separates lexical from dynamic scope:
+\begin{lstlisting}[style=repl]
+> (eval (parse '(let x 2 (let addx (lambda y (+ y x)) (let x 6 (addx 3))))))
+- Value
+(numV 5)
+\end{lstlisting}
+Under lexical scope, the \code{x} in \code{addx}'s body is the \code{x = 2} visible where \code{addx} was written, so the answer is $3 + 2 = 5$. (Dynamic scope would use the \code{x = 6} visible at the call, giving 9.) A function value now prints as \code{(closV \#<procedure>)}: its parameter, body, and saved environment can no longer be inspected.
+
+\subsection{Side by Side}
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{0.2\linewidth}p{0.36\linewidth}p{0.36\linewidth}@{}}
+\toprule
+& store-passing & meta-circular \\
+\midrule
+box value & \code{(boxV l)}, a location & \code{(boxV b)}, a Racket box \\
+function value & \code{(closV env x e)} & \code{(closV f)}, a Racket function \\
+contents live in & the store, an explicit list of cells & Racket's memory \\
+\code{eval-env} & \code{(env sto e) : Result} & \code{(env e) : Value} \\
+\code{set-box!} & adds a cell to the store it returns & Racket's \code{set-box!} \\
+\code{begin} & passes \code{sto1} from \code{e1} to \code{e2} & Racket's \code{begin} \\
+order of evaluation & forced by the store: \code{e2} needs \code{sto1} & whatever Racket does \\
+Racket mutation used & only in \code{new-loc} & for every box operation \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{What Each Version Explains}
+
+\emph{Problem.} The meta-circular interpreter is correct, but it explains mutation \emph{by} mutation. Someone who does not already know what \code{set-box!} does learns nothing from a clause that calls \code{set-box!}. Two things in particular are taken over from Racket without appearing in the code.
+
+\subsubsection{1. The store} Where the contents of a box live, and how they change over time, is Racket's business. The store-passing interpreter writes the store down as a value that can be printed, as in the final stores of \Cref{sec:storeboxes} such as \code{[0:2, 0:1, 0:0]}.
+
+\subsubsection{2. The order of evaluation} Once there is mutation, order matters:
+\begin{lstlisting}
+(let b (box 1)
+  (+ (unbox b)
+     (begin (set-box! b 10) (unbox b))))
+\end{lstlisting}
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+order & first operand reads & second operand reads & sum \\
+\midrule
+left to right & 1 & 10 (after writing 10) & 11 \\
+right to left & 10 (the write already happened) & 10 & 20 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Both interpreters give \code{(numV 11)}, but for different reasons:
+\begin{itemize}
+  \item \emph{Store-passing}: \code{e2} cannot be evaluated until \code{sto1} exists, and \code{sto1} is produced by evaluating \code{e1}. The order is forced by the code.
+  \item \emph{Meta-circular}: \code{e1} runs first only because Racket happens to evaluate the arguments of \code{+} (and the right-hand sides of \code{let}) left to right. Written in a language that went right to left, the same code would give 20.
+\end{itemize}
+Reynolds pointed out exactly this: an interpreter can silently take over the evaluation order of the language it is written in \cite{Reynolds}.
+
+\begin{keypoint}[What an interpreter explains]
+An interpreter explains a feature only if it implements it with something simpler. In week~5 we implemented addition with Racket's \code{+}; that was fine, because addition was not what we were studying. This week the subject is mutation, so implementing it with Racket's mutation is circular, and implementing functions with Racket's functions likewise hides how closures save their environment. The store-passing interpreter explains mutation with immutable lists, arguments, and results, and as a bonus makes the order of evaluation explicit.
+\end{keypoint}
+
+\begin{remark}
+The store-passing interpreter still has one small circle: \code{new-loc} uses a Racket box as a counter. It is not essential. \code{new-loc} only has to produce a location not yet used, and a counter passed along with the store would do the same without mutation.
+\end{remark}
+
+\begin{codenote}
+\begin{itemize}
+  \item The starting file of the lecture ended \code{eval-env}'s \code{type-case} with an \code{else} clause that reported the four box variants as not yet implemented. Once every variant has a clause, that \code{else} can never be reached, and \code{plai-typed} (the typed Racket dialect all interpreters are written in) rejects the program with ``the else branch of this type-case is unreachable''. Deleting the \code{else} fixes it.
+  \item In \code{lecture6e.rkt}, \code{letC} binds the value directly instead of being rewritten into an application.
+\end{itemize}
+\end{codenote}

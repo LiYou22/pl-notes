@@ -1,18 +1,18 @@
 \section{Recitation 5: Environments as Functions, Scope, and Macros}
 \label{sec:rec5}
 
-Environment interpreters were built twice in this chapter, and twice the first attempt had dynamic scope (\Cref{sec:dynscope,sec:closures}). This section comes back to the same material from four sides:
+In this chapter, environment interpreters were built twice, and twice the first attempt had dynamic scope: the lazy \code{let} of \Cref{sec:dynscope} and the functions without closures of \Cref{sec:closures}. The recitation (\code{recitation5.rkt}, \code{macro.rkt}) comes back to that material from four sides:
 \begin{enumerate}
-  \item a second representation of environments, as \emph{functions} instead of lists;
+  \item a second representation of environments, as \emph{functions} instead of lists, and what the choice costs;
   \item one interpreter with a flag \code{dynamic?} that runs any program under either scope;
   \item small programs whose result depends on the scope, to predict and then check;
   \item scope in languages with assignment, and scope in \emph{macros}, where the static/dynamic question comes back as \emph{hygiene}.
 \end{enumerate}
-The section ends with a short look at Lean. Every result in this section comes from running the code shown.
+The section ends with a short look at Lean (\code{bexp.lean}).
 
 \subsection{The Language}
 
-The language is that of version 5e (\Cref{sec:closures}): numbers, \code{+}, \code{*}, \code{let}, one-argument \code{lambda}, and application.
+The language is that of version 5e, the closure interpreter: numbers, \code{+}, \code{*}, \code{let}, one-argument \code{lambda}, and application.
 \begin{lstlisting}
 (define-type Expr
   [numC (n : number)]
@@ -27,15 +27,15 @@ The language is that of version 5e (\Cref{sec:closures}): numbers, \code{+}, \co
   [numV (n : number)]
   [closV (env : Env) (x : symbol) (e : Expr)])
 \end{lstlisting}
-\code{parse} is unchanged. A list whose head is not \code{+}, \code{*}, \code{lambda}, or \code{let} is an application, whether the head is some other symbol, as in \code{(f 0)}, or another list, as in \code{((lambda x x) 3)}. Since every function takes exactly one argument, a function that needs none takes a dummy argument \code{\_} and is called with \code{0}.
+\code{parse} is unchanged. A list whose head is not \code{+}, \code{*}, \code{lambda}, or \code{let} is an application, whether the head is some other symbol, as in \code{(f 0)}, or another list, as in \code{((lambda x x) 3)}. Every function takes exactly one argument, so a function that needs none takes a dummy argument \code{\_} and is called with \code{0}.
 
 \subsection{Environments as Functions}
 
-In \Cref{sec:env} an environment was a list of bindings, and \code{lookup} walked the list. But the only thing the interpreter ever does with an environment is ask ``what is \code{x} bound to?'' So an environment can simply \emph{be} the function that answers that question:
+\emph{Idea.} In the lecture, an environment was a list of bindings, and \code{lookup} walked the list. But the only thing the interpreter ever does with an environment is ask ``what is \code{x} bound to?'' So an environment can simply \emph{be} the function that answers that question:
 \begin{lstlisting}
 (define-type-alias Env (symbol -> (optionof Value)))
 \end{lstlisting}
-Given a name, the environment returns \rkt|(some v)| if the name is bound to \code{v} and \rkt|(none)| if it is unbound. \code{optionof} is plai-typed's built-in ``maybe'' type, with the two variants \code{some} and \code{none}. \tyname{Env} and \tyname{Value} refer to each other (a closure holds an environment, an environment returns values), which \code{define-type} allows across definitions.
+Given a name, the environment returns \rkt|(some v)| if the name is bound to \code{v}, and \rkt|(none)| if it is unbound. \code{optionof} is plai-typed's built-in ``maybe'' type, with the two variants \code{some} and \code{none}. \tyname{Env} and \tyname{Value} refer to each other (a closure holds an environment, an environment returns values), which \code{define-type} allows across definitions.
 
 \subsubsection{The three operations} Three definitions are needed.
 
@@ -47,7 +47,7 @@ Define \code{empty-env : Env}, the environment in which nothing is bound.
 (define empty-env : Env
   (lambda (x) (none)))
 \end{lstlisting}
-It answers \code{none} for every name. It does not raise an error itself; it only says ``not here'', and \code{lookup} decides that this is an error.
+It answers \code{none} for every name. It raises no error itself; it only says ``not here'', and \code{lookup} decides that this is an error.
 \end{solution}
 
 \begin{exercise}[\code{extend-env}]
@@ -61,7 +61,7 @@ Define \code{(extend-env x v env)}, which binds \code{x} to \code{v} on top of \
         (some v)
         (env y))))
 \end{lstlisting}
-Asked about \code{x}, the name it binds, the new function answers \code{v}. Asked about any other name, it passes the question on to the environment it extends. The old \code{env} is captured in the closure that \code{lambda} builds, so this is a closure in Racket, the very thing \code{closV} implements in our language. Unlike the \code{extend-env} of \Cref{sec:env}, which took a \tyname{Binding}, this one takes the name and value directly; there is no \tyname{Binding} type at all.
+Asked about \code{x}, the name it binds, the new function answers \code{v}. Asked about any other name, it passes the question on to the environment it extends. The old \code{env} is captured by the Racket \code{lambda}, so this is a closure in Racket, the very thing \code{closV} implements in our language. The lecture's \code{extend-env} took a \code{(bind name val)} record; this one takes the name and value directly, and there is no \tyname{Binding} type at all.
 \end{solution}
 
 \begin{exercise}[\code{lookup}]
@@ -78,13 +78,25 @@ Define \code{(lookup x env)}, which returns the value bound to \code{x} in \code
 \end{solution}
 
 \begin{pitfall}[\code{type-case} syntax: plai-typed is not plait]
-Writing the clauses of \code{lookup} as \rkt|[(some v) v]| and \rkt|[(none) ...]|, and the type as \code{(Optionof Value)}, gives a program that does not even compile:
+In \code{\#lang plai-typed} a \code{type-case} clause is the variant name followed by a parenthesized list of field names, \rkt|[some (v) ...]| and \rkt|[none () ...]|, exactly as in every \code{type-case} on \tyname{Expr} so far, and the type is written in lower case, \code{optionof}. Writing \rkt|[(some v) v]|, \rkt|[(none) ...]|, and \code{(Optionof Value)} is the syntax of \code{\#lang plait}, the successor of plai-typed, and plai-typed rejects it before running anything:
 \begin{lstlisting}[style=repl]
 type-case: expected an identifier from a define-type
   at: (some v)
 \end{lstlisting}
-That is the syntax of \code{\#lang plait}, the successor of plai-typed. In \code{\#lang plai-typed} a clause is the variant name followed by a parenthesized list of field names, \rkt|[some (v) ...]| and \rkt|[none () ...]|, exactly as in every \code{type-case} on \tyname{Expr} so far; the type is written in lower case, \code{optionof}.
 \end{pitfall}
+
+\subsubsection{Tests} The handout builds two environments (\Cref{fig:fnenv}):
+\begin{lstlisting}
+(define env-1 (extend-env 'x (numV 1) (extend-env 'y (numV 2) empty-env)))
+(define env-2 (extend-env 'x (numV 3) env-1))
+
+(test (lookup 'x env-1) (numV 1))
+(test (lookup 'y env-1) (numV 2))
+(test/exn (lookup 'z env-1) "unbound")
+(test (lookup 'x env-2) (numV 3))   ; the newer binding shadows the older one
+(test (lookup 'x env-1) (numV 1))   ; env-1 is unchanged
+\end{lstlisting}
+Shadowing works for the same reason as with lists: the newest binding is asked first. The last test shows \emph{persistence}: extending \code{env-1} built a new function around it and changed nothing. That is what lets a closure keep the environment of its \code{lambda} while the rest of the program goes on extending.
 
 \begin{figure}[htbp]
 \centering
@@ -101,24 +113,13 @@ That is the syntax of \code{\#lang plait}, the successor of plai-typed. In \code
 \label{fig:fnenv}
 \end{figure}
 
-\subsubsection{Tests} We build two environments (\Cref{fig:fnenv}):
-\begin{lstlisting}
-(define env-1 (extend-env 'x (numV 1) (extend-env 'y (numV 2) empty-env)))
-(define env-2 (extend-env 'x (numV 3) env-1))
-
-(test (lookup 'x env-1) (numV 1))
-(test (lookup 'y env-1) (numV 2))
-(test/exn (lookup 'z env-1) "unbound")
-(test (lookup 'x env-2) (numV 3))   ; the newer binding shadows the older one
-(test (lookup 'x env-1) (numV 1))   ; env-1 is unchanged
-\end{lstlisting}
-Shadowing works for the same reason as with lists: the newest binding is asked first. The last test is \emph{persistence}: extending \code{env-1} built a new function around it and changed nothing, which is what lets a closure keep the environment of its \code{lambda} while the rest of the program goes on extending.
+\subsubsection{Comparing the two representations} The course page's summary of Lecture~5 ends with ``representation of environments affects performance''. The handout's two discussion questions make that concrete.
 
 \begin{exercise}[Lookup time]
 How long does \code{lookup} take, compared to the list version?
 \end{exercise}
 \begin{solution}
-The same: linear in the number of bindings. A lookup calls one closure per enclosing \code{extend-env} until one matches, just as the list version visits one \code{cons} cell per binding. The function representation hides the chain inside closures, but the chain is still there (\Cref{fig:fnenv}). Neither version does better than linear; a faster lookup needs another data structure (a hash table, or, in a compiler, a known position for each variable).
+The same: linear in the number of bindings. A lookup calls one closure per enclosing \code{extend-env} until one matches, just as the list version visits one \code{cons} cell per binding. The function representation hides the chain inside closures, but the chain is still there (\Cref{fig:fnenv}). A faster lookup needs another data structure, such as a hash table, or, in a compiler, a known position for each variable.
 \end{solution}
 
 \begin{exercise}[What lists can do]
@@ -127,17 +128,17 @@ What can you do with a list environment that you can't do with a function enviro
 \begin{solution}
 Anything other than asking about one name. A function is opaque: the only operation on it is calling it. With a list you can
 \begin{itemize}
-  \item print it, which matters for debugging: a \code{closV} shows its environment as \code{\#<procedure>};
-  \item enumerate it: list all bound names, count them, or find the free variables a closure actually uses;
-  \item compare two environments for equality. Two \code{closV}s with function environments can never be compared structurally, so a \code{test} whose expected value is a closure cannot be written;
-  \item remove a binding, or save it to a file.
+  \item print it, which matters for debugging: a \code{closV} with a function environment prints its environment as \code{\#<procedure>};
+  \item enumerate it: list all bound names, count them, or find which variables a closure actually uses;
+  \item compare two environments. Two \code{closV}s with function environments cannot be compared structurally, so a \code{test} whose expected value is a closure cannot be written;
+  \item remove a binding, or save the environment to a file.
 \end{itemize}
 In exchange, the function representation commits to nothing: any function of type \code{(symbol -> (optionof Value))} is an environment, for example one that computes bindings on demand.
 \end{solution}
 
 \subsection{One Interpreter, Two Scopes}
 
-Here is the interpreter of version 5e on the new environments, with one extra argument \code{dynamic?}: \code{\#f} for static scope (as in 5e), \code{\#t} for dynamic scope (as in 5d). Every case except \code{appC} is written, and is the same for both scopes:
+\emph{Idea.} Versions 5d (dynamic) and 5e (lexical) differ only in which environment a function body runs in. So one interpreter with a flag can do both. \code{recitation5.rkt} gives the interpreter of 5e on the new environments, with an extra argument \code{dynamic?}: \code{\#f} for static scope, \code{\#t} for dynamic scope. Every case except \code{appC} is written, and is the same for both scopes:
 \begin{lstlisting}
 (define (eval-env (dynamic? : boolean) (env : Env) (e : Expr)) : Value
   (type-case Expr e
@@ -174,7 +175,7 @@ Fill in \code{appC}. Which environment should the function body run in? Under st
                                body)]
               [else (error 'eval-env "not a function")]))]
 \end{lstlisting}
-A call evaluates the function and the argument (eager), and then has to choose \emph{which environment to extend} with the parameter:
+A call evaluates the function and the argument (eager), and then chooses \emph{which environment to extend} with the parameter:
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -185,10 +186,10 @@ dynamic (\code{dynamic?} = \code{\#t}) & \code{env}, the current environment & w
 \bottomrule
 \end{tabular}
 \end{center}
-That one \code{if} is the whole difference between 5d and 5e. In dynamic mode the closure still saves \code{cenv}, but nothing ever reads it, so a \code{closV} there is just the \code{lambdaV} of \Cref{sec:closures}. The \code{else} clause catches a call of a number, such as \code{(1 2)}, which raises \code{eval-env: not a function} in both modes.
+That one \code{if} is the whole difference between 5d and 5e. In dynamic mode the closure still saves \code{cenv}, but nothing reads it, so a \code{closV} there behaves like the \code{lambdaV} of 5d. The \code{else} clause catches a call of a number, such as \code{(1 2)}, which raises \code{eval-env: not a function} in both modes.
 \end{solution}
 
-The \code{addx} example (\Cref{fig:addx}) gives one answer per scope:
+The handout's test is the \code{addx} program from the end of the lecture, which gives one answer per scope:
 \begin{lstlisting}
 (define lecture-example
   '(let x 2
@@ -199,11 +200,10 @@ The \code{addx} example (\Cref{fig:addx}) gives one answer per scope:
 (test (eval-static lecture-example) (numV 5))   ; x from where addx was written
 (test (eval-dynamic lecture-example) (numV 9))  ; x from where addx was called
 \end{lstlisting}
-All seven tests pass.
 
 \subsection{Predict, Then Check}
 
-For each program, predict the result under static scope and under dynamic scope \emph{before} running it; then check with \code{(eval-static ...)} and \code{(eval-dynamic ...)}. The result may be an error rather than a value, and then the question is which error and why. In our language every local variable becomes a \code{let}, and a function that needs no argument takes a dummy \code{\_} and is called with \code{0}.
+For each program, predict the result under static scope and under dynamic scope \emph{before} running it; then check with \code{(eval-static ...)} and \code{(eval-dynamic ...)}. The result may be an error rather than a value, and then the question is which error and why. Every local variable becomes a \code{let}, and a function that needs no argument takes a dummy \code{\_} and is called with \code{0}.
 
 \begin{exercise}[Predict, part a]
 In C-like syntax:
@@ -225,7 +225,12 @@ What do \code{f()} and \code{g()} return? In our language:
 \end{lstlisting}
 \end{exercise}
 \begin{solution}
-Static: both return \code{(numV 14)}. Dynamic: \code{f()} returns \code{(numV 13)} and \code{g()} returns \code{(numV 12)}. The body \code{x} is free in \code{h}. Statically it means the \code{x} visible where \code{h} is written, the global 14, whoever calls \code{h}. Dynamically it means the most recent \code{x} on the way to the call: \code{f}'s 13, or \code{g}'s 12. So under dynamic scope the same function returns different values depending on its caller, and renaming \code{f}'s local \code{x} to \code{z}, which should not matter, changes the result back to 14.
+Static: both return \code{(numV 14)}. Dynamic: \code{f()} returns \code{(numV 13)} and \code{g()} returns \code{(numV 12)}. The \code{x} in \code{h}'s body is free in \code{h}.
+\begin{itemize}
+  \item Statically it means the \code{x} visible where \code{h} is written, the global 14, whoever calls \code{h}.
+  \item Dynamically it means the most recent \code{x} bound before the call: \code{f}'s 13, or \code{g}'s 12.
+\end{itemize}
+So under dynamic scope the same function returns different values depending on its caller, and renaming \code{f}'s local \code{x} to \code{z}, which should not matter, changes \code{f()} back to 14.
 \end{solution}
 
 \begin{exercise}[Predict, part b]
@@ -245,7 +250,7 @@ What does \code{bar()} return? In our language:
 \end{lstlisting}
 \end{exercise}
 \begin{solution}
-Static: \code{(numV 10)}. Dynamic: \code{(numV 7)}. This is part a again with a twist: \code{b} is meant to be a constant, yet under dynamic scope \code{bar}'s local \code{b} replaces it inside \code{foo}, giving $2+5=7$ instead of $5+5=10$. A \code{const} declaration does not protect a name from being shadowed.
+Static: \code{(numV 10)}. Dynamic: \code{(numV 7)}. This is part a with a twist: \code{b} is meant to be a constant, yet under dynamic scope \code{bar}'s local \code{b} replaces it inside \code{foo}, giving $2+5=7$ instead of $5+5=10$. A \code{const} declaration does not protect a name from being shadowed.
 \end{solution}
 
 \begin{exercise}[Predict, part c]
@@ -258,7 +263,7 @@ Static: \code{(numV 10)}. Dynamic: \code{(numV 7)}. This is part a again with a 
 \end{lstlisting}
 \end{exercise}
 \begin{solution}
-Static: \code{lookup: unbound variable: y}. Dynamic: \code{(numV 3)}. \code{f} is written where no \code{y} exists, so statically its body can never find one, and the call fails. Dynamically the call happens inside \code{(let y 3 ...)}, and the lookup finds that \code{y}. Dynamic scope ``fixes'' this program, but it is the kind of program a static checker would rightly reject, since whether \code{f} works depends on every caller.
+Static: \code{lookup: unbound variable: y}. Dynamic: \code{(numV 3)}. \code{f} is written where no \code{y} exists, so statically its body can never find one, and the call fails. Dynamically the call happens inside \code{(let y 3 ...)}, and the lookup finds that \code{y}. Dynamic scope ``fixes'' this program, but whether \code{f} works now depends on every caller, which is why a static checker would rightly reject it.
 \end{solution}
 
 \begin{exercise}[Predict, part d]
@@ -271,14 +276,19 @@ A function that returns a function:
 \end{lstlisting}
 \end{exercise}
 \begin{solution}
-Static: \code{(numV 6)}. Dynamic: \code{lookup: unbound variable: n}. This is the program that sinks dynamic scope. Under static scope, \code{(make-adder 5)} evaluates \code{(lambda m (+ n m))} in \code{make-adder}'s body, where \code{n} is 5, and the closure saves that environment. Under dynamic scope the saved environment is ignored, and \code{n} exists only while \code{make-adder} is running:
-\begin{lstlisting}[style=repl]
-(add5 1), dynamic:
-  env at the call = {add5 = <m-closure>, make-adder = <n-closure>}
-  body (+ n m) runs in that env extended with m = 1
-  lookup n  --->  unbound variable: n
-\end{lstlisting}
-The binding of \code{n} disappeared when \code{make-adder} returned, but the function that uses it did not. This is why closures save their environment: returning a function needs the environment of its definition.
+Static: \code{(numV 6)}. Dynamic: \code{lookup: unbound variable: n}. This is the program that sinks dynamic scope. The two runs differ in the environment of the last call:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.3\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+step & static & dynamic \\
+\midrule
+\code{(make-adder 5)} & body runs in \code{[n=5]}; returns \code{(closV [n=5] m (+ n m))} & body runs in \code{[n=5, make-adder]}; returns a closure whose \code{cenv} is ignored \\
+\code{make-adder} returns & \code{n=5} lives on in the closure & \code{n=5} is gone \\
+\code{(add5 1)} & body in \code{[m=1, n=5]}: 6 & body in \code{[m=1, add5, make-adder]}: \textcolor{sigc}{no \code{n}} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The binding of \code{n} disappeared when \code{make-adder} returned, but the function that uses it did not. Returning a function needs the environment of its definition, which is why closures save it.
 \end{solution}
 
 \begin{exercise}[Predict, part e]
@@ -318,29 +328,29 @@ Static: \code{(numV 6)}. Dynamic: \code{(numV 101)}. With an unrelated \code{n} 
 \label{fig:rec5e}
 \end{figure}
 
-Running all six confirms the predictions:
+All six predictions:
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule
 program & static & dynamic \\
 \midrule
-\code{ex-a-f} & \code{(numV 14)} & \code{(numV 13)} \\
-\code{ex-a-g} & \code{(numV 14)} & \code{(numV 12)} \\
-\code{ex-b} & \code{(numV 10)} & \code{(numV 7)} \\
-\code{ex-c} & \code{lookup: unbound variable: y} & \code{(numV 3)} \\
-\code{ex-d} & \code{(numV 6)} & \code{lookup: unbound variable: n} \\
-\code{ex-e} & \code{(numV 6)} & \code{(numV 101)} \\
+\code{ex-a-f} (\code{h} called from \code{f}) & \code{(numV 14)} & \code{(numV 13)} \\
+\code{ex-a-g} (\code{h} called from \code{g}) & \code{(numV 14)} & \code{(numV 12)} \\
+\code{ex-b} (\code{foo} called from \code{bar}) & \code{(numV 10)} & \code{(numV 7)} \\
+\code{ex-c} (\code{y} unbound at \code{f}) & \code{lookup: unbound variable: y} & \code{(numV 3)} \\
+\code{ex-d} (\code{add5} after \code{make-adder} returns) & \code{(numV 6)} & \code{lookup: unbound variable: n} \\
+\code{ex-e} (as d, with \code{n=100} at the call) & \code{(numV 6)} & \code{(numV 101)} \\
 \bottomrule
 \end{tabular}
 \end{center}
 
 \begin{keypoint}
-Under static scope, the meaning of a free variable in a function is fixed by the program text: you can read it off without knowing who calls the function. Under dynamic scope it depends on the chain of calls at run time, so local names are no longer private (a, b), renaming a local variable can change the result, and a function that outlives its defining call loses its free variables (d) or silently picks up someone else's (e).
+Under static scope, the meaning of a free variable in a function is fixed by the program text: you can read it off without knowing who calls the function. Under dynamic scope it depends on the chain of calls at run time. So local names are no longer private (parts a and b), renaming a local variable can change the result, and a function that outlives its defining call loses its free variables (part d) or silently picks up someone else's (part e).
 \end{keypoint}
 
 \subsection{Scope with Assignment}
 
-Our language has no assignment, but most languages do, and then a function can \emph{change} the variable a free name refers to. The question is the same as before, which variable does the name denote, and these exercises are worked on paper: for each program, what does it print under static scope, and under dynamic scope?
+Our language has no assignment, but most languages do, and then a function can \emph{change} the variable a free name refers to. The question stays the same: which variable does the name denote? These exercises are worked on paper: for each program, what does it print under static scope, and under dynamic scope?
 
 \begin{exercise}[Assignment, part a]
 \begin{lstlisting}[language=C]
@@ -352,7 +362,7 @@ int main() { x = 14; f(); g(); }
 \end{lstlisting}
 \end{exercise}
 \begin{solution}
-Both scopes print \code{13} then \code{12}. Neither \code{f} nor \code{g} declares a local \code{x}, so there is only one \code{x}, the global one, and the assignments change it before \code{h} reads it. Compare Predict, part a, where \code{f} and \code{g} \emph{declare} locals: static and dynamic scope can disagree only when there is more than one variable with the same name.
+Both scopes print \code{13} then \code{12}. Neither \code{f} nor \code{g} declares a local \code{x}, so there is only one \code{x}, the global one, and the assignments change it before \code{h} reads it. In Predict, part a, \code{f} and \code{g} \emph{declared} a local \code{x} and the two scopes disagreed. Static and dynamic scope can disagree only when there is more than one variable with the same name.
 \end{solution}
 
 \begin{exercise}[Assignment, part b]
@@ -366,7 +376,20 @@ echo $x
 \end{lstlisting}
 \end{exercise}
 \begin{solution}
-Dynamic (what bash does): \code{3} then \code{1}. \code{g} is called from \code{f}, so its \code{x} is \code{f}'s \code{local x}: it prints 3, and \code{x=2} overwrites \emph{\code{f}'s} local. When \code{f} returns, its local disappears and the global \code{x} is still 1. Static: \code{1} then \code{2}. \code{g}'s \code{x} would always be the global: it prints 1 and sets the global to 2, which the last line prints.
+Dynamic (what bash does, checked by running it): \code{3} then \code{1}. Static: \code{1} then \code{2}. The difference is which \code{x} the name in \code{g} denotes:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & dynamic & static \\
+\midrule
+\code{f} runs \code{local x=3} & a second \code{x}, \code{f}'s, is 3 & the same \\
+\code{g}: \code{echo \$x} & \code{f}'s \code{x}: prints 3 & the global \code{x}: prints 1 \\
+\code{g}: \code{x=2} & sets \code{f}'s \code{x} to 2 & sets the global \code{x} to 2 \\
+\code{f} returns & \code{f}'s \code{x} disappears; the global is still 1 & \code{f}'s \code{x} disappears \\
+\code{echo \$x} & prints 1 & prints 2 \\
+\bottomrule
+\end{tabular}
+\end{center}
 \end{solution}
 
 \begin{exercise}[Assignment, part c]
@@ -387,14 +410,19 @@ write_integer(n)
 \end{lstlisting}
 \end{exercise}
 \begin{solution}
-Static: \code{1}, whatever is read. \code{first}'s \code{n} is the global one, and \code{first} runs on either branch. Dynamic: \code{2} for a positive input, \code{1} otherwise. Called from \code{second}, \code{first}'s \code{n} is \code{second}'s local, so \code{n := 1} changes that local and the global stays 2. Called from the main program, \code{first} sets the global. The output depends on the input through the scope rule, and nothing in the text of \code{first} shows it.
+Static: \code{1}, whatever is read. \code{first}'s \code{n} is the global one, and \code{first} runs on either branch. Dynamic: \code{2} for a positive input, \code{1} otherwise.
+\begin{itemize}
+  \item Called from \code{second}, \code{first}'s \code{n} is \code{second}'s local, so \code{n := 1} changes that local, and the global stays 2.
+  \item Called from the main program, \code{first} sets the global to 1.
+\end{itemize}
+The output depends on the input through the scope rule, and nothing in the text of \code{first} shows it.
 \end{solution}
 
 \subsection{Scope and Macros}
 
-The rest of the section moves the same question to \emph{macros}. A macro generates code from a shorthand before the program runs. The generated code mentions names, some written in the macro's definition and some supplied at the use, and each must be resolved somewhere.
+The rest of the recitation (\code{macro.rkt}) moves the same question to \emph{macros}. A macro generates code from a shorthand before the program runs. The generated code mentions names, some written in the macro's definition and some supplied at the use, and each must be resolved somewhere.
 
-\subsubsection{Text macros in C} The C preprocessor replaces text. \code{unhygenic.c}:
+\subsubsection{Text macros in C} The C preprocessor replaces text: each use of a macro is replaced by its body, with the arguments pasted in. \code{unhygenic.c}:
 \begin{lstlisting}[language=C]
 #include <stdio.h>
 #define SWAP(a, b) do { \
@@ -416,7 +444,7 @@ int main(void) {
 Compile and run \code{unhygenic.c} as it is. What does it print?
 \end{exercise}
 \begin{solution}
-\code{temp = 20, y = 10}: the swap works (the label \code{temp} in the format string is just text; the value printed is \code{x}). The \code{do \{ ... \} while(0)} wrapper turns the macro body into one statement, so that \code{SWAP(x, y);} also works as the body of an \code{if} without braces.
+\code{temp = 20, y = 10}: the swap works. (The label \code{temp} in the format string is just text; the value printed there is \code{x}.) The \code{do \{ ... \} while(0)} wrapper turns the macro body into one statement, so that \code{SWAP(x, y);} also works as the body of an \code{if} without braces.
 \end{solution}
 
 \begin{exercise}[A strange renaming]
@@ -452,11 +480,24 @@ int temp = 10;
 int y = 20;
 do { int temp = (temp); (temp) = (y); (y) = temp; } while(0);
 \end{lstlisting}
-The argument \code{temp} is pasted inside the block that declares the macro's own \code{temp}, so every \code{temp} in the block refers to the inner variable: the user's \code{temp} has been \emph{captured}. The inner \code{temp} is initialized from itself, an uninitialized read (undefined behavior), then set to \code{y}, and finally \code{y = temp} copies that value back into \code{y}. The outer \code{temp} is never touched. This is the variable capture of \Cref{sec:lazy}, produced by a text substitution that knows nothing about binding.
+The argument \code{temp} is pasted inside the block that declares the macro's own \code{temp}, so every \code{temp} in the block refers to the inner variable: the user's \code{temp} has been \emph{captured}. Step by step:
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+statement & inner \code{temp} & outer \code{temp} & \code{y} \\
+\midrule
+before the block & --- & 10 & 20 \\
+\code{int temp = (temp);} & itself, uninitialized (undefined behavior) & 10 & 20 \\
+\code{(temp) = (y);} & 20 & 10 & 20 \\
+\code{(y) = temp;} & 20 & 10 & 20 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The outer \code{temp} is never touched. This is the variable capture of week~4, produced by a text substitution that knows nothing about binding.
 \end{solution}
 
 \begin{definition}[Preserving $\alpha$-equivalence]
-Recall (\Cref{sec:substrev}) that programs $p$ and $q$ are $\alpha$-equivalent, $p \equiv_\alpha q$, if renaming bound variables in $p$ gives $q$. A program transformation $T$, a function from programs to programs, \emph{preserves $\alpha$-equivalence} if
+Programs $p$ and $q$ are $\alpha$-equivalent, $p \equiv_\alpha q$, if renaming bound variables in $p$ consistently gives $q$ (\Cref{sec:substrev}). A program transformation $T$, a function from programs to programs, \emph{preserves $\alpha$-equivalence} if
 \[
   p \equiv_\alpha q \implies T(p) \equiv_\alpha T(q).
 \]
@@ -466,17 +507,17 @@ Recall (\Cref{sec:substrev}) that programs $p$ and $q$ are $\alpha$-equivalent, 
 Consider the C preprocessor as a program transformation: it takes C code and produces C code. Does it preserve $\alpha$-equivalence?
 \end{exercise}
 \begin{solution}
-No. The program with \code{x} and the program with \code{temp} are $\alpha$-equivalent: one renames a local variable of the other. After preprocessing they are not even equivalent in behavior, let alone $\alpha$-equivalent: one swaps and the other does not. A transformation that preserves $\alpha$-equivalence lets the programmer choose names freely; with C macros, the names used inside every macro body are silently reserved.
+No. The program with \code{x} and the program with \code{temp} are $\alpha$-equivalent: one renames a local variable of the other. After preprocessing they do not even behave the same, let alone stay $\alpha$-equivalent: one swaps and the other does not. A transformation that preserves $\alpha$-equivalence lets the programmer choose names freely; with C macros, the names used inside every macro body are silently reserved.
 \end{solution}
 
-\subsubsection{Hygienic macros in Racket} The same macro in Racket:
+\subsubsection{Hygienic macros in Racket} \code{macro.rkt} defines the same macro in Racket:
 \begin{lstlisting}
 (define-syntax-rule (swap a b)
   (let ([tmp a])
     (set! a b)
     (set! b tmp)))
 \end{lstlisting}
-\code{define-syntax-rule} defines \code{(swap a b)} as a pattern and its expansion as a template. Using the macro's own name for one of the variables does not break it:
+\code{define-syntax-rule} defines \code{(swap a b)} as a pattern and its expansion as a template. Using the macro's own name \code{tmp} for one of the variables does not break it (not in the recitation code):
 \begin{lstlisting}[style=repl]
 > (define tmp 10)
 > (define y 20)
@@ -484,18 +525,18 @@ No. The program with \code{x} and the program with \code{temp} are $\alpha$-equi
 > (list tmp y)
 '(20 10)
 \end{lstlisting}
-Racket's expander is \emph{hygienic}: the \code{tmp} introduced by the template and the \code{tmp} the user passed in are different variables, even though they print the same. Effectively the macro's \code{tmp} is renamed to a fresh name, as \code{subst} did with \code{gensym} in \Cref{sec:capavoid}, so the expansion is
+Racket's expander is \emph{hygienic}: the \code{tmp} introduced by the template and the \code{tmp} the user passed in are different variables, even though they print the same. In effect the macro's \code{tmp} is renamed to a fresh name, as \code{subst} did with \code{gensym} in week~4, so the expansion behaves like
 \begin{lstlisting}
 (let ([tmp1 tmp]) (set! tmp y) (set! y tmp1))
 \end{lstlisting}
 
 \begin{keypoint}
-Hygiene is static scope for macros. A name written in the macro's template refers to the binding visible where the \emph{macro is defined}; a name passed in by the user refers to the binding visible where the \emph{macro is used}. A text macro like C's resolves every name at the use site, after expansion, which is the macro analogue of dynamic scope, and it has the same symptom: renaming a variable changes what a program does.
+Hygiene is static scope for macros. A name written in the macro's template refers to the binding visible where the \emph{macro is defined}; a name passed in by the user refers to the binding visible where the \emph{macro is used}. A text macro like C's resolves every name at the use site, after expansion. That is the macro analogue of dynamic scope, and it has the same symptom: renaming a variable changes what a program does.
 \end{keypoint}
 
 \subsection{A Look at Lean}
 
-The last file, \code{bexp.lean}, revisits the Boolean expressions of \Cref{sec:rec2} in Lean, a functional language whose type checker can also check \emph{proofs}:
+The last file, \code{bexp.lean}, revisits the Boolean expressions of Recitation~2 (an interpreter \code{eval} for \code{and}/\code{or}/\code{not} trees, and an optimizer \code{opt}) in Lean, a functional language whose type checker can also check \emph{proofs}:
 \begin{lstlisting}[style=repl, literate={∧}{{$\land$}}1 {∨}{{$\lor$}}1 {¬}{{$\lnot$}}1 {∀}{{$\forall$}}1]
 inductive BExp where
   | leaf (b : Bool)
@@ -517,11 +558,15 @@ theorem opt_correct : ∀ (b : BExp), eval (opt b) = eval b := by
   unfold opt
   exact Bool.le_antisymm (fun a => a) fun a => a
 \end{lstlisting}
-\code{inductive} is \code{define-type}, and \code{eval} is the interpreter of \Cref{sec:rec2} written with \code{match}. The new part is the \code{theorem}. In \Cref{sec:rec2} the optimizer was checked by \emph{testing} that \code{(eval (opt b))} equals \code{(eval b)} on chosen examples. Here the same statement is written for \emph{all} \code{b} as a type, and the proof after \code{by} is a program that Lean checks has that type. Here \code{opt} is still the identity, so after \code{unfold opt} the goal is \code{eval b = eval b}; the last line proves it from $\le$ in both directions (\code{rfl} would also do). Replacing \code{opt} by the De~Morgan optimizer of \Cref{sec:rec2} would make the theorem say something; its proof would then need induction on \code{b}, one case per constructor.
+\code{inductive} is \code{define-type}, and \code{eval} is the interpreter of Recitation~2 written with \code{match}. The new part is the \code{theorem}. In Recitation~2 the optimizer was checked by \emph{testing} that \code{(eval (opt b))} equals \code{(eval b)} on chosen examples; the file's \code{\#eval} line still does that for one example. The \code{theorem} states the same equation for \emph{all} \code{b}, and the proof after \code{by} is a program that Lean checks. Here \code{opt} is the identity, so after \code{unfold opt} the goal is \code{eval b = eval b}, and the last line proves it. With a real optimizer in place of \code{opt}, the proof would need induction on \code{b}, one case per constructor.
 
-The rest of the example hints at \emph{dependent types}, types that mention values:
+The rest of the file hints at \emph{dependent types}, types that mention values:
 \begin{itemize}
   \item \code{BExpProof} packages an expression, a result, and a \code{certificate : eval bexp = result}. A value of this type cannot be built unless the result really is the value of the expression.
   \item \code{crazy (xs : Array Int) : (if xs.size > 10 then String else Int)} has a return type that depends on the \emph{length} of its argument. A caller can use the result only after finding out which branch holds, which is what \code{if h : xs.size > 10} in \code{crazier} does: \code{h} is a proof of the condition, available inside the branch.
 \end{itemize}
-The bodies are \code{sorry}, Lean's placeholder that type checks as anything; the example shows what can be \emph{stated}, not how to prove it.
+The bodies are \code{sorry}, Lean's placeholder that type checks as anything: the file shows what can be \emph{stated}, not how to prove it.
+
+\begin{codenote}
+The handout leaves the answers to Predict, Then Check blank (\code{static: \_\_\_\_ dynamic: \_\_\_\_}); the answers above are worked by hand from the interpreter. Its only tests are the \code{lookup} tests and the two \code{lecture-example} tests. \code{macro.rkt} states the definition of preserving $\alpha$-equivalence with a typo, ``If $p \equiv_\alpha p$, then $T(p) \equiv_\alpha p$''; the definition above is the intended one. The C outputs were checked by compiling \code{unhygenic.c} and its renamed version; the file name is spelled \code{unhygenic.c}, without the second \code{i}.
+\end{codenote}

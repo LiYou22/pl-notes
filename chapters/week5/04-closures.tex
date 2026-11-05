@@ -1,30 +1,32 @@
 \section{Functions with Environments: Closures}
 \label{sec:closures}
 
-Versions 5d and 5e add \code{lambda} to the environment interpreter, back with an eager \code{let}. Once again we first do something that behaves incorrectly, or at least counter-intuitively, and then switch to a fixed version: the first attempt has dynamic scope, and the fix is the one of \Cref{sec:dynscope}.
+Versions~5a to 5c had only numbers and \code{let}. Versions~5d and 5e add \code{lambda} and application back, with an eager \code{let} as in 5a. In the words of the lecture code: ``Once again we'll first do something that behaves incorrectly (or at least counter-intuitively) and then we'll switch to a fixed version.'' The first attempt (5d) has dynamic scope, for the same reason as the lazy \code{let} of \Cref{sec:dynscope}, and the fix (5e) is the same as well: save the environment together with the code.
 
 \subsection{Attempt 1: A Function Is Its Parameter and Body}
 
-\tyname{Expr} gets \code{lambdaC} and \code{appC} back, \code{parse} is the one of \Cref{sec:lambda} (a list whose head is not a keyword is an application), and the result type is the \tyname{Value} of \Cref{sec:lambda}, with function values written \code{lambdaV}. A binding holds a \tyname{Value}:
+\emph{Idea.} As in week~4, a function value is \code{(lambdaV x e)}: the parameter and the body. A call evaluates the body in the current environment extended with the parameter, just as \code{letC} evaluates its body.
+
+Compared with 5a (\code{lecture5d.rkt}): \tyname{Expr} gets \code{lambdaC} and \code{appC} back, and \code{parse} reads a list whose head is not a keyword as an application. There is a result type \tyname{Value} again, so a binding holds a \tyname{Value}, \code{eval-env} returns one, and \code{+} and \code{*} unwrap their operands with \code{numV-n}. The new clauses are \code{lambdaC} and \code{appC}:
 \begin{lstlisting}
-(define-type Value
+(define-type Value                                       ;; NEW
   [numV (n : number)]
   [lambdaV (x : symbol) (e : Expr)])
 
 (define-type Binding
-  [bind (name : symbol) (val : Value)])
+  [bind (name : symbol) (val : Value)])                  ;; CHANGED: a Value
 ;; Env, empty-env, extend-env, lookup: as in 5a, returning a Value
 
 (define (eval-env (env : Env) (e : Expr)) : Value
   (type-case Expr e
     [numC (n) (numV n)]
-    [lambdaC (x e) (lambdaV x e)]
+    [lambdaC (x e) (lambdaV x e)]                         ;; NEW
     [plusC (e1 e2) (numV (+ (numV-n (eval-env env e1)) (numV-n (eval-env env e2))))]
     [timesC (e1 e2) (numV (* (numV-n (eval-env env e1)) (numV-n (eval-env env e2))))]
     [letC (x e1 e2)
           (let ([v1 (eval-env env e1)])
             (eval-env (extend-env (bind x v1) env) e2))]
-    [appC (e1 e2)
+    [appC (e1 e2)                                         ;; NEW
           (let [(v1 (eval-env env e1))
                 (v2 (eval-env env e2))]
             (eval-env (extend-env (bind (lambdaV-x v1) v2) env) (lambdaV-e v1)))]
@@ -33,25 +35,39 @@ Versions 5d and 5e add \code{lambda} to the environment interpreter, back with a
 (define (eval (e : Expr))
   (eval-env empty-env e))
 \end{lstlisting}
-\code{+} and \code{*} unwrap their operands with \code{numV-n} directly, and \code{appC} takes the function apart with \code{lambdaV-x} and \code{lambdaV-e}, so adding a function or applying a number fails inside an accessor rather than with a custom message. A call evaluates the function and the argument (eager), then evaluates the body in \code{env} extended with \code{x=v2}: it is the \code{letC} clause with the body taken from the function value. The four \code{let} programs of \Cref{sec:envcheck} still give 37, 11, 12, 20, now as \code{numV}s, and simple functions work:
+A call evaluates the function and the argument (eager), then evaluates the body in \code{env} extended with \code{x=v2}. It is the \code{letC} clause with the name and the body taken from the function value. Adding a function or calling a number fails inside an accessor (\code{numV-n}, \code{lambdaV-x}), not with a custom message.
+
+The four \code{let} programs of 5a still give 37, 11, 12, 20, now as \code{numV}s, and simple functions work:
 \begin{lstlisting}[style=repl]
 > (eval (parse '((lambda x (+ 2 x)) 1)))
 (numV 3)
 > (eval (parse '(let x 2 (let addx (lambda y (+ y x)) (addx 3)))))
 (numV 5)
 \end{lstlisting}
-``But now\ldots'' \code{env} in the \code{appC} clause is the environment of the \emph{call}. If the caller has rebound a name that the body uses freely, the body sees the caller's binding:
-\begin{lstlisting}[style=repl]
+
+\subsubsection{Where it goes wrong} ``But now\ldots'', says the lecture code, and rebinds \code{x} between the definition and the call:
+\begin{lstlisting}
 (let x 2
   (let addx (lambda y (+ y x))
     (let x 5
-      (addx 3))))
-  env at the call:   [x=5, addx=(lambdaV y (+ y x)), x=2]
-  body (+ y x) in    [y=3, x=5, addx=..., x=2]
-    y ---> 3,  x ---> 5   (the caller's x)
----> 8
+      (addx 3))))             ; expected (lexical scope): 5
 \end{lstlisting}
-Lexically, the \code{x} in \code{addx}'s body is the \code{x=2} around the \code{lambda}, so the answer should be 5 (\Cref{fig:addx}). ``Oops, we have the same problem of dynamic scope!'' And for the same reason as \code{eval-env1}: the function body is stored code, and it is run in the environment where it is used.
+The \code{x} in \code{addx}'s body is, in the program text, the \code{x=2} around the \code{lambda}, so the answer should be $3 + 2 = 5$. In the trace, \code{addx=}$\lambda$ stands for \code{addx=(lambdaV y (+ y x))}:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.28\linewidth}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+step & evaluating & env & what happens \\
+\midrule
+1 & \code{(let x 2 ...)} & \code{[]} & push \code{x=2} \\
+2 & \code{(let addx (lambda ...) ...)} & \code{[x=2]} & the \code{lambda} gives \code{(lambdaV y (+ y x))}; push \code{addx=}$\lambda$ \\
+3 & \code{(let x 5 ...)} & \code{[addx=}$\lambda$\code{, x=2]} & push \code{x=5} \\
+4 & \code{(addx 3)} & \code{[x=5, addx=}$\lambda$\code{, x=2]} & body env = \emph{this} env plus \code{y=3} \\
+5 & \code{(+ y x)} & \code{[y=3, x=5, addx=}$\lambda$\code{, x=2]} & \code{y} is 3; \code{x} finds the caller's \code{x=5} \\
+6 & result & & \textcolor{sigc}{$3+5 = 8$} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+``Oops, we have the same problem of dynamic scope!'' The reason is the one of 5b: the function body is stored code, and step~4 runs it in the environment where it is \emph{used} (the call) instead of where it was \emph{written} (the \code{lambda}). \Cref{fig:addx} shows the two arrows.
 
 \begin{figure}[htbp]
 \centering
@@ -69,44 +85,60 @@ Lexically, the \code{x} in \code{addx}'s body is the \code{x=2} around the \code
 \label{fig:addx}
 \end{figure}
 
-This is also the eager-capture bug of \Cref{sec:eagerapp} in a new form. In \Cref{sec:eagerapp}, \code{(let f (lambda x (+ x y)) (let y 6 (f 1)))} gave 7 under capturing substitution, because the free \code{y} of \code{f} met the \code{y=6} at the call. The \code{eval} of 5d gives 7 for it too. Capture in a substitution interpreter and dynamic scope in an environment interpreter are the same mistake.
+\subsubsection{The same bug as eager capture} Week~4 met this program with capturing substitution:
+\begin{lstlisting}
+(let f (lambda x (+ x y))
+  (let y 6
+    (f 1)))                   ; expected: unbound variable y
+\end{lstlisting}
+The \code{y} in \code{f}'s body is free. Capturing substitution put \code{f}'s \code{lambda} under \code{(let y 6 ...)}, where its \code{y} was captured, and gave 7. Version~5d also gives 7: the body \code{(+ x y)} runs in the caller's environment \code{[x=1, y=6, f=}$\lambda$\code{]} and finds \code{y=6}. Capture in a substitution interpreter and dynamic scope in an environment interpreter are the same mistake.
 
 \subsection{Attempt 2: Closures}
 
-The fix is the one of \Cref{sec:dynscope}: save the environment where the code was written, here where the \code{lambda} was evaluated, together with the code.
+\emph{Idea.} The fix of 5c: save the environment where the code was written, here where the \code{lambda} was evaluated, together with the code.
 
 \begin{definition}[Closure]
-A \emph{closure} is a function value consisting of the parameter, the body, and the environment in which the \code{lambda} expression was evaluated. Calling it evaluates the body in that saved environment, extended with the parameter.
+A \emph{closure} is a function value made of three parts: the parameter, the body, and the environment in which the \code{lambda} expression was evaluated. Calling it evaluates the body in that saved environment, extended with the parameter.
 \end{definition}
-Version 5e replaces \code{lambdaV} by \code{closV} and changes two clauses of \code{eval-env}; everything else is 5d unchanged:
+Compared with 5d (\code{lecture5e.rkt}): \code{lambdaV} is replaced by \code{closV}, which has an extra \code{env} field, and the \code{lambdaC} and \code{appC} clauses change. Everything else is 5d unchanged.
 \begin{lstlisting}
 (define-type Value
   [numV (n : number)]
-  [closV (env : Env) (x : symbol) (e : Expr)])
+  [closV (env : Env) (x : symbol) (e : Expr)])          ;; CHANGED: + env
 
-    [lambdaC (x e) (closV env x e)]
+    [lambdaC (x e) (closV env x e)]                       ;; CHANGED
     ...
     [appC (e1 e2)
           (let [(v1 (eval-env env e1))
                 (v2 (eval-env env e2))]
             ; run the body in the closure's saved env, not the current one
-            (eval-env (extend-env (bind (closV-x v1) v2) (closV-env v1)) (closV-e v1)))]
+            (eval-env (extend-env (bind (closV-x v1) v2) (closV-env v1)) ;; CHANGED
+                      (closV-e v1)))]
 \end{lstlisting}
-\code{lambdaC} captures the current \code{env} in the closure. \code{appC} extends \code{(closV-env v1)}, the saved environment, instead of \code{env}, the caller's. \tyname{Value} and \tyname{Env} now refer to each other, as \tyname{Binding} and \tyname{Env} did in 5c. (\code{val->expr} is gone: nothing is substituted any more, so values never have to turn back into expressions.)
+\code{lambdaC} saves the current \code{env} in the closure. \code{appC} extends \code{(closV-env v1)}, the saved environment, instead of \code{env}, the caller's. \tyname{Value} and \tyname{Env} now refer to each other, as \tyname{Binding} and \tyname{Env} did in 5c.
 
-Here is the \code{addx} example again, with the inner \code{x} changed to 6 (dynamic scope would give 9):
-\begin{lstlisting}[style=repl]
+\subsubsection{Walkthrough} The \code{lecture5e.rkt} version of the \code{addx} program binds the inner \code{x} to 6 (dynamic scope would give $3+6 = 9$):
+\begin{lstlisting}
 (let x 2
   (let addx (lambda y (+ y x))
     (let x 6
-      (addx 3))))
-  evaluating the lambda in [x=2]  ---> addx = (closV [x=2] y (+ y x))
-  env at the call:   [x=6, addx, x=2]          (not used for the body)
-  body (+ y x) in    [y=3, x=2]                (the closure's env + y=3)
-    y ---> 3,  x ---> 2
----> 5
+      (addx 3))))             ; expected: 5
 \end{lstlisting}
-``It gives 5, as we'd expect with lexical scope.'' The closure carries its own environment, shown in \Cref{fig:closure}. Whatever the caller binds, the body sees only the bindings that were in scope where the \code{lambda} was written, plus its parameter. The example \code{(let f (lambda x (+ x y)) (let y 6 (f 1)))} is now \code{No binding found}, as it should be.
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}p{0.28\linewidth}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+step & evaluating & env & what happens \\
+\midrule
+1 & \code{(let x 2 ...)} & \code{[]} & push \code{x=2} \\
+2 & \code{(lambda y (+ y x))} & \code{[x=2]} & gives \code{(closV [x=2] y (+ y x))}; push it as \code{addx} \\
+3 & \code{(let x 6 ...)} & \code{[addx, x=2]} & push \code{x=6} \\
+4 & \code{(addx 3)} & \code{[x=6, addx, x=2]} & body env = the \emph{closure's} \code{[x=2]} plus \code{y=3} \\
+5 & \code{(+ y x)} & \code{[y=3, x=2]} & \code{y} is 3; \code{x} is 2 \\
+6 & result & & $3+2 = 5$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+``It gives 5, as we'd expect with lexical scope.'' The caller's environment in step~4 is used only to evaluate \code{addx} and \code{3}; the body never sees it (\Cref{fig:closure}). The eager-capture program \code{(let f (lambda x (+ x y)) (let y 6 (f 1)))} now fails with \code{lookup: No binding found}, as it should: \code{f}'s closure saved the empty environment, and \code{y} is not in it.
 
 \begin{figure}[htbp]
 \centering
@@ -136,8 +168,12 @@ Here is the \code{addx} example again, with the inner \code{x} changed to 6 (dyn
 \end{figure}
 
 \begin{keypoint}[Closures]
-A function value must remember the environment in which it was created. This is not an optimization or a detail of this interpreter: it is the definition of lexical scope for first-class functions, and it is why \code{make-adder} in \Cref{sec:hof} returns a function that still knows its \code{x} after \code{make-adder} has returned.
+A function value must remember the environment in which it was created. This is not an optimization or a detail of this interpreter: it is what lexical scope means for first-class functions. It is also why Racket's \code{make-adder} of week~2, \code{(define (make-adder x) (lambda (y) (+ x y)))}, returns a function that still knows its \code{x} after \code{make-adder} has returned.
 \end{keypoint}
+
+\begin{codenote}
+\code{lecture5d.rkt} still defines \code{val->expr} but never calls it; \code{lecture5e.rkt} drops it, since nothing is substituted any more and values never have to turn back into expressions. The \code{addx} program binds the inner \code{x} to 5 in \code{lecture5d.rkt} and to 6 in \code{lecture5e.rkt} and in Recitation~5. The eager-capture program and its results (7 for 5d, an error for 5e) are tests in the student's \code{lec5.rkt}.
+\end{codenote}
 
 \subsection{The Five Versions Side by Side}
 
@@ -155,21 +191,21 @@ version & what is added & what a binding stores & scope \\
 \bottomrule
 \end{tabular}
 \end{center}
-The two red rows fail for the same reason and are fixed the same way: some code is run in the environment where it is used instead of the environment where it was written. On the programs of this chapter:
+The two red rows fail for the same reason and are fixed the same way: some stored code (a \code{let}'s \code{e1}, a function body) is run in the environment where it is used, instead of the environment where it was written. On the programs of this chapter:
 \begin{center}
 \footnotesize
 \begin{tabular}{@{}lccccc@{}}
 \toprule
 & substitution & \code{eval1} & \code{eval2} & \code{eval} & \code{eval} \\
-& (\Cref{sec:eagerapp}) & (5b) & (5c) & (5d) & (5e) \\
+& (eager) & (5b) & (5c) & (5d) & (5e) \\
 \midrule
 \code{(let x 5 (let x 6 (+ x x)))} & 12 & 12 & 12 & 12 & 12 \\
 \code{(let x 1 (let y x (let x 2 (+ y y))))} & 2 & \textcolor{sigc}{4} & 2 & 2 & 2 \\
 \code{(let x y (let y 2 (+ x x)))} & error & \textcolor{sigc}{4} & error & error & error \\
 \code{(let x (+ y y) 10)} & error & 10 & 10 & error & error \\
-\code{addx} example & 5 & --- & --- & \textcolor{sigc}{8} & 5 \\
+\code{addx} program, inner \code{(let x 5 ...)} & 5 & --- & --- & \textcolor{sigc}{8} & 5 \\
 \code{(let f (lambda x (+ x y)) (let y 6 (f 1)))} & error & --- & --- & \textcolor{sigc}{7} & error \\
 \bottomrule
 \end{tabular}
 \end{center}
-The substitution column is the capture-avoiding eager interpreter \code{eval-eager-v3} (\Cref{sec:eagerapp}). Red entries disagree with it for scope reasons; ``---'' means the version has no \code{lambda}. The row \code{(let x (+ y y) 10)} is not a scope difference but the eager/lazy one of \Cref{sec:lazy}: lazy interpreters never evaluate an unused \code{e1}.
+The substitution column is the capture-avoiding eager interpreter of week~4. Red entries disagree with it for scope reasons; ``---'' means the version has no \code{lambda}. The row \code{(let x (+ y y) 10)} is not a scope difference but the eager/lazy one: a lazy \code{let} never evaluates an unused \code{e1}.

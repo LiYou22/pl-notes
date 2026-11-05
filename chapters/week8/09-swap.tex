@@ -1,11 +1,13 @@
 \section{\texttt{swap}: A Macro That Mutates Variables}
 \label{sec:swap}
 
-The last example needs to change the caller's variables:
+\emph{Problem.} We want \code{(swap x y)} to exchange the values of the caller's two variables. The lecture tries three versions: a function, a function on boxes, and a macro.
+
+\emph{Example.}
 \begin{lstlisting}
-(define r 100)
+(define r 10)
 (define s 20)
-(swap r s)        ; afterwards r should be 20 and s 100
+(swap r s)        ; afterwards r should be 20 and s 10
 \end{lstlisting}
 
 \subsection{As a Function: It Does Nothing}
@@ -16,11 +18,25 @@ The last example needs to change the caller's variables:
     (set! y x)
     (set! x t)))
 \end{lstlisting}
-\code{(swap r s)} runs without error, but \code{r} and \code{s} keep their values. Racket passes the \emph{values} 100 and 20. The parameters \code{x} and \code{y} are new variables, with their own locations in the store in the sense of \Cref{ch:week6}, initialized with copies of those values. The two \code{set!}s update the parameters' locations; \code{r}'s and \code{s}'s locations are never touched.
+\code{(swap r s)} runs without error, but \code{r} and \code{s} keep their values. The call passes the \emph{values} 10 and 20. The parameters \code{x} and \code{y} are new variables, each with its own location in the store (in the sense of week~6, \Cref{sec:mutvars}, where every call gets a fresh location for its parameter), initialized with copies of those values:
+\begin{center}
+\begin{tabular}{@{}llllll@{}}
+\toprule
+step & \code{r} & \code{s} & \code{x} & \code{y} & \code{t} \\
+\midrule
+call \code{(swap r s)} & 10 & 20 & 10 & 20 & --- \\
+\code{(let ([t y]) \dots)} & 10 & 20 & 10 & 20 & 20 \\
+\code{(set! y x)} & 10 & 20 & 10 & 10 & 20 \\
+\code{(set! x t)} & 10 & 20 & 20 & 10 & 20 \\
+return & \textcolor{sigc}{10} & \textcolor{sigc}{20} & \multicolumn{3}{l}{(gone)} \\
+\bottomrule
+\end{tabular}
+\end{center}
+The \code{set!}s swap the parameters, which disappear when the call returns. The locations of \code{r} and \code{s} are never touched.
 
 \subsection{With Boxes: Pass the Locations}
 
-If the caller hands over boxes instead of numbers, the function can mutate what the boxes contain:
+\emph{Idea.} If the caller hands over boxes instead of numbers, the function can change what the boxes contain:
 \begin{lstlisting}
 (define (swap-box b1 b2)
   (let ([t (unbox b2)])
@@ -30,10 +46,24 @@ If the caller hands over boxes instead of numbers, the function can mutate what 
 (define r-box (box 10))
 (define s-box (box 20))
 \end{lstlisting}
-After \code{(swap-box r-box s-box)}, \code{(unbox r-box)} is 20 and \code{(unbox s-box)} is 10. The parameters are still copies, but copies of box values, and a box value is a location: \code{b1} and \code{r-box} refer to the same box. This works, but only for data that the caller has put in boxes beforehand.
+The parameters are still copies, but copies of box values, and a box value is a location: \code{b1} and \code{r-box} refer to the same box. On \code{(swap-box r-box s-box)} (not run in the lecture code):
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+step & \code{r-box} (= \code{b1}) holds & \code{s-box} (= \code{b2}) holds & \code{t} \\
+\midrule
+call & 10 & 20 & --- \\
+\code{(let ([t (unbox b2)]) \dots)} & 10 & 20 & 20 \\
+\code{(set-box! b2 (unbox b1))} & 10 & 10 & 20 \\
+\code{(set-box! b1 t)} & 20 & 10 & 20 \\
+\bottomrule
+\end{tabular}
+\end{center}
+This works, but only for data that the caller has put in boxes beforehand.
 
 \subsection{As a Macro: Rewrite the Caller's Code}
 
+\emph{Idea.} A macro does not receive values at all. It can paste \code{set!}s that name the caller's own variables into the caller's code. Compared with the function, the body is the same, but it is now a template:
 \begin{lstlisting}
 (define-syntax (swap stx)
   (syntax-case stx ()
@@ -42,18 +72,36 @@ After \code{(swap-box r-box s-box)}, \code{(unbox r-box)} is 20 and \code{(unbox
          (set! y x)
          (set! x t))]))
 \end{lstlisting}
-Now \code{(swap r s)} expands, at the place where it is used, into
+
+\subsubsection{Walkthrough} \code{(swap r s)} expands, at the place where it is used, into
 \begin{lstlisting}
 (let ([t s])
   (set! s r)
   (set! r t))
 \end{lstlisting}
-The \code{set!}s name \code{r} and \code{s} themselves, so they update the caller's variables. No values are passed: the macro inserts code that refers to the variables directly.
+and then runs:
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+step & \code{r} & \code{s} & \code{t} \\
+\midrule
+before & 10 & 20 & --- \\
+\code{(let ([t s]) \dots)} & 10 & 20 & 20 \\
+\code{(set! s r)} & 10 & 10 & 20 \\
+\code{(set! r t)} & 20 & 10 & 20 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The \code{set!}s name \code{r} and \code{s} themselves, so they update the caller's variables.
 
 \begin{keypoint}
-A function receives values, so it can mutate only what it can reach from those values (the contents of a box, the fields of a mutable struct). A macro receives the caller's code, so it can expand into \code{set!} on the caller's own variables. This is the closest Racket comes to call-by-reference.
+A function receives values, so it can change only what it can reach from those values, such as the contents of a box. A macro receives the caller's code, so it can expand into \code{set!} on the caller's own variables. This is the closest Racket comes to call-by-reference.
 \end{keypoint}
 
 \begin{remark}
-The template introduces \code{t}. If the user's variable is also named \code{t}, as in \code{(swap t s)}, a text macro would expand to \code{(let ([t s]) (set! s t) (set! t t))}, which swaps nothing. Racket's hygienic expander keeps the two \code{t}s apart (\Cref{sec:hygiene}), and the swap works. This is the \code{SWAP} example of Recitation~5 (\Cref{sec:rec5}).
+The template introduces \code{t}. If the user's variable is also named \code{t}, as in \code{(swap t s)}, pasting text would give \code{(let ([t s]) (set! s t) (set! t t))}. Every \code{t} there means the template's \code{t}, so \code{s} gets its own value back and the user's \code{t} is never touched. This is how the C macro \code{SWAP} of Recitation~5 (\Cref{sec:rec5}) broke on a variable named \code{temp}. Racket's hygienic expander keeps the two \code{t}s apart (\Cref{sec:hygiene}), and the swap works.
 \end{remark}
+
+\begin{codenote}
+In the posted \code{lecture08.rkt}, the function \code{swap} and the example are commented out (the function would clash with the macro of the same name), and the example's last line reads \code{(swap a b)}. The live-coded \code{lec8-macros.rkt} defines \code{r} as 100 instead of 10.
+\end{codenote}

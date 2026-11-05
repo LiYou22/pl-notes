@@ -3,16 +3,16 @@
 
 \subsection{The Plan}
 
-Every interpreter since \Cref{sec:letsubst} has had to answer one question: in
+Every interpreter since week~4 has had to answer one question. In
 \begin{lstlisting}
-(let x 5 (+ x x))
+(let x 5 (+ x x))                     ; expected: 10
 \end{lstlisting}
 when \code{eval} reaches the \code{x} in \code{(+ x x)}, where does the 5 come from? There are two answers (\Cref{fig:twoways}).
 \begin{itemize}
-  \item \textbf{Substitution} (\Cref{ch:week4}). Before evaluating the body, rewrite it: replace every \code{x} by the value. The body becomes \code{(+ 5 5)}, which contains no names at all, so evaluating it never has to ask about \code{x}.
+  \item \textbf{Substitution} (week~4). Before evaluating the body, rewrite it: replace every \code{x} by the value. The body becomes \code{(+ 5 5)}, which contains no names, so evaluating it never has to ask about \code{x}.
   \item \textbf{Environments} (this chapter). Leave the body exactly as written. Evaluate it together with a table, the \emph{environment}, that says \code{x = 5}. When evaluation reaches \code{x}, look it up in the table.
 \end{itemize}
-Both give 10. Version 5a goes back to the simplest language with names, numbers and eager \code{let}, and implements it the second way. The rest of the chapter is about making the second answer agree with the first in \emph{every} program, not just this one.
+Both give 10. Version~5a (\code{lecture5a.rkt}) goes back to the simplest language with names, numbers and eager \code{let}, and implements it the second way. The rest of the chapter is about making the second answer agree with the first in \emph{every} program, not just this one.
 
 \begin{figure}[htbp]
 \centering
@@ -37,7 +37,7 @@ Both give 10. Version 5a goes back to the simplest language with names, numbers 
 \label{fig:twoways}
 \end{figure}
 
-From here on the expression type is called \tyname{Expr} rather than \tyname{ArithE}; the variants are the same. Version 5a drops \code{lambdaC} and \code{appC} again, so its only values are numbers and \code{eval} returns a \code{number}:
+From here on the expression type is called \tyname{Expr} rather than \tyname{ArithE}; the variants are the same. Version~5a has no \code{lambdaC} or \code{appC}, so its only values are numbers and \code{eval} returns a \code{number}:
 \begin{lstlisting}
 (define-type Expr
   [numC (n : number)]
@@ -50,7 +50,7 @@ From here on the expression type is called \tyname{Expr} rather than \tyname{Ari
 \subsection{The Data Structure}
 
 \begin{definition}[Environment]
-An \emph{environment} is a mapping from names to values. Here it is a list of \emph{bindings}, newest first; looking a name up returns the value of the \emph{first} binding with that name.
+An \emph{environment} is a mapping from names to values. Here it is a list of \emph{bindings}, newest first. Looking a name up returns the value of the \emph{first} binding with that name.
 \end{definition}
 \begin{lstlisting}
 (define-type Binding
@@ -71,13 +71,14 @@ An \emph{environment} is a mapping from names to values. Here it is a list of \e
 Three small pieces of \code{plai-typed} appear here:
 \begin{itemize}
   \item \code{define-type-alias} gives a type a second name. \tyname{Env} \emph{is} \code{(listof Binding)}; writing \tyname{Env} only documents intent.
-  \item \rkt|(define extend-env cons)| names an existing function. Adding a binding is consing it onto the front: \rkt|(extend-env (bind 'x 5) env)|.
-  \item \code{lookup} is ordinary list recursion, the shape of \code{my-reverse} in \Cref{sec:lists}: an empty case (no binding, an error) and a \code{cons} case (check the first binding, else recur on the rest).
+  \item \rkt|(define extend-env cons)| gives an existing function a new name. Adding a binding is consing it onto the front: \rkt|(extend-env (bind 'x 5) env)|.
+  \item \code{lookup} is ordinary list recursion: an empty case (no binding, an error) and a \code{cons} case (check the first binding, else recur on the rest).
 \end{itemize}
+In traces we write an environment as \code{[x=6, x=5]}, newest first; in Racket it is the list \code{(list (bind 'x 6) (bind 'x 5))}.
 
 \subsection{The Interpreter}
 
-\code{eval-env} takes the environment as an extra argument, and \code{eval} starts it with the empty one:
+\code{eval-env} takes the environment as an extra argument, and \code{eval} starts it with the empty one. Only the \code{idC} and \code{letC} clauses do something new:
 \begin{lstlisting}
 (define (eval-env (env : Env) (e : Expr)) : number
   (type-case Expr e
@@ -92,42 +93,54 @@ Three small pieces of \code{plai-typed} appear here:
 (define (eval (e : Expr)) : number
   (eval-env empty-env e))
 \end{lstlisting}
-Compare it with \code{eval-eager} of \Cref{sec:letsubst} clause by clause:
+Compared with the eager substitution interpreter of week~4, clause by clause:
 \begin{center}
 \begin{tabular}{@{}p{0.12\linewidth}p{0.4\linewidth}p{0.4\linewidth}@{}}
 \toprule
 case & substitution & environment \\
 \midrule
 \code{letC} & evaluate \code{e1}, \emph{rewrite} \code{e2} with \code{subst}, evaluate the new tree & evaluate \code{e1}, \emph{extend the env} with \code{x=v1}, evaluate the unchanged \code{e2} \\
-\code{idC} & never reached for a bound name, so it is an error & \code{lookup} \\
+\code{idC} & reached only for an unbound name, so an error & \code{lookup} \\
 others & recurse & recurse, passing \code{env} along unchanged \\
 \bottomrule
 \end{tabular}
 \end{center}
-The \code{idC} row is the heart of the change. In the substitution interpreter, reaching a name means it was never bound. In \code{eval-env}, reaching a name is the normal case, and the table answers it.
+The \code{idC} row is the heart of the change. In the substitution interpreter, every bound name has been replaced before evaluation reaches it, so reaching a name means it was never bound. In \code{eval-env}, reaching a name is the normal case, and the table answers it.
 
 \subsection{Traces}
 
-Write the environment next to each step. \code{eval} starts with \code{[]}:
-\begin{lstlisting}[style=repl]
-(let x 5 (+ x x))                   env = []
-  evaluate 5                        ---> 5
-  evaluate (+ x x)                  env = [x=5]
-    x ---> 5,  x ---> 5
----> 10
-\end{lstlisting}
+\subsubsection{A single \code{let}} \code{eval} starts with the empty environment:
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+step & expression & env & value \\
+\midrule
+1 & \code{(let x 5 (+ x x))} & \code{[]} & \\
+2 & \code{5} (the \code{e1}) & \code{[]} & 5 \\
+3 & \code{(+ x x)} (the body) & \code{[x=5]} & \\
+4 & each \code{x}: \code{lookup} & \code{[x=5]} & 5 \\
+5 & \code{(+ x x)} & & 10 \\
+\bottomrule
+\end{tabular}
+\end{center}
 
-\paragraph{Shadowing comes for free.} The new binding goes on the front, and \code{lookup} returns the first match, so an inner binding hides an outer one of the same name (\Cref{fig:envstack}). When \code{(+ x x)} is evaluated, the environment is \code{'((bind x 6) (bind x 5))}:
-\begin{lstlisting}[style=repl]
-(let x 5 (let x 6 (+ x x)))         env = []
-  evaluate 5                        ---> 5
-  (let x 6 (+ x x))                 env = [x=5]
-    evaluate 6                      ---> 6
-    (+ x x)                         env = [x=6, x=5]
-      x ---> 6 (first match),  x ---> 6
----> 12
-\end{lstlisting}
-Substitution needed the \rkt|(equal? x y)| test in \code{subst-eager} to get this right (\Cref{sec:letsubst}); here there is no special case at all.
+\subsubsection{Shadowing comes for free} The new binding goes on the front, and \code{lookup} returns the first match, so an inner binding hides an outer one of the same name (\Cref{fig:envstack}):
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+step & expression & env & value \\
+\midrule
+1 & \code{(let x 5 (let x 6 (+ x x)))} & \code{[]} & \\
+2 & \code{5} & \code{[]} & 5 \\
+3 & \code{(let x 6 (+ x x))} & \code{[x=5]} & \\
+4 & \code{6} & \code{[x=5]} & 6 \\
+5 & \code{(+ x x)} & \code{[x=6, x=5]} & \\
+6 & each \code{x}: \code{lookup} stops at the first match & \code{[x=6, x=5]} & 6 \\
+7 & \code{(+ x x)} & & 12 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Substitution needed an explicit test for this: \code{subst} stops at an inner \code{let} that rebinds the same name. Here there is no special case at all.
 
 \begin{figure}[htbp]
 \centering
@@ -146,14 +159,22 @@ Substitution needed the \rkt|(equal? x y)| test in \code{subst-eager} to get thi
 \label{fig:envstack}
 \end{figure}
 
-\paragraph{Scope comes from passing the env down.} \code{eval-env} passes the extended environment only \emph{into} the body of the \code{let}; it never returns it. So a binding is visible exactly inside its own body. For example, \code{(+ (let x 5 (+ 3 x)) e2)}:
-\begin{lstlisting}[style=repl]
-(+ (let x 5 (+ 3 x)) x)             env = []
-  left:  (let x 5 (+ 3 x))          env = []
-           (+ 3 x)                  env = [x=5]   ---> 8
-  right: x                          env = []      ---> lookup: No binding found
+\subsubsection{Scope comes from passing the env down} \code{eval-env} passes the extended environment only \emph{into} the body of the \code{let}, and never returns it. So a binding is visible exactly inside its own body. For example (from the tests in \code{lec5.rkt}):
+\begin{lstlisting}
+(+ (let x 5 (+ 3 x)) x)       ; expected: lookup: No binding found
 \end{lstlisting}
-The \code{x=5} binding existed only during the left operand. When the right operand is evaluated, \code{plusC} uses its own \code{env}, which never contained \code{x}. This matches lexical scope: the second \code{x} is not inside the \code{let}.
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+step & expression & env & value \\
+\midrule
+1 & left operand \code{(let x 5 (+ 3 x))} & \code{[]} & \\
+2 & its body \code{(+ 3 x)} & \code{[x=5]} & 8 \\
+3 & right operand \code{x} & \code{[]} & \textcolor{sigc}{No binding found} \\
+\bottomrule
+\end{tabular}
+\end{center}
+The binding \code{x=5} existed only while the left operand was evaluated. \code{plusC} evaluates the right operand in its own \code{env}, which never contained \code{x}. This matches lexical scope: the second \code{x} is not inside the \code{let}.
 
 \subsection{A Default Environment}
 
@@ -170,12 +191,12 @@ Starting from a non-empty environment gives the language predefined names for fr
 - number
 314.159
 \end{lstlisting}
-A program may still shadow them: \code{(let pi 3 pi)} is 3. The substitution interpreter has no natural place for such names; it would have to wrap every program in \code{(let pi 3.14159 ...)}. Real languages work like \code{default-env}: Racket's \code{+}, \code{map}, and \code{first} are bindings in the initial environment.
+A program may still shadow them: \code{(let pi 3 pi)} is 3 (not in the lecture code). The substitution interpreter has no natural place for such names; it would have to wrap every program in \code{(let pi 3.14159 ...)}. Real languages work like \code{default-env}: Racket's \code{+}, \code{map}, and \code{first} are bindings in the initial environment.
 
 \subsection{Checking Against Substitution}
 \label{sec:envcheck}
 
-For comparison we keep the old substitution evaluator, the eager interpreter of \Cref{sec:letsubst} under new names:
+\emph{Problem.} How do we know \code{eval} is right? We already have an interpreter we trust: the eager substitution interpreter of week~4. \code{lecture5a.rkt} keeps it, for numbers only, as \code{eval-subst}:
 \begin{lstlisting}
 (define (eval-subst (e : Expr)) : number
   (type-case Expr e
@@ -187,7 +208,7 @@ For comparison we keep the old substitution evaluator, the eager interpreter of 
             (eval-subst (subst v1 x e2)))]
     [idC (x) (error 'eval-subst "unbound variable!")]))
 \end{lstlisting}
-where \code{subst} is \code{subst-eager}. Both interpreters are run on the same four programs:
+Here \code{subst} puts a number into the tree (week~4's \code{subst-eager}). Both interpreters run on the same four programs:
 \begin{center}
 \begin{tabular}{@{}lcc@{}}
 \toprule
@@ -200,8 +221,12 @@ program & \code{eval-subst} & \code{eval} \\
 \bottomrule
 \end{tabular}
 \end{center}
-The last program checks that \code{e1} is evaluated in the \emph{outer} environment: \code{(* x 2)} sees \code{x=5}, and only then is \code{x=10} pushed for the body.
+The last program checks that \code{e1} is evaluated in the \emph{outer} environment: \code{(* x 2)} runs in \code{[x=5]} and gives 10, and only then is \code{x=10} pushed for the body, which gives $10+10 = 20$.
 
 \begin{keypoint}[Environment vs.\ substitution, for \code{let}]
-For this language the two interpreters always agree: each binding in \code{env} is a substitution that has been \emph{postponed} until the name is actually reached. Instead of copying 5 into every \code{x} of the body up front, \code{eval-env} remembers \code{x=5} and fills it in on demand. Substitution is the reference: whenever a later environment interpreter disagrees with it, the environment interpreter has a scope bug. That is how we find both bugs of \Cref{sec:dynscope,sec:closures}.
+Each binding in the environment is a substitution that has been \emph{postponed} until the name is reached. Instead of copying 5 into every \code{x} of the body up front, \code{eval-env} remembers \code{x=5} and fills it in on demand. For this language the two interpreters agree. Substitution is the reference: when a later environment interpreter disagrees with it, the environment interpreter has a scope bug.
 \end{keypoint}
+
+\begin{codenote}
+These notes follow the professor's posted files \code{lecture5a.rkt} to \code{lecture5e.rkt}, with their identifiers (\code{eval-env1}, \code{eval2}, \code{lambdaV}, \ldots). The student's live copy \code{lec5.rkt} puts all versions in one file with one expression type, so it renames them: \code{eval-lazy-env1} and \code{eval-lazy-env2} for 5b and 5c, \code{eval-clos} for 5e, and its \tyname{Binding} holds a \tyname{Value} already in 5a. Some extra tests quoted in these notes, such as \code{(+ (let x 5 (+ 3 x)) x)}, come from \code{lec5.rkt}.
+\end{codenote}

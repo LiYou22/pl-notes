@@ -1,11 +1,15 @@
 \section{Types in plai-typed}
 \label{sec:types}
 
-\code{plai-typed} is installed with \code{raco pkg install plai-typed}, and a file starts with \code{\#lang plai-typed}. It looks like Racket, but a type checker reads the whole program first, and a program that fails the check does not run at all.
+In \code{\#lang racket}, nothing checks how values are used until the code runs. In week~2 (\Cref{sec:structs}, binary trees built with \code{(struct bt (label left right))}), \rkt|(bt 1 2 3)| was accepted even though 2 and 3 are not trees; the mistake surfaced only later, when some traversal tried to take the number 2 apart. \code{plai-typed} moves such errors to before the program runs. A file starts with \code{\#lang plai-typed} (the package is installed with \code{raco pkg install plai-typed}). The code looks like Racket, but a type checker reads the whole file first, and a file that fails the check does not run at all.
+
+\begin{definition}[Type, static checking]
+A \emph{type} describes a set of values, such as \code{number} or \code{string}. \emph{Static} checking means checking before the program runs; \emph{dynamic} checking means checking while it runs.
+\end{definition}
 
 \subsection{Every Value Has a Type}
 
-At the REPL, every answer comes with two lines: the type the checker worked out, starting with \code{-}, and then the value.
+At the REPL, every answer comes with two lines: first the type the checker worked out, on a line starting with \code{-}, and then the value.
 \begin{lstlisting}[style=repl]
 > 3
 - number
@@ -19,21 +23,28 @@ At the REPL, every answer comes with two lines: the type the checker worked out,
 > (+ 3 "hello")
 typecheck failed: number vs. string
 \end{lstlisting}
-This is the idea of static typing in miniature: the type is known \emph{before} the value is computed. The checker does not run \rkt|(+ 3 4)| to find out it is a number; it knows because \code{+} takes numbers and returns a number.
+The type is known \emph{before} the value is computed. The checker does not run \rkt|(+ 3 4)| to find out that it is a number; it knows because \code{+} takes numbers and returns a number. For the same reason, \rkt|(+ 3 "hello")| is rejected without being run.
 
 \subsection{Type Inference and Annotations}
 
-No types need to be written. Here the checker sees \rkt|(+ 3 x)|, concludes that \code{x} must be a number, and that the result is one too:
+\emph{Problem.} Do we have to write a type on every function?
+
+No. Here the checker sees \rkt|(+ 3 x)|, concludes that \code{x} must be a number, and that the result is a number too:
 \begin{lstlisting}
 (define (add3 x)
   (+ 3 x))
+\end{lstlisting}
+\begin{lstlisting}[style=repl]
+> (add3 4)
+- number
+7
 \end{lstlisting}
 
 \begin{definition}[Type inference]
 \emph{Type inference} is the checker working out the types that the programmer did not write down.
 \end{definition}
 
-Types can also be written, as many or as few as we like. An argument becomes \rkt|(x : number)|, and the return type goes after the argument list. Whatever is left out is inferred:
+Types can also be written, as many or as few as we like. An argument is annotated as \rkt|(x : number)|, and the return type goes after the argument list. Whatever is left out is inferred:
 \begin{lstlisting}
 (define (add3-v2 (x : number))            ; return type inferred
   (+ 3 x))
@@ -43,18 +54,18 @@ Types can also be written, as many or as few as we like. An argument becomes \rk
 \end{lstlisting}
 
 \begin{pitfall}[Spaces around the colon]
-\code{(x: number)} is read as one identifier named \code{x:}, followed by \code{number}, and is rejected with \code{expected either <id> or `[<id> : <type>]'}. Write \code{(x : number)}.
+The spaces around \code{:} are required. \code{(x: number)} is read as an identifier named \code{x:} followed by \code{number}, and the definition is rejected. Write \code{(x : number)}.
 \end{pitfall}
 
-An annotation is a claim the checker verifies, not a hint it trusts. This one is wrong, since \rkt|(+ 3 x)| is a number, so the definition is rejected:
+An annotation is a claim that the checker verifies. A wrong one is rejected. Here \rkt|(+ 3 x)| is a number, so the claimed return type \code{string} fails:
 \begin{lstlisting}
 (define (add3-v4 (x : number)) : string
   (+ 3 x))
 ;; typecheck failed: number vs. string
 \end{lstlisting}
-Either way the program is checked before it runs: a call like \rkt|(add3-v3 "hello")| never gets the chance to fail at run time, because the whole file is rejected.
+The check happens before the program runs, so a call like \rkt|(add3-v3 "hello")| never gets the chance to fail at run time: the whole file is rejected.
 
-If the checker can infer the types, why write them? There are two reasons:
+If the checker can infer the types, why write them? The lecture gave two reasons:
 \begin{itemize}
   \item \textbf{Documentation.} The reader sees what the function takes and returns without reading its body.
   \item \textbf{Mental model.} Writing the type first makes you decide what the function is supposed to do before you write how it does it.
@@ -63,12 +74,12 @@ If the checker can infer the types, why write them? There are two reasons:
 \subsection{Function Types}
 \label{sec:fntypes}
 
-Functions are values, so they have types. Read the arrow as ``takes \ldots{} and returns \ldots'':
+Functions are values, so they have types too. A function type is written with an arrow; read it as ``takes \ldots{} and returns \ldots'':
 \begin{lstlisting}[style=repl]
 > add3
 - (number -> number)
 \end{lstlisting}
-With two arguments, both go to the left of the arrow. Annotations can be mixed: in \code{myadd-v2}, \code{y} is unannotated but added to a number, so it is inferred to be one, and the two functions have the same type.
+With two arguments, both go to the left of the arrow. Annotations can be mixed: in \code{myadd-v2}, \code{y} is unannotated, but it is added to a number, so it is inferred to be a number. The two functions have the same type.
 \begin{lstlisting}
 (define (myadd x y)
   (+ x y))
@@ -82,7 +93,7 @@ With two arguments, both go to the left of the arrow. Annotations can be mixed: 
 - (number number -> number)
 \end{lstlisting}
 
-A function that returns a function, \code{make-adder} from \Cref{sec:hof}, now has a type that says so:
+A function can return a function, as \code{make-adder} did in week~2 (\Cref{sec:hof}): \rkt|(make-adder 2)| returned a function that adds 2. The typed version is \code{myadd-v3}, and its type says that it returns a function:
 \begin{lstlisting}
 (define (myadd-v3 (x : number))
   (lambda (y) (+ x y)))
@@ -96,11 +107,15 @@ A function that returns a function, \code{make-adder} from \Cref{sec:hof}, now h
 - number
 7
 \end{lstlisting}
-Compare the two types. \code{myadd} takes two numbers at once. \code{myadd-v3} takes \emph{one} number and returns a function that waits for the second, so \rkt|(myadd-v3 2)| is not a number yet but a function.
+Compare the two types:
+\begin{itemize}
+  \item \code{myadd} has type \code{(number number -> number)}: it takes two numbers at once.
+  \item \code{myadd-v3} has type \code{(number -> (number -> number))}: it takes \emph{one} number and returns a function that waits for the second. So \rkt|(myadd-v3 2)| is a function, not a number.
+\end{itemize}
 
 \subsection{Lists Are Homogeneous}
 
-A list type says what its elements are, and every element must have that type:
+A list type says what its elements are, written \code{(listof }$T$\code{)}, and every element must have type $T$. A list whose elements all have one type is called \emph{homogeneous}.
 \begin{lstlisting}[style=repl]
 > (list 1 2 3 4)
 - (listof number)
@@ -113,11 +128,15 @@ typecheck failed: number vs. string
 > (cons 3 4)
 typecheck failed: (listof number) vs. number
 \end{lstlisting}
-Plain Racket accepts both of the last two. In \code{plai-typed} the second argument of \code{cons} must be a list, so bare pairs (\Cref{sec:lists}) are impossible. In exchange, list operations have precise types: the checker knows \rkt|(first (list 1 2 3 4))| is a \code{number} and \rkt|(rest (list 1 2 3 4))| a \code{(listof number)}, and likewise for \code{second} and \code{third}, without running anything.
+Plain Racket accepts both of the last two: \rkt|(cons 3 4)| there is the pair \code{'(3 . 4)}. In \code{plai-typed} the second argument of \code{cons} must be a list, so such pairs cannot be built with \code{cons}.
+
+In exchange, list operations have precise types. Without running anything, the checker knows that \rkt|(first (list 1 2 3 4))| is a \code{number}, and so are \code{second} and \code{third} of that list, and that \rkt|(rest (list 1 2 3 4))| is a \code{(listof number)}.
 
 \subsection{Pairs}
 
-When two values of different types belong together, use a \emph{pair} (a tuple). Its type is written with \code{*}:
+\emph{Problem.} A list cannot hold a number and a string together. How do we keep two values of different types together?
+
+Use a \emph{pair} (a tuple of two values). Its type is written with \code{*}, one type for each slot:
 \begin{lstlisting}[style=repl]
 > (pair 1 "hello")
 - (number * string)
@@ -131,11 +150,11 @@ When two values of different types belong together, use a \emph{pair} (a tuple).
 > (car (pair 1 2))
 car: unbound identifier
 \end{lstlisting}
-A list has any length but one element type; a pair has exactly two slots, each with its own type. A pair is not a cons cell, and \code{plai-typed} provides no \code{car} or \code{cdr} at all: use \code{fst}/\code{snd} for pairs and \code{first}/\code{rest} for lists.
+A list has any length but one element type. A pair has exactly two slots, and each slot has its own type. A pair is a separate kind of value from a list: \code{plai-typed} provides no \code{car} or \code{cdr} at all. Use \code{fst}/\code{snd} for pairs and \code{first}/\code{rest} for lists.
 
 \subsection{Polymorphic Types}
 
-Asking for the type of \code{first} shows something new:
+Asking for the type of \code{first} shows something new, a type with a quote in it:
 \begin{lstlisting}[style=repl]
 > first
 - ((listof 'a) -> 'a)
@@ -145,21 +164,43 @@ Asking for the type of \code{first} shows something new:
 - ('a (listof 'a) -> (listof 'a))
 > fst
 - (('a * 'b) -> 'a)
+> snd
+- (('a * 'b) -> 'b)
 > map
 - (('a -> 'b) (listof 'a) -> (listof 'b))
 \end{lstlisting}
+In \code{((listof 'a) -> 'a)}, the \code{'a} can be replaced by any type, as long as both occurrences are replaced by the same one:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+call & \code{'a} stands for & type of the result \\
+\midrule
+\rkt|(first (list 1 2 3 4))| & \code{number} & \code{number} \\
+\rkt|(first (list "a" "b"))| & \code{string} & \code{string} \\
+\bottomrule
+\end{tabular}
+\end{center}
+(The string row is not in the lecture code.) So \code{first} can never take a list of numbers to a string.
 
 \begin{definition}[Type variable, parametric polymorphism]
-\code{'a} (read ``alpha'') is a \emph{type variable}: any type may stand in its place, but every \code{'a} in one type must stand for the \emph{same} type. A single definition that works uniformly at every type in this way is \emph{parametrically polymorphic}; other languages call it generics.
+\code{'a} (read ``alpha'') is a \emph{type variable}: any type may stand in its place, but every \code{'a} in one type must stand for the \emph{same} type. A single definition that works the same way at every type is \emph{parametrically polymorphic}; other languages call this generics.
 \end{definition}
 
-So \code{first} takes a \code{(listof number)} to a \code{number} and a \code{(listof string)} to a \code{string}, but can never take a list of numbers to a string. Different letters allow different types: \code{fst} takes a pair of an \code{'a} and a \code{'b} and returns the \code{'a}. And the type of \code{map} alone says most of what \code{map} does: given a function from \code{'a} to \code{'b} and a list of \code{'a}, it produces a list of \code{'b}.
+Different letters may stand for different types: \code{fst} takes a pair of an \code{'a} and a \code{'b} and returns the \code{'a}. The type of \code{map} alone says most of what \code{map} does: given a function from \code{'a} to \code{'b} and a list of \code{'a}, it produces a list of \code{'b}.
 
 \subsection{Why Insist on Homogeneous Lists?}
 
-Suppose \rkt|(list 1 "hello")| were allowed; call it \code{l}. What is the type of \rkt|(first l)|? It depends on which element happens to come first, and the checker cannot know that before the program runs. Then
+Suppose \code{plai-typed} allowed \rkt|(define l (list 1 "hello"))|. What would the type of \rkt|(first l)| be? It depends on which element happens to come first, and the checker cannot know that before the program runs. Two things would go wrong:
 \begin{itemize}
-  \item every use of \code{first} would need a check at run time, which is exactly what a type checker is supposed to spare us, and
-  \item \rkt|(map f l)| is only safe if \code{f} accepts \emph{both} numbers and strings, which \code{('a -> 'b)} cannot express.
+  \item Every use of \code{first} would need a check at run time, which is exactly the work a type checker is supposed to save.
+  \item \rkt|(map f l)| would be safe only if \code{f} accepts \emph{both} numbers and strings, and the type \code{('a -> 'b)} cannot say that.
 \end{itemize}
-One could design a type that lists every position, something like \code{(listof number string number)} for \rkt|(list 1 "hello" 2)|, but then every list function (\code{map}, \code{filter}, the folds) would need a far more complicated type. The simpler fix keeps lists homogeneous and instead makes \emph{one} type that covers all the kinds of things to be mixed. That is what \code{define-type} is for.
+One could invent a type that lists every position, such as \code{(listof number string number)} for \rkt|(list 1 "hello" 2)|. Then every list function (\code{map}, \code{filter}, the folds) would need a far more complicated type.
+
+\begin{keypoint}[One type for many kinds]
+Lists stay homogeneous. To put different kinds of things in one list, first define \emph{one} type that covers all the kinds, then use a list of that type. That is what \code{define-type} (next section) is for.
+\end{keypoint}
+
+\begin{codenote}
+The posted file \code{lecture3a.rkt} (saved locally as \code{lec3a.rkt}) contains only the expressions; the REPL answers shown in this section (types, values, error messages) are the ones recorded in the student's live copy \code{lec3.rkt}. Error messages are shortened to their first line.
+\end{codenote}

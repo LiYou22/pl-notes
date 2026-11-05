@@ -1,9 +1,19 @@
 \section{S-Expressions and the Calculator}
 \label{sec:calc}
 
+The goal of this section is a first interpreter, for a calculator language with numbers, \code{+}, and \code{*}:
+\begin{lstlisting}[style=repl]
+'(+ 2 3)                     ===> 5
+'(* 3 4)                     ===> 12
+'(* (+ 2 3) (* 5 (+ 6 7)))   ===> 325
+\end{lstlisting}
+Two questions come first. How do we hand a program to Racket as data, without Racket running it? And what shape should a program have inside the interpreter? Quote and s-expressions answer the first; abstract syntax answers the second.
+
 \subsection{Quote and Symbols}
 
-The apostrophe \code{'}, read ``quote'', means ``do not evaluate this; keep it as data''. Without it, \code{x} is a variable to look up. With it, \code{'x} is the name itself, a \emph{symbol}:
+\emph{Problem.} If we type \rkt|(+ 2 3)|, Racket computes 5. The interpreter needs the program itself, not its value.
+
+\emph{Idea.} The apostrophe \code{'}, read ``quote'', means ``do not evaluate this; keep it as data''. Without it, \code{x} is a variable to look up. With it, \code{'x} is the name itself, a value called a \emph{symbol}:
 \begin{lstlisting}[style=repl]
 > x
 x: free variable while typechecking in: x
@@ -11,7 +21,7 @@ x: free variable while typechecking in: x
 - symbol
 'x
 \end{lstlisting}
-Quoting a parenthesized expression keeps the whole thing as data, without doing the addition:
+Quoting a parenthesized expression keeps the whole thing as data. Here the inner addition is not performed:
 \begin{lstlisting}[style=repl]
 > '(1 (+ 2 3) 4)
 - s-expression
@@ -20,7 +30,9 @@ Quoting a parenthesized expression keeps the whole thing as data, without doing 
 
 \subsection{S-Expressions}
 
-Look at what \code{'(+ 2 3)} contains: a symbol and two numbers. That is exactly the kind of mixed list that \Cref{sec:types} ruled out. So \code{plai-typed} gives all quoted data one type, \tyname{s-expression}, and provides functions to ask what a piece is and to convert it back out:
+\emph{Problem.} \code{'(+ 2 3)} contains a symbol and two numbers. That is a mixed list, which homogeneous lists (\Cref{sec:types}, where every element of a list must have one type) rule out. So what is its type?
+
+\emph{Idea.} \code{plai-typed} gives all quoted data one type, \tyname{s-expression}. For the calculator, a value of this type is a number, a symbol, or a list of s-expressions. To work with one, we ask what kind it is and convert it back to an ordinary value:
 \begin{lstlisting}[style=repl]
 > (s-exp->list '(+ 2 3))
 - (listof s-expression)
@@ -35,6 +47,7 @@ Look at what \code{'(+ 2 3)} contains: a symbol and two numbers. That is exactly
 - number
 2
 \end{lstlisting}
+Note the types. \code{s-exp->list} gives a \code{(listof s-expression)}, which is homogeneous. Its \code{first} is still an \tyname{s-expression}; only \code{s-exp->symbol} turns it into a \tyname{symbol}.
 
 \begin{keypoint}[Ask, then convert]
 Ask with \code{s-exp-number?}, \code{s-exp-symbol?}, or \code{s-exp-list?}, then convert with the matching \code{s-exp->number}, \code{s-exp->symbol}, or \code{s-exp->list}. A conversion fails at run time if the guess was wrong.
@@ -46,16 +59,12 @@ Ask with \code{s-exp-number?}, \code{s-exp-symbol?}, or \code{s-exp-list?}, then
 
 \subsection{Concrete and Abstract Syntax}
 
-The first interpreter is a calculator:
-\begin{lstlisting}[style=repl]
-'(+ 2 3)                     ===> 5
-'(* 3 4)                     ===> 12
-'(* (+ 2 3) (* 5 (+ 6 7)))   ===> 325
-\end{lstlisting}
-Following \cite[Chapters~2--3]{PLAI}, the work is split into separate steps (\Cref{fig:pipeline}):
+\emph{Problem.} An s-expression such as \code{'(+ 2 3)} is still close to text. An interpreter working on it directly would keep asking ``is this a list? is its head a symbol? is that symbol \code{+}?'' at every step.
+
+\emph{Idea.} Following \cite[Chapters~2--3]{PLAI}, split the work into separate steps (\Cref{fig:pipeline}):
 \begin{itemize}
-  \item \textbf{Concrete syntax} is what the programmer types, the text \code{(+ 2 3)}. Racket's \emph{reader} already turns text into an s-expression, so we get that step for free; quote is how we hand an s-expression over directly.
-  \item \textbf{Abstract syntax} is a tree that keeps only the meaning. \code{parse} turns an s-expression into this tree, rejecting anything that is not a valid program.
+  \item \textbf{Concrete syntax} is what the programmer types, the text \code{(+ 2 3)}. Racket's \emph{reader}, the part of Racket that turns text into data, already turns it into an s-expression, so we get that step for free. Quote is how we hand an s-expression over directly.
+  \item \textbf{Abstract syntax} is a tree that keeps only the structure that matters for meaning: which operation, and which operands. A \emph{parser} turns an s-expression into this tree, and rejects anything that is not a program of the language. Ours is called \code{parse}.
   \item The \textbf{interpreter} walks the tree and computes the answer. \cite{PLAI} calls it \code{interp}; here it is \code{eval}.
 \end{itemize}
 
@@ -82,6 +91,8 @@ Following \cite[Chapters~2--3]{PLAI}, the work is split into separate steps (\Cr
 
 \subsection{The Calculator}
 
+The code is the professor's \code{lecture3b.rkt}. It has three parts, in this order: the abstract syntax, the parser, and the interpreter.
+
 \subsubsection{Abstract syntax} One variant per kind of expression:
 \begin{lstlisting}
 (define-type ArithE
@@ -89,7 +100,7 @@ Following \cite[Chapters~2--3]{PLAI}, the work is split into separate steps (\Cr
   [plusC (e1 : ArithE) (e2 : ArithE)]
   [timesC (e1 : ArithE) (e2 : ArithE)])
 \end{lstlisting}
-The operands of \code{plusC} are \tyname{ArithE}, not \code{number}. That is what allows \code{'(* (+ 2 3) 4)}: the left operand of the multiplication is itself an addition, the same trick as \tyname{Tree} having subtrees (\Cref{fig:calcast}).
+The operands of \code{plusC} have type \tyname{ArithE}, not \code{number}. That is what allows \code{'(* (+ 2 3) 4)}, where the left operand of the multiplication is itself an addition. It is the same trick as \tyname{Tree} in \Cref{sec:definetype}, whose \code{node} variant has subtrees of type \tyname{Tree}. \Cref{fig:calcast} shows the tree for the largest example; the parentheses are gone, and the nesting is the tree.
 
 \begin{figure}[htbp]
 \centering
@@ -105,17 +116,7 @@ The operands of \code{plusC} are \tyname{ArithE}, not \code{number}. That is wha
 \label{fig:calcast}
 \end{figure}
 
-\subsubsection{The interpreter} One clause per variant:
-\begin{lstlisting}
-(define (eval (e : ArithE)) : number
-  (type-case ArithE e
-    [numC (n) n]
-    [plusC (e1 e2) (+ (eval e1) (eval e2))]
-    [timesC (e1 e2) (* (eval e1) (eval e2))]))
-\end{lstlisting}
-Three variants, three clauses, and a recursive call wherever the type mentions \tyname{ArithE}. \code{eval} never checks whether its input makes sense, and it does not have to: a value of type \tyname{ArithE} can only be built from the three constructors, so every tree it receives is well formed.
-
-\subsubsection{The parser} That guarantee has to come from somewhere, and it comes from \code{parse}. A minimal version:
+\subsubsection{The parser} \code{parse} takes an s-expression and returns an \tyname{ArithE}. It uses ``ask, then convert'' on each piece:
 \begin{lstlisting}
 (define (parse (s : s-expression)) : ArithE
   (cond
@@ -126,13 +127,64 @@ Three variants, three clauses, and a recursive call wherever the type mentions \
          [(+) (plusC (parse (second l)) (parse (third l)))]
          [(*) (timesC (parse (second l)) (parse (third l)))]))]))
 \end{lstlisting}
-A number becomes a \code{numC}. A list is dispatched on its first element with \code{case}, which compares a symbol against literal symbols, and each operand is parsed recursively. Putting the steps together, \rkt|(eval (parse '(* (+ 2 3) (* 5 (+ 6 7)))))| is 325.
+A number becomes a \code{numC}. A list is \emph{dispatched} on its first element, meaning the code chooses what to do by looking at it, using \code{case}. \code{case} compares a value against literal values: the clause \code{[(+) ...]} runs when the symbol is \code{+}. Each operand is then parsed recursively.
+
+\emph{Walkthrough.} \rkt|(parse '(+ 2 3))|. The list \code{l} has three s-expressions, \code{'+}, \code{2}, and \code{3}:
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+call & test that succeeds & what happens & result \\
+\midrule
+\rkt|(parse '(+ 2 3))| & \code{s-exp-list?} & head is \code{+}, so \code{case} picks \code{(+)} & \code{(plusC }$r_1$\code{ }$r_2$\code{)} \\
+\code{parse} on \code{2} & \code{s-exp-number?} & & $r_1$ = \code{(numC 2)} \\
+\code{parse} on \code{3} & \code{s-exp-number?} & & $r_2$ = \code{(numC 3)} \\
+\bottomrule
+\end{tabular}
+\end{center}
+The result is \code{(plusC (numC 2) (numC 3))}.
+
+\subsubsection{The interpreter} One clause per variant, and a recursive call wherever the type mentions \tyname{ArithE}:
+\begin{lstlisting}
+(define (eval (e : ArithE)) : number
+  (type-case ArithE e
+    [numC (n) n]
+    [plusC (e1 e2) (+ (eval e1) (eval e2))]
+    [timesC (e1 e2) (* (eval e1) (eval e2))]))
+\end{lstlisting}
+Our language's \code{+} is implemented by Racket's \code{+}, and its \code{*} by Racket's \code{*}.
+
+\emph{Walkthrough.} Take the tree of \Cref{fig:calcast}, the parse of \code{'(* (+ 2 3) (* 5 (+ 6 7)))}. Name its subtrees
+\begin{center}
+$A$ = \code{(plusC (numC 2) (numC 3))}, \quad $C$ = \code{(plusC (numC 6) (numC 7))}, \quad $B$ = \code{(timesC (numC 5) }$C$\code{)},
+\end{center}
+so the whole tree is \code{(timesC }$A$\code{ }$B$\code{)}. The recursion unfolds like this (a call on \code{(numC }$n$\code{)} just returns $n$):
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+call & clause & computes & value \\
+\midrule
+\code{(eval (timesC }$A$\code{ }$B$\code{))} & \code{timesC} & \code{(* (eval }$A$\code{) (eval }$B$\code{))} & waits \\
+\quad\code{(eval }$A$\code{)} & \code{plusC} & $2 + 3$ & 5 \\
+\quad\code{(eval }$B$\code{)} & \code{timesC} & \code{(* 5 (eval }$C$\code{))} & waits \\
+\qquad\code{(eval }$C$\code{)} & \code{plusC} & $6 + 7$ & 13 \\
+\quad\code{(eval }$B$\code{)} & & $5 \cdot 13$ & 65 \\
+\code{(eval (timesC }$A$\code{ }$B$\code{))} & & $5 \cdot 65$ & 325 \\
+\bottomrule
+\end{tabular}
+\end{center}
+So \rkt|(eval (parse '(* (+ 2 3) (* 5 (+ 6 7)))))| is 325.
+
+\code{eval} never checks whether its input makes sense, and it does not have to. A value of type \tyname{ArithE} can only be built from the three constructors, so every tree it receives is well formed. Rejecting bad programs is the parser's job.
+
+\begin{keypoint}[Parse, then evaluate]
+The parser deals with the messy input: it checks the shape of the s-expression and builds an \tyname{ArithE}. The interpreter deals only with \tyname{ArithE}, so it is one clause per variant with no error cases.
+\end{keypoint}
 
 \subsection{What Malformed Input Does}
 
-This parser is right on well-formed input, but on bad input it either crashes with a message about something else, or quietly builds a wrong tree:
+\emph{Problem.} The lecture's \code{parse} is right on well-formed input. On bad input it either crashes with a message about something else, or quietly builds a wrong tree:
 \begin{center}
-\begin{tabular}{@{}ll@{}}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
 \toprule
 input & result \\
 \midrule
@@ -140,9 +192,15 @@ input & result \\
 \code{(parse '(+ 1))} & \code{third: list contains too few elements} \\
 \code{(parse '(+ 1 2 3))} & \code{(plusC (numC 1) (numC 2))}: the 3 is silently dropped \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{center}
-The last one is the worst kind of bug: no error, just a program that means something other than what was written. A more careful parser checks the shape of each form and reports what was expected. This version is not from lecture, but every check in it addresses one row of the table:
+
+\begin{pitfall}[Silent wrong answers]
+The last row is the worst kind of bug. There is no error, just a tree that means something other than what was written: $1 + 2$ instead of a rejected program. The parser looks only at \code{second} and \code{third}, so anything after them is ignored.
+\end{pitfall}
+
+\begin{beyond}[A parser that checks shapes]
+This version is not from lecture. Each check in it handles one kind of bad input:
 \begin{lstlisting}
 (define (parse (s : s-expression)) : ArithE
   (cond
@@ -163,3 +221,12 @@ The last one is the worst kind of bug: no error, just a program that means somet
   \item The \code{else} of \code{case} rejects operators the language does not have, such as \code{-}.
   \item The final \code{else} rejects anything that is neither a number nor a list, such as a lone symbol.
 \end{itemize}
+\end{beyond}
+
+\subsection{Next: Names}
+
+The lecture ended by starting to add names to the calculator, with a new form \code{(let x e1 e2)}: compute \code{e1}, replace every \code{x} in \code{e2} by the result, then compute \code{e2}. For example, \code{(let x 5 (+ x x))} becomes \code{(+ 5 5)}, which is 10. \Cref{sec:letsubst}, the first section of week~4, develops this from the start: two new variants \code{idC} and \code{letC}, and a substitution function.
+
+\begin{codenote}
+The calculator here is the posted \code{lecture3b.rkt} (saved locally as \code{lec3b.rkt}), which has only \code{numC}, \code{plusC}, and \code{timesC} and no error checks in \code{parse}. The student's live copy \code{lec3.rkt} goes further: it records the malformed-input results in the table above, has its own error-checking \code{parse} (slightly different from the one in the box: it checks the length separately for each operator), and already contains the \code{let} extension. These notes follow \code{lecture3b.rkt} and present \code{let} in week~4.
+\end{codenote}

@@ -1,82 +1,146 @@
 \section{Cycles from Boxes}
 \label{sec:cycles}
 
-The \code{recV} solution needs a new kind of value and a special case in application. Racket's own \code{letrec} works differently: it builds the cycle directly, with mutation. This section shows the idea in plain \code{\#lang racket}.
+The \code{recV} solution (\Cref{sec:recproblem}, which binds a function's own name at every call) needs a new kind of value and a special case in application. A second way needs neither: it builds the cycle that recursion needs directly, with mutation. This section shows the idea in plain \code{\#lang racket}, following \code{lecture7c.rkt}. \Cref{sec:recboxes} then does the same inside our interpreter.
 
 \subsection{A Box That Contains Itself}
 
-The direct attempt at a value that refers to itself is
+\emph{Problem.} A value that refers to itself cannot be built with \code{let}:
 \begin{lstlisting}
 (let ([b b])
-  b)
+  b)                    ; b: unbound identifier
 \end{lstlisting}
-and it fails with \code{b: unbound identifier}, for the reason of \Cref{sec:recproblem}: the right-hand side is evaluated before \code{b} is bound. A box gets around this:
+The right-hand side \code{b} is evaluated before \code{let} binds \code{b}. This is the same reason why \code{(let fact (lambda n \ldots (fact \ldots)) \ldots)} failed in \Cref{sec:recproblem}.
+
+\emph{Idea.} Create the box first, holding a placeholder. Once the box exists, it can be put inside itself.
+
+\emph{Code.}
 \begin{lstlisting}
 (let ([b (box 'dummy)])
   (begin
     (set-box! b b)
     b))
 \end{lstlisting}
-The program first creates a box holding a placeholder, \code{'dummy}. It then replaces the contents with the box itself. The result is a cycle of length one: unboxing \code{b} gives \code{b} again, however many times we unbox. Racket prints it as
+\emph{Walkthrough.}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & expression & \code{b} holds \\
+\midrule
+1 & \code{(box 'dummy)}, named \code{b} & \code{'dummy}, the placeholder \\
+2 & \code{(set-box! b b)} & \code{b} itself \\
+3 & the result is \code{b} & \code{b} itself \\
+\bottomrule
+\end{tabular}
+\end{center}
+The result is a cycle of length one: unboxing \code{b} gives \code{b} again, however many times we unbox. Racket prints it as
 \begin{lstlisting}[style=repl]
 #0='#&#0#
 \end{lstlisting}
-Here \code{\#\&} marks a box, \code{\#0=} labels a value as number 0, and \code{\#0\#} refers back to that value. So the output reads ``a box whose contents are value 0'', which is the box itself.
+Here \code{\#\&} marks a box, \code{\#0=} labels the value that follows as 0, and \code{\#0\#} refers back to that labelled value. So the output reads ``value 0 is a box whose contents are value 0''.
 
 A cycle of length two works the same way:
 \begin{lstlisting}
 (let* ([b1 (box 'dummy)]
        [b2 (box b1)])
-  (set-box! b1 b2)
-  b1)
+  (begin
+    (set-box! b1 b2)
+    b1))
 \end{lstlisting}
-\code{b2} is built holding \code{b1}, which already exists. Then \code{b1} is changed to hold \code{b2}, which closes the cycle. Racket prints \code{\#0='\#\&\#\&\#0\#}, a box holding a box holding the first box. \code{let*} is needed because the initial value of \code{b2} refers to \code{b1}.
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+step & expression & \code{b1} holds & \code{b2} holds \\
+\midrule
+1 & \code{(box 'dummy)}, named \code{b1} & \code{'dummy} & --- \\
+2 & \code{(box b1)}, named \code{b2} & \code{'dummy} & \code{b1} \\
+3 & \code{(set-box! b1 b2)} & \code{b2} & \code{b1} \\
+\bottomrule
+\end{tabular}
+\end{center}
+After step~3, \code{b1} $\to$ \code{b2} $\to$ \code{b1}. Racket prints the result as \code{\#0='\#\&\#\&\#0\#}, a box holding a box holding the first box. The right-hand side of \code{b2} uses \code{b1}, so the form must be \code{let*}, which binds its names one after another, so that each right-hand side sees the names before it (\Cref{sec:scopestate}).
 
-\begin{remark}
-These examples only run in \code{\#lang racket}. In \code{plai-typed}, the body of a \code{let*} must be a single expression, so the second example is a syntax error without a \code{begin}. Worse, neither example can be typed: a box that contains itself would need the infinite type ``box of box of box of \dots''. The checker reports \code{(boxof symbol) vs.\ symbol} for the first one.
-\end{remark}
+\begin{beyond}[Why these examples need \code{\#lang racket}]
+Neither program can be given a type in \code{plai-typed}. A box that contains itself would need the infinite type ``box of box of box of \ldots'', so the type checker rejects it.
+\end{beyond}
 
 \subsection{Backpatching}
 
-Both examples follow the same three steps, and so does every cycle built this way:
+Both programs above build their cycle in the same way, which has a name.
+
+\begin{definition}[Backpatching]
+\emph{Backpatching} builds a cycle in three steps:
 \begin{enumerate}
   \item \emph{Placeholder}: create a box holding a dummy value.
   \item \emph{Build}: create the things that refer to the box. This is possible because the box already exists.
-  \item \emph{Patch}: use \code{set-box!} to put the real value into the box, which closes the cycle.
+  \item \emph{Patch}: use \code{set-box!} to put the real value into the box. This closes the cycle.
 \end{enumerate}
-This technique is called \emph{backpatching}. It is exactly what a recursive function needs. The function's environment must refer to the function. With backpatching, the environment refers to a box instead, and the box is filled with the function once the function exists.
+\end{definition}
+In the self-box program, the placeholder is \code{(box 'dummy)}, there is nothing to build, and the patch is \code{(set-box! b b)}. In the two-box program, the placeholder is \code{b1}, the build step creates \code{b2}, which refers to \code{b1}, and the patch is \code{(set-box! b1 b2)}.
+
+A recursive function needs exactly this kind of cycle: the function's environment must lead back to the function. With backpatching, the environment refers to a box, and the box is filled with the function once the function exists.
 
 \subsection{A Recursive Function in Racket}
 
+\emph{Problem.} \code{lecture7c.rkt} first tries factorial with \code{let} and leaves it commented out, because it fails with \code{fact: unbound identifier}:
 \begin{lstlisting}
-(let* ([fact (box 'dummy)]
-       [fact-fun (lambda (n)
-                   (if (equal? n 0)
-                       1
-                       (* n ((unbox fact) (+ n -1)))))])
+(let ([fact (lambda (n)
+              (if (equal? 0 n)
+                  1
+                  (* n (fact (- n 1)))))])
+  (fact 5))
+\end{lstlisting}
+\emph{Idea.} Use backpatching. The placeholder box is called \code{fact}; the function, \code{fact-fun}, calls whatever is in the box; then the box is patched with \code{fact-fun}.
+
+\emph{Code.}
+\begin{lstlisting}
+(let* ([fact (box 'dummy)]                              ; 1. placeholder
+       [fact-fun
+        (lambda (n)                                     ; 2. build
+          (if (equal? 0 n)
+              1
+              (* n ((unbox fact) (- n 1)))))])
   (begin
-    (set-box! fact fact-fun)
+    (set-box! fact fact-fun)                            ; 3. patch
     ((unbox fact) 5)))
 \end{lstlisting}
-The three steps are visible. \code{fact} is the placeholder box. \code{fact-fun} is a closure whose saved environment contains \code{fact}. \code{set-box!} puts the closure into the box. From then on, the body finds the box through \code{fact}, unboxes it, and gets \code{fact-fun} itself. The result is 120.
+\emph{Walkthrough.}
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright}X l@{}}
+\toprule
+step & what happens & \code{fact} holds \\
+\midrule
+1 & \code{fact} is a new box & \code{'dummy} \\
+2 & \code{fact-fun} is a closure whose saved environment contains the box \code{fact} & \code{'dummy} \\
+3 & \code{(set-box! fact fact-fun)} & \code{fact-fun} \\
+4 & \code{((unbox fact) 5)} calls \code{fact-fun} with \code{n = 5} & \code{fact-fun} \\
+5 & the body calls \code{((unbox fact) 4)}: the box now holds \code{fact-fun}, so this calls \code{fact-fun} again & \code{fact-fun} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Step~5 repeats down to \code{n = 0}, and the result is 120. The body never looks inside the box before step~3, because \code{fact-fun} is not called before then.
+
+The body writes \code{((unbox fact) (- n 1))}, not \code{(fact (- n 1))}: the programmer has to know that \code{fact} is a box.
 
 \begin{pitfall}[\code{let} instead of \code{let*}]
-With \code{let}, the same program is rejected with \code{fact: unbound identifier}. In a \code{let}, every right-hand side is evaluated in the outer scope, so the \code{lambda} cannot see the \code{fact} bound next to it (\Cref{sec:substrev}). This is the problem of \Cref{sec:recproblem} once more: the function's own name must be in scope when its closure is created.
+With \code{let}, this program is rejected: \code{fact} is unbound inside the \code{lambda}. In a \code{let}, every right-hand side is evaluated in the outer scope (\Cref{sec:substrev}, where \code{let} was explained as the application of a \code{lambda}), so \code{fact-fun} cannot see the \code{fact} bound next to it.
 \end{pitfall}
-
-Note that the body has to write \code{((unbox fact) (+ n -1))}, not \code{(fact (+ n -1))}. The programmer has to know that \code{fact} is a box.
 
 \subsection{\texttt{fix}: Backpatching Once and for All}
 
-The three steps do not depend on what the function computes, so they can be written once, as a function \code{fix}. Its argument \code{f} is the function to make recursive, written so that it receives ``the recursive call'' as an extra first argument \code{rec}:
+\emph{Problem.} Every recursive function would repeat the same three steps, and its body would have to unbox the box at every recursive call.
+
+\emph{Idea.} The three steps do not depend on what the function computes, so write them once, as a function \code{fix}. Its argument \code{f} is the function to make recursive, written so that it receives ``the recursive call'' as an extra first argument, \code{rec}. The body of \code{f} then calls \code{rec} like any other function and never sees a box.
+
+\emph{Code.}
 \begin{lstlisting}
 (define fix
   (lambda (f)
-    (let* ([b (box 'dummy)]
-           [frec (lambda (x)
+    (let* ([b (box 'dummy)]                      ; 1. placeholder
+           [frec (lambda (x)                     ; 2. build
                    (f (unbox b) x))])
       (begin
-        (set-box! b frec)
+        (set-box! b frec)                        ; 3. patch
         frec))))
 
 (define fact-alt
@@ -85,4 +149,26 @@ The three steps do not depend on what the function computes, so they can be writ
              1
              (* n (rec (- n 1)))))))
 \end{lstlisting}
-\code{(fact-alt 5)} is 120. The steps are as before, with one change: the box holds \code{frec}, not \code{f}. \code{frec} takes the real argument \code{x}, fetches itself from the box, and calls \code{f} with itself as \code{rec}. So when \code{f}'s body calls \code{(rec (- n 1))}, it calls \code{frec} again, which goes through the box again. The function passed to \code{fix} never mentions a box: it calls \code{rec} like any other function. \Cref{sec:recboxes} does the same inside our interpreter, with \code{fix} written in the interpreted language.
+\code{frec} is a \emph{forwarding function}: it takes the real argument \code{x}, fetches itself from the box, and passes itself to \code{f} as \code{rec}, together with \code{x}. The box holds \code{frec}, not \code{f}.
+
+\emph{Walkthrough.} Write \code{F} for the \code{(lambda (rec n) \ldots)} passed to \code{fix}. Defining \code{fact-alt} runs the three steps once: \code{b} holds \code{'dummy}, then \code{frec} is built, then \code{b} holds \code{frec}, and \code{fact-alt} is \code{frec}. Then \code{(fact-alt 2)} runs as follows:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+call & \code{frec} runs & \code{F}'s body returns \\
+\midrule
+\code{(frec 2)} & \code{(F (unbox b) 2)} $=$ \code{(F frec 2)} & \code{(* 2 (rec 1))}, with \code{rec} $=$ \code{frec} \\
+\code{(frec 1)} & \code{(F frec 1)} & \code{(* 1 (rec 0))} \\
+\code{(frec 0)} & \code{(F frec 0)} & \code{1} \\
+\bottomrule
+\end{tabular}
+\end{center}
+The result is 2, and \code{(fact-alt 5)} gives 120 in the same way. Every recursive call \code{(rec \ldots)} is a call to \code{frec}, which goes through the box again.
+
+\begin{keypoint}[\code{fix} hides the box]
+\code{fix} does the backpatching once, for any function. The function passed to it takes the recursive call as an argument and never mentions a box.
+\end{keypoint}
+
+\begin{codenote}
+\code{lecture7c.rkt} defines \code{fact-alt} but does not call it. The live-coded copy \code{example.rkt} has three programs of this section: the box that contains itself, the two-box cycle, and the factorial with a box, the last with \code{(equal? n 0)} and \code{(+ n -1)} in place of \code{(equal? 0 n)} and \code{(- n 1)}.
+\end{codenote}

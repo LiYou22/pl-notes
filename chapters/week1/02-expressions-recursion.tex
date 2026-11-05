@@ -1,27 +1,42 @@
 \section{Expressions, Functions, and Recursion}
 \label{sec:exprrec}
 
+The second half of the lecture started learning Racket, following Part~1 of \cite{TYR}. The code is the copy written along in class, \code{lec1.rkt}. This section covers its first four parts: how a Racket program runs, \code{define}, \code{cond}, and recursion with and without an accumulator. Pairs and lists come in \Cref{sec:lists}.
+
 \subsection{Racket Is an Expression Language}
 
-A Racket program is not a list of steps to perform; it is an expression, and running it means simplifying that expression until only a value is left. Every construct below, including conditionals and function bodies, is an expression that produces a value.
+\emph{Problem.} In a language like C or Python, a program is a list of \emph{statements}, commands carried out one after another, and a function hands back its answer with \code{return}. Racket has neither.
 
-Every call is written the same way: the function first, then its arguments, all inside parentheses. So addition is \rkt|(+ 3 x)|, not \code{3 + x}, and calling \code{foo} on 4 is \rkt|(foo 4)|.
+\emph{Idea.} A Racket program is an \emph{expression}, and running it means simplifying that expression step by step until only a \emph{value} is left. A value is an expression that cannot be simplified any further, such as \code{7} or \code{\#t}. Every construct below, including conditionals and function bodies, is an expression that produces a value.
+
+Every call is written the same way: an open parenthesis, the function, its arguments, and a close parenthesis. So addition is \rkt|(+ 3 x)|, not \code{3 + x}, and calling \code{foo} on 4 is \rkt|(foo 4)|, not \code{foo(4)}.
 
 \subsection{Defining Functions}
 
-\rkt|(define (name argument ...) body)| gives a name to a function.
-
+\rkt|(define (name argument ...) body)| gives a name to a function. The body is a single expression:
 \begin{lstlisting}
 (define (foo x)
   (+ 3 x))
 \end{lstlisting}
-
-There is no \code{return} keyword, because there is nothing to return \emph{from}: the body is a single expression, and its value is the answer. \rkt|(foo 4)| evaluates to \code{7}.
+A call is simplified in two steps. First the call is replaced by the body, with the argument in place of \code{x}. Then the body is simplified:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & expression & what happened \\
+\midrule
+0 & \rkt|(foo 4)| & the call \\
+1 & \rkt|(+ 3 4)| & the body of \code{foo}, with \code{4} in place of \code{x} \\
+2 & \code{7} & addition; a value, so we stop \\
+\bottomrule
+\end{tabular}
+\end{center}
+There is no \code{return} keyword, because nothing needs one: the value of the body is the answer of the call.
 
 \subsection{Conditionals}
 
-\code{cond} chooses between answers. It takes clauses written \code{[test result]}, tries the tests top to bottom, and returns the result of the first test that is true. \code{else} is the catch-all at the bottom.
+\emph{Problem.} A function often has to choose its answer by testing its input. For example, the absolute value of \code{5} is \code{5}, of \code{-5} is \code{5}, and of \code{0} is \code{0}.
 
+\emph{Idea.} \code{cond} takes clauses written \code{[test result]}. It tries the tests from top to bottom and gives the result of the first test that is true. A last clause \code{[else result]} catches everything left over.
 \begin{lstlisting}
 (define (my-abs x)
   (cond
@@ -29,62 +44,93 @@ There is no \code{return} keyword, because there is nothing to return \emph{from
     [(< x 0) (- x)]
     [else 0]))
 \end{lstlisting}
-
-\code{cond} is an \emph{expression}, not a statement. It produces a value, which is why it can be the entire body of \code{my-abs}: there is no assignment and nothing to return, and the value of the \code{cond} is the value of the function. With one argument, \rkt|(- x)| is negation. Only the chosen branch is evaluated, so a branch that would divide by zero is harmless as long as its test is false.
+With one argument, \rkt|(- x)| is negation. Here is \rkt|(my-abs -5)|, with \code{-5} in place of \code{x}:
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+clause & test & test value & what \code{cond} does \\
+\midrule
+1 & \rkt|(> -5 0)| & \code{\#f} & go to the next clause \\
+2 & \rkt|(< -5 0)| & \code{\#t} & evaluate \rkt|(- -5)|, giving \code{5}, and stop \\
+3 & \code{else} & --- & never reached \\
+\bottomrule
+\end{tabular}
+\end{center}
+\code{cond} is an \emph{expression}, not a statement: it produces a value. That is why it can be the whole body of \code{my-abs}. The value of the \code{cond} is the value of the call, so \rkt|(my-abs -5)| is \code{5}.
 
 \subsection{Recursion}
 
-Recursion is how repetition is done. A recursive function needs two things:
-\begin{itemize}
-  \item a \emph{base case} that answers directly, without recurring, and
-  \item a \emph{recursive case} that makes the problem smaller, in a way that eventually reaches the base case, and trusts the function itself with the rest.
-\end{itemize}
+\emph{Problem.} Some computations repeat a step a number of times that depends on the input. The factorial of $n$ is $n \times (n-1) \times \cdots \times 1$, and the factorial of 0 is 1; so \rkt|(fact 3)| should be \code{6}, and \rkt|(fact 5)| should be \code{120}. Nothing so far repeats anything.
 
+\emph{Idea.} A function may call itself; this is \emph{recursion}, and it is how Racket repeats. A recursive function needs two cases:
+\begin{itemize}
+  \item a \emph{base case} that answers directly, without calling the function again;
+  \item a \emph{recursive case} that makes the problem smaller, in a way that eventually reaches the base case, and calls the function on the smaller problem.
+\end{itemize}
+For factorial, the base case is $x = 0$, with answer 1. The recursive case uses $x! = x \times (x-1)!$, a call on the smaller number $x - 1$:
 \begin{lstlisting}
 (define (fact x)
   (cond
     [(= x 0) 1]
     [else (* x (fact (- x 1)))]))
 \end{lstlisting}
-
-The way to check a recursive function by hand is to rewrite the expression one step at a time:
-\begin{lstlisting}[style=repl]
-(fact 3)
----> (* 3 (fact 2))
----> (* 3 (* 2 (fact 1)))
----> (* 3 (* 2 (* 1 (fact 0))))
----> (* 3 (* 2 (* 1 1)))
----> 6
-\end{lstlisting}
-
-The \code{*} sits \emph{outside} the recursive call, so no multiplication can happen on the way down. Each level waits for the one below it, and every level stays on the stack until the recursion bottoms out. The trace grows a tower of pending multiplications.
+To check a recursive function by hand, rewrite the expression one step at a time. Each row replaces the innermost call of \code{fact} by the clause that \code{cond} picks:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & expression & multiplications waiting \\
+\midrule
+0 & \rkt|(fact 3)| & none \\
+1 & \rkt|(* 3 (fact 2))| & $3\times$ \\
+2 & \rkt|(* 3 (* 2 (fact 1)))| & $3\times$, $2\times$ \\
+3 & \rkt|(* 3 (* 2 (* 1 (fact 0))))| & $3\times$, $2\times$, $1\times$ \\
+4 & \rkt|(* 3 (* 2 (* 1 1)))| & base case reached; now multiply, innermost first \\
+5 & \code{6} & none \\
+\bottomrule
+\end{tabular}
+\end{center}
+The \code{*} sits \emph{outside} the recursive call, so no multiplication can happen until the recursion reaches the base case. Each level waits for the one below it, and the expression grows into a tower of waiting multiplications.
 
 \subsection{Tail Recursion}
 
-The work can be rearranged so that the multiplying happens on the way \emph{down}. Pass the answer-so-far along as an extra argument, an \emph{accumulator}:
+\emph{Problem.} The language has to remember each waiting multiplication in the \code{fact} table above. It keeps one \emph{stack frame}, a record of an unfinished call, for each level, on the \emph{call stack}. So \rkt|(fact n)| needs $n$ frames at once, all waiting until the base case is reached.
 
+\emph{Idea.} Do the multiplying on the way \emph{down} instead. Pass the answer-so-far along as an extra argument, called an \emph{accumulator}, and multiply it before the recursive call. Compared with \code{fact}: \code{fact-helper} has the extra argument \code{acc}, the base case returns \code{acc}, and the multiplication moves into the argument of the recursive call:
 \begin{lstlisting}
 (define (fact-helper x acc)
   (cond
-    [(= x 0) acc]
-    [else (fact-helper (- x 1) (* acc x))]))
+    [(= x 0) acc]                               ;; CHANGED: was 1
+    [else (fact-helper (- x 1) (* acc x))]))    ;; CHANGED: * moved inside
 
 (define (fact-tail x)
   (fact-helper x 1))
 \end{lstlisting}
-
-The accumulator starts at 1, the value that leaves a product unchanged; a sum would start at 0.
+The accumulator starts at 1, not 0, because 1 is the value that leaves a product unchanged. \code{fact-tail} keeps the interface of \code{fact}, one argument, and hides the starting value of \code{acc}. (\Cref{sec:listsrec}, on lists and accumulators, hides such a helper inside the function with a named \code{let}.)
 
 \begin{definition}[Tail call]
-A call is a \emph{tail call} if it is the last thing the calling function does: its result is returned unchanged, with no work left pending. Racket guarantees that a tail call reuses the caller's stack frame instead of pushing a new one.
+A call is a \emph{tail call} if it is the last thing the calling function does: its result is returned unchanged, with no work left waiting. Racket guarantees that a tail call reuses the caller's stack frame instead of adding a new one.
 \end{definition}
+In \code{fact-helper}, the recursive call is a tail call: its result is the result of the whole \code{cond}. In \code{fact}, the recursive call is not, because \code{*} still has to use its result. Here is \rkt|(fact-tail 3)|:
+\begin{center}
+\begin{tabular}{@{}llllll@{}}
+\toprule
+step & expression & \code{x} & \code{acc} & how \code{acc} was computed & waiting \\
+\midrule
+0 & \rkt|(fact-tail 3)| & --- & --- & --- & none \\
+1 & \rkt|(fact-helper 3 1)| & 3 & 1 & the starting value & none \\
+2 & \rkt|(fact-helper 2 3)| & 2 & 3 & \rkt|(* 1 3)| & none \\
+3 & \rkt|(fact-helper 1 6)| & 1 & 6 & \rkt|(* 3 2)| & none \\
+4 & \rkt|(fact-helper 0 6)| & 0 & 6 & \rkt|(* 6 1)| & none \\
+5 & \code{6} & & & base case: return \code{acc} & none \\
+\bottomrule
+\end{tabular}
+\end{center}
+Nothing is ever waiting, because \code{acc} is a finished number at every step. So the function needs only one frame, like a loop.
 
-The recursive call in \code{fact-helper} is a tail call, so the function runs in constant stack space, like a loop:
-\begin{lstlisting}[style=repl]
-(fact-helper 3 1)
----> (fact-helper 2 3)
----> (fact-helper 1 6)
----> (fact-helper 0 6)
----> 6
-\end{lstlisting}
-Nothing is ever pending, because \code{acc} is a finished number at every step. Since \code{fact-helper} takes two arguments and \code{fact} one, the wrapper \code{fact-tail} keeps the interface the same. Hiding the helper is a recurring theme; \Cref{sec:listsrec} does it with a named \code{let}.
+\begin{keypoint}[Accumulators make tail calls]
+If the work happens \emph{after} the recursive call returns, as the \code{*} in \code{fact} does, every level waits on the stack. Moving the work \emph{into an argument}, the accumulator, makes the recursive call a tail call, and the stack does not grow.
+\end{keypoint}
+
+\begin{codenote}
+The expected values in this section and the next are the tests at the end of \code{lec1.rkt}, a \code{(module+ test ...)} block of \code{check-equal?} tests from \code{rackunit}, for example \rkt|(check-equal? (fact-tail 5) 120)|. The file's comments write the traces with \code{=} between steps; these notes use tables.
+\end{codenote}
