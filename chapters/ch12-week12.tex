@@ -1,0 +1,35 @@
+\chapter{Week 12: What a Polymorphic Type Tells Us}
+\label{ch:week12}
+
+Lecture 12: November 24, 2026.
+% TODO: Recitation 12. November 27, 2026 is in the Thanksgiving break; check the course page for whether there is one.
+
+Assigned reading and resources (course page):
+\begin{itemize}
+  % TODO: assigned reading from the course page
+  \item Lecture code: \code{lecture12a.rkt} (functions of a few polymorphic types, and what each type allows).
+\end{itemize}
+
+Further reading:
+\begin{itemize}
+  \item \cite{PLAI} Section 15.3.1 (Explicit Parametric Polymorphism).
+  \item \cite{Wadler} is the paper that turns the idea of this lecture into theorems, one for each type.
+\end{itemize}
+
+Week~11 used types to reject bad programs. This lecture turns the question around: if all we know about a function is its type, what do we know about what it does? For a type with a type variable such as \code{'a}, the answer is ``a lot''.
+\begin{enumerate}
+  \item A function of type \code{('a -> 'a)} knows nothing about its argument, so it cannot make up a different value of type \code{'a} to return. If it is pure, never fails, and always returns, it must be the identity.
+  \item The same reasoning applies to other types. A function of type \code{(('a * 'a) -> 'a)} returns one of the two components. A function of type \code{((listof 'a) -> (listof 'a))} can only drop, repeat or reorder the elements of its argument. A function of type \code{('a ('a -> 'a) -> 'a)} applies its function argument some fixed number of times.
+  \item The type says this only for functions that are pure, never fail, and always terminate. Each of these conditions is needed: \code{lecture12a.rkt} has a counterexample for each.
+\end{enumerate}
+This chapter covers:
+\begin{itemize}
+  \item \secref{sec:paramid}: seven functions of type \code{('a -> 'a)}, and which of them can be told apart from the identity;
+  \item \secref{sec:paramdata}: pairs, booleans and lists;
+  \item \secref{sec:paramhof}: types with function arguments.
+\end{itemize}
+
+\input{chapters/week12/01-identity}
+\input{chapters/week12/02-pairs-lists}
+\input{chapters/week12/03-functions}
+\input{chapters/week12/99-code-notes}

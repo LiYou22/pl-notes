@@ -1,0 +1,364 @@
+\section{Recitation 10: Effect Handlers}
+\label{sec:rec10}
+
+In the lecture, a handler received the raised value and ran in the continuation of its \code{try}: the continuation of the \code{raise} itself was thrown away (\Cref{sec:exnchain}). With \code{let/cc}, a program could also keep a continuation and call it later (\Cref{sec:letcc}). \emph{Effect handlers} combine the two: a handler catches an operation like an exception, but also receives the continuation of the place where the operation was performed, and may \emph{resume} it with a value. Exceptions, generators, state, and backtracking search all become handlers.
+
+The code is \code{\#lang racket} with the \code{effect-racket} package, installed with \code{raco pkg install effect-racket} (or \emph{File > Install Package\ldots} in DrRacket). Tests are written with \code{check-equal?} from \code{rackunit}, in a \code{test} submodule. Three forms do most of the work:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+form & meaning \\
+\midrule
+\code{(effect name (arg ...))} & declares an effect. Calling \code{(name arg ...)} \emph{performs} it: control jumps to the nearest handler for that effect. \\
+\code{(handler [pattern body] ...)} & a handler: what to do for each effect it matches. Effects it does not match go to the next handler out. \\
+\code{(with (h ...) body ...)} & runs \code{body} with the handlers \code{h ...} installed. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Each line \code{[pattern body]} of a handler is called an \emph{arm}.
+
+\subsection{Handling: Effects as Exceptions}
+
+If an arm does not resume, its result becomes the result of the whole \code{with}, as when a \code{try} catches an exception:
+\begin{lstlisting}
+(effect throw (msg))
+
+(define (safe-divide x y)
+  (if (= y 0)
+      (throw "div-by-zero")
+      (quotient x y)))
+
+(define (throw-const)
+  (with ((handler [(throw msg) 42]))
+    (+ 8 (safe-divide 1 0))))        ; 42
+\end{lstlisting}
+The ``add 8'' is skipped, as in the lecture's \code{(+ (raise 5) 10)}. With \code{(safe-divide 10 2)} instead, nothing is thrown and the result is $8 + 5 = 13$.
+
+An effect that a handler does not match passes through it to the next handler out. And an arm runs \emph{outside} its own handler, so an effect it performs goes outward too:
+\begin{lstlisting}
+(define (rethrow)
+  (with ((handler [(throw msg) (list 'outer msg)]))
+    (with ((handler [(throw msg) (throw (string-append "wrapped: " msg))]))
+      (safe-divide 1 0))))         ; '(outer "wrapped: div-by-zero")
+\end{lstlisting}
+This is the rule of Exercise~\ref{ex:w9handlerraise}: a handler is not protected by its own \code{try}.
+
+\subsection{Resuming}
+
+Inside an arm, \code{(continue v)} resumes the code that performed the effect, with \code{v} as the effect's result. When that code finishes, \code{continue} \emph{returns}, with the result of the rest of the body, and the arm can keep computing with it.
+\begin{lstlisting}
+(effect ask ())
+
+(define (add-twice)
+  (+ (ask) (ask)))
+
+(define (ask-const)
+  (with ((handler [(ask) (continue 21)]))
+    (add-twice)))                  ; 42
+\end{lstlisting}
+Each \code{(ask)} jumps to the arm, which sends 21 back. \code{add-twice} does not know where its numbers come from: \code{(continue (random 100))} would give it random ones.
+
+\begin{definition}[Delimited continuation]
+\index{continuation!delimited}A \emph{delimited continuation} is the rest of the computation only up to a boundary, here the \code{with} that installed the handler. Calling it runs that part and then \emph{returns} its result to the caller.
+\end{definition}
+The continuation captured by \code{let/cc} reaches to the end of the whole program (or of a top-level form, the Remark in \Cref{sec:letcc}), so calling it never returns. \code{continue} is delimited, and that is why an arm can use its result:
+\begin{lstlisting}
+(define (ask-times-ten)
+  (with ((handler [(ask) (* 10 (continue 1))]))
+    (add-twice)))                  ; 200
+\end{lstlisting}
+\begin{enumerate}
+  \item The first \code{(ask)} runs the arm, which resumes with 1. The body goes on to the second \code{(ask)}.
+  \item The second \code{(ask)} runs the arm again (the handler is still installed). It resumes with 1, the body finishes with $1 + 1 = 2$, so this \code{continue} returns 2, and the arm returns 20.
+  \item The arm's 20 is the result of the rest of the body after the first \code{(ask)}, so the first \code{continue} returns 20, and the first arm returns 200.
+\end{enumerate}
+In the same way, an arm that does not resume ends only its own part of the computation. In \code{ask-once}, the arm resumes with 42 the first time and returns 0 the second time; the 0 becomes the value of the first \code{continue}, and the result is 0.
+
+\subsubsection{Generators again} An effect can carry a value out, as a generator's \code{yield} (\Cref{sec:generators}):
+\begin{lstlisting}
+(effect yield (i))
+
+(define (traverse xs)
+  (match xs
+    [(cons x xx) (when (yield x) (traverse xx))]
+    ['() (void)]))
+
+(define (print-elems)
+  (with ((handler [(yield i)
+                   (printf "yielded ~a\n" i)
+                   (continue (<= i 2))]))
+    (traverse '(1 2 3 4))))        ; prints 1, 2, 3
+\end{lstlisting}
+\code{traverse} goes on only while \code{yield} returns a true value. The handler answers \code{\#f} after 3, so 4 is never yielded. None of the plumbing of \code{generate-producer} is needed: the handler is the caller's side, \code{continue} is the generator's saved continuation.
+
+\subsubsection{Configuration} \code{(width)} asks the handler for a line width, so \code{(with ((width-is 5)) (pretty "hello world\textbackslash nhi"))} truncates each line to five characters: \code{"hello\textbackslash nhi"}. \code{(width-is n)} is a function that returns a handler: handlers are values.
+
+\subsection{Handlers as Values, and \code{return} Arms}
+
+\begin{lstlisting}
+(effect emit (msg))
+
+(define (ehello)
+  (emit "hello")
+  (emit "world"))
+
+(define emit-console
+  (handler [(emit msg) (displayln msg) (continue (void))]))
+\end{lstlisting}
+\code{(with (emit-console) (ehello))} prints the two lines. A different handler can collect them instead. An arm \code{[(return x) \ldots]} runs when the body of the \code{with} finishes normally with value \code{x}, and its result becomes the result of the \code{with}:
+\begin{lstlisting}
+(define (emit-collect/mutable)
+  (define lines '())
+  (handler [(emit msg) (set! lines (cons msg lines)) (continue (void))]
+           [(return x) (string-join (reverse lines) "\n")]))
+\end{lstlisting}
+The same without mutation:
+\begin{lstlisting}
+(define (emit-collect [lines '()])
+  (handler
+    [(emit msg) (with ((emit-collect (cons msg lines)))
+                  (continue* (void)))]
+    [(return x) (string-join (reverse lines) "\n")]))
+\end{lstlisting}
+\code{continue*} resumes \emph{without} the current handler installed. The arm installs a new handler that remembers one more line, and resumes under it. So the handler that is installed when the body finishes is the one holding all the lines, and its \code{return} arm joins them: \code{"hello\textbackslash nworld"}. \code{continue}, which keeps the handler installed, is called \emph{deep}; \code{continue*} is \emph{shallow}.
+
+A \code{return} arm also turns a computation that may throw into one that returns a tagged result:
+\begin{lstlisting}
+(struct just (value) #:transparent)
+
+(define throw-maybe
+  (handler
+    [(return x) (just x)]
+    [(throw msg) 'nothing]))
+\end{lstlisting}
+\code{(with (throw-maybe) (safe-divide 10 2))} is \code{(just 5)}, and with \code{(safe-divide 1 0)} it is \code{'nothing}.
+
+\subsection{State, and the Order of Handlers}
+
+Two effects, \code{get} and \code{put}, and a handler that keeps the state in its argument, as \code{emit-collect} kept its lines:
+\begin{lstlisting}
+(effect get ())
+(effect put (x))
+
+(define (pstate-service st)
+  (handler
+    [(get) (continue st)]
+    [(put x) (with ((pstate-service x))
+               (continue* (void)))]
+    [(return v) (cons v st)]))
+\end{lstlisting}
+\code{(get)} answers with the current state. \code{(put x)} resumes under a new handler holding \code{x}. The \code{return} arm pairs the result with the final state. The handout's \code{sumdown} adds $10 + 9 + \cdots + 1$ while counting the state down from 10, so \code{(with ((pstate-service 10)) (sumdown))} is \code{'(55 . 0)}. (\code{state-service} is the same handler without the \code{return} arm, and gives 55.)
+
+Now combine state with \code{throw}. \code{no-odds} reads the state \code{i}; if it is odd it throws, otherwise it halves the state and returns \code{i}. The handout names each combination by its handlers from outer to inner:
+\begin{lstlisting}
+(define (state-throw init [thunk no-odds])   ; state outside, throw inside
+  (with ((pstate-service init))
+    (with (throw-maybe)
+      (thunk))))
+
+(define (throw-state init [thunk no-odds])   ; throw outside, state inside
+  (with (throw-maybe)
+    (with ((pstate-service init))
+      (thunk))))
+\end{lstlisting}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & \code{state-throw} & \code{throw-state} \\
+\midrule
+\code{no-odds} from 42 & \code{(cons (just 42) 21)} & \code{(just '(42 . 21))} \\
+\code{no-odds} from 21 & \code{'(nothing . 21)} & \code{'nothing} \\
+\code{no-odds-twice} from 42 & \code{'(nothing . 21)} & \code{'nothing} \\
+\bottomrule
+\end{tabular}
+\end{center}
+Without a throw, the two differ only in how the results are nested. With a throw, they differ in what survives. When state is outside, the throw is caught inside it, and the state handler's \code{return} arm still runs: the state at the time of the throw is kept. When state is inside, the throw jumps past it to \code{throw-maybe}, and the state is lost. In \code{no-odds-twice}, the first call succeeds and halves 42 to 21, then the second throws; \code{state-throw} still reports that 21.
+
+\begin{keypoint}[The order of handlers matters]
+Nesting handlers decides which effects can skip which handlers. An effect handled outside a handler jumps past it, and drops everything that handler would have done afterwards; an effect handled inside leaves it running. The same two handlers, in the two orders, give a language where state survives exceptions and one where it does not.
+\end{keypoint}
+
+\subsection{Resuming More Than Once}
+
+An arm may call \code{continue} more than once. Each call runs the rest of the body again from the same point:
+\begin{lstlisting}
+(effect choice ())
+
+(define (xor*)
+  (define p (choice))
+  (define q (choice))
+  (if p (not q) q))
+
+(define choice-all
+  (handler
+    [(return x) (list x)]
+    [(choice) (append (continue #f) (continue #t))]))
+
+(with (choice-all) (xor*))          ; '(#f #t #t #f)
+\end{lstlisting}
+Each \code{(choice)} is answered both ways, and \code{return} wraps each finished run in a list, so the results of all four runs are appended: $p, q$ $=$ \code{\#f \#f}, \code{\#f \#t}, \code{\#t \#f}, \code{\#t \#t}. This is depth-first search over all choices. (\code{choice-random} answers each \code{choice} at random instead, and gives one result.)
+
+State and choice interact through the order of handlers again. \code{surprising} chooses \code{p}, reads and increments the state, and runs \code{xor*} only if the state was positive and \code{p} is \code{\#t}:
+\begin{lstlisting}
+(define (surprising)
+  (define p (choice))
+  (define i (get))
+  (put (+ i 1))
+  (if (and (> i 0) p) (xor*) #f))
+\end{lstlisting}
+\begin{itemize}
+  \item \code{choice-state} (choice outside, state inside) gives \code{'((\#f . 1) (\#f . 1))}. When \code{choice-all} resumes a second time, it resumes the continuation from the \code{(choice)}, which contains the state handler as it was then, holding 0. Each branch starts from state 0, gets \code{i} $=$ 0, and returns \code{\#f}: the state is \emph{backtracked} with the choice.
+  \item \code{state-choice} (state outside, choice inside) gives \code{'((\#f \#f \#t \#t \#f) . 2)}. The state handler is outside the choices, so one state is shared by all branches. The \code{\#f} branch runs first: \code{i} $=$ 0, state becomes 1, result \code{\#f}. The \code{\#t} branch then reads \code{i} $=$ 1, state becomes 2, and runs \code{xor*}, which gives four more results.
+  \item \code{choice-state/mutable} puts the state inside, but keeps it in a variable changed with \code{set!}. Resuming does not restore a variable, so the state is shared after all: \code{'((\#f . 1) (\#f . 2) (\#t . 2) (\#t . 2) (\#f . 2))}. The first branch ends with state 1; the second starts from 1, and each of its four runs ends with state 2.
+\end{itemize}
+
+\subsection{Overriding and Appending Handlers}
+
+Since an arm runs outside its own handler, it can perform the effect it handles and let the next handler out do the real work:
+\begin{lstlisting}
+(define emit-quoted
+  (handler [(emit msg) (continue (emit (string-append "\"" msg "\"")))]))
+\end{lstlisting}
+With \code{emit-console} outside and \code{emit-quoted} inside, \code{ehello} prints \code{"hello"} and \code{"world"} with quotes. Likewise \code{extra-wide} answers \code{(width)} with twice the width it gets from outside, so \code{(width-is 3)} outside it gives width 6.
+
+\code{(handler-append h1 h2)} acts like \code{(with (h1) (with (h2) \ldots))}: \code{h1} is outer, so \code{h2} sees each effect first.
+\begin{lstlisting}
+(effect go (x))
+(define twice-service (handler [(go x) (continue (go (* x 2)))]))
+(define decr-service (handler [(go x) (continue (sub1 x))]))
+(define twice-then-decr-service (handler-append decr-service twice-service))
+
+(with (twice-then-decr-service) (go 10))    ; 19
+\end{lstlisting}
+\code{twice-service} sees \code{(go 10)} first and performs \code{(go 20)}, which goes out to \code{decr-service}: 19.
+
+\subsection{Exercises}
+
+\begin{exercise}[Answers from a list]
+\label{ex:r10s1}
+Write \code{(ask-from xs)}: a handler that answers the $i$-th \code{ask} with the $i$-th element of \code{xs}. (You can assume \code{xs} is long enough.) Do it without mutation, as \code{emit-collect} and \code{pstate-service} do.
+\begin{lstlisting}
+(with ((ask-from '(1 2))) (add-twice))          ; 3
+(with ((ask-from '(1 2))) (list (ask) (ask)))   ; '(1 2)
+\end{lstlisting}
+\solnlink{r10s1}
+\end{exercise}
+
+\begin{exercise}[Fuel]
+\label{ex:r10s2}
+Write \code{(fuel n)}: a handler that allows \code{n} \code{tick}s. On tick $n+1$, the whole \code{with} returns \code{'out-of-fuel}. \code{(count-to k)} ticks \code{k} times, then returns \code{'done}.
+\begin{lstlisting}
+(with ((fuel 3)) (count-to 3))   ; 'done
+(with ((fuel 3)) (count-to 4))   ; 'out-of-fuel
+\end{lstlisting}
+\solnlink{r10s2}
+\end{exercise}
+
+\begin{exercise}[Collecting a generator]
+\label{ex:r10s3}
+Write \code{(yield->list thunk)}: run \code{thunk} and return a list of everything it yielded, in order. Remember that \code{traverse} stops early if \code{yield} returns \code{\#f}.
+\begin{lstlisting}
+(yield->list (lambda () (traverse '(1 2 3 4))))   ; '(1 2 3 4)
+\end{lstlisting}
+\solnlink{r10s3}
+\end{exercise}
+
+\begin{exercise}[Search with failure]
+\label{ex:r10s4}
+\begin{enumerate}
+  \item Write \code{choice-all+fail}: \code{choice-all}, plus an arm for a new effect \code{(fail)}, declared with \code{(effect fail ())}, that drops the current branch, so that it contributes no results.
+  \item Write \code{(choose-int lo hi)} using only \code{choice} and \code{fail} (and recursion). Under \code{choice-all+fail}, it should produce every integer in $[\mathit{lo}, \mathit{hi}]$, smallest first. Remember that \code{choice-all} tries \code{\#f} before \code{\#t}.
+  \item Run \code{(with (choice-all+fail) (pythag 15))}, where
+\begin{lstlisting}
+(define (pythag n)
+  (define a (choose-int 1 n))
+  (define b (choose-int a n))
+  (define c (choose-int b n))
+  (if (= (+ (* a a) (* b b)) (* c c))
+      (list a b c)
+      (fail)))
+\end{lstlisting}
+  Why do the triples come out in this order?
+\end{enumerate}
+\solnlink{r10s4}
+\end{exercise}
+
+\begin{exercise}[\code{dynamic-wind} (open-ended)]
+\label{ex:r10s5}
+\code{(dynamic-wind before body after)} runs the thunk \code{before} every time control enters \code{body}, and \code{after} every time control leaves it. Predict how many times \code{"in"} and \code{"out"} are printed, then run it. Does it match your prediction?
+\begin{lstlisting}
+(with (choice-all)
+  (dynamic-wind (lambda () (displayln "in"))
+                (lambda () (choice))
+                (lambda () (displayln "out"))))
+\end{lstlisting}
+\solnlink{r10s5}
+\end{exercise}
+
+\begin{keypoint}[What an effect handler adds to \code{try}]
+A \code{try} handler gets the raised value. An effect handler also gets the continuation of the \code{perform}, delimited by its \code{with}, as \code{continue}. Not calling it is an exception; calling it once is a request answered by the handler (\code{ask}, \code{get}, \code{yield}); calling it several times is search. And because the code that performs an effect does not say which handler answers, the same code runs under different handlers: console or collected output, fixed or random answers, one result or all of them.
+\end{keypoint}
+
+\subsection{Solutions}
+\codenotemark{w10n8}
+
+\begin{solution}[r10s1]
+Like \code{pstate-service}, the arm resumes under a new handler that holds the rest of the list:
+\begin{lstlisting}
+(define (ask-from xs)
+  (handler
+    [(ask) (with ((ask-from (cdr xs)))
+             (continue* (car xs)))]))
+\end{lstlisting}
+\code{continue*} is needed. \code{continue} would resume the body with the old handler, still holding all of \code{xs}, installed again around it, inside the new one. The next \code{ask} would reach the old handler first, and every \code{ask} would get the first element: with \code{continue}, \code{(list (ask) (ask) (ask))} under \code{(ask-from '(1 2 3))} gives \code{'(1 1 1)}.
+\end{solution}
+
+\begin{solution}[r10s2]
+The same idea, with a count. When it reaches 0, the arm does not resume, so its result ends the \code{with}:
+\begin{lstlisting}
+(define (fuel n)
+  (handler
+    [(tick) (if (zero? n)
+                'out-of-fuel
+                (with ((fuel (sub1 n)))
+                  (continue* (void))))]))
+\end{lstlisting}
+The solutions also give a version with a mutable counter, \code{fuel/mutable}, which resumes with \code{continue} after \code{(set! left (sub1 left))}.
+\end{solution}
+
+\begin{solution}[r10s3]
+Each \code{yield} puts its element in front of everything yielded after it, which is what \code{continue} returns. The arm continues with \code{\#t} so that \code{traverse} keeps going, and the \code{return} arm starts the list:
+\begin{lstlisting}
+(define (yield->list thunk)
+  (with ((handler [(yield i)  (cons i (continue #t))]
+                  [(return x) '()]))
+    (thunk)))
+\end{lstlisting}
+For \code{'(1 2 3 4)}: the arm for 1 waits for \code{(continue \#t)}, which runs the arms for 2, 3, and 4; the body then finishes, \code{return} gives \code{'()}, and the arms cons 4, 3, 2, 1 onto it on the way back.
+\end{solution}
+
+\begin{solution}[r10s4]
+\begin{enumerate}
+  \item A failed branch contributes the empty list to the \code{append}:
+\begin{lstlisting}
+(define choice-all+fail
+  (handler
+    [(return x) (list x)]
+    [(choice)   (append (continue #f) (continue #t))]
+    [(fail)     '()]))
+\end{lstlisting}
+  \item \code{\#f} means ``stop here and return \code{lo}'', \code{\#t} means ``return something bigger''. Since \code{\#f} is tried first, \code{lo} comes out before everything in $[\mathit{lo}+1, \mathit{hi}]$:
+\begin{lstlisting}
+(define (choose-int lo hi)
+  (cond
+    [(> lo hi)  (fail)]
+    [(choice)   (choose-int (add1 lo) hi)]
+    [else       lo]))
+\end{lstlisting}
+  \item The result is \code{'((3 4 5) (5 12 13) (6 8 10) (9 12 15))}. The search is depth-first: each \code{choice} explores its whole \code{\#f} branch before its \code{\#t} branch. \code{a} is chosen first, so it varies slowest, and the triples come out sorted by \code{a}, then \code{b}, then \code{c}. Choosing \code{b} from $[a, n]$ and \code{c} from $[b, n]$ also means $a \le b \le c$, so each triple appears once, and not also as, say, \code{(4 3 5)}.
+\end{enumerate}
+\end{solution}
+
+\begin{solution}[r10s5]
+The result is \code{'(\#f \#t)}. The natural prediction is three of each: \code{"in"} when the body starts, \code{"out"} when \code{(choice)} jumps out to the handler; \code{"in"} when \code{(continue \#f)} jumps back in, \code{"out"} when the body returns \code{\#f}; and the same again for \code{(continue \#t)}. That is what Racket's plain delimited continuations give. \code{effect-racket} prints seven of each, because its implementation enters and leaves the captured continuation a few extra times while it sets up \code{continue}; even a handler that never resumes, \code{[(choice) 'stop]}, prints five of each. The point either way: \code{"in"} and \code{"out"} run every time control crosses the boundary, not once each. Once a continuation can be resumed, leaving the body does not mean we are done with it, so, for example, closing a file in the \code{after} thunk would break the second \code{continue}.
+\end{solution}

@@ -1,0 +1,162 @@
+\section{A Type Checker}
+\label{sec:typecheck}
+
+\emph{Problem.} Take the closure interpreter of week~5 (\secref{sec:closures}) and give it a program that adds a number to a function:
+\begin{lstlisting}
+(+ 1 (lambda x x))
+\end{lstlisting}
+\code{eval-env} evaluates both operands and then calls \code{numV-n} on the closure, which stops with a contract error. The mistake is found only when the bad addition runs, which might be hours into a run, or in a branch that the tests never reach. \code{plai-typed} does better for our own Racket code: it checks the whole file before running any of it (\secref{sec:types}). We want the same for the language we interpret.
+
+\emph{Idea.} Before evaluating, walk the program once and compute a \emph{type} for every expression: \code{numT} for numbers, and a function type for functions. Reject the program if some operation gets an operand of the wrong type. The walk looks only at the program text; it runs nothing.
+
+\begin{definition}[Type checker]
+\index{type checker}A \emph{type checker} computes, without running a program, the type of each of its expressions from the types of the parts, and rejects the program if an operation is applied to parts of the wrong type. This is \emph{static} checking. The interpreter's own failures, such as \code{numV-n} on a closure, are \emph{dynamic} checks: they happen while the program runs.
+\end{definition}
+
+\subsection{Types and Annotations}
+
+From \code{lecture11b.rkt}. The language is that of 5e: numbers, \code{+}, \code{*}, \code{let}, one-argument \code{lambda}, application, and variables. A type is either the type of numbers, or the type of functions from an argument type to a return type:
+\begin{lstlisting}
+(define-type Type
+  [numT]
+  [funT (arg : Type) (ret : Type)])
+\end{lstlisting}
+For example, \code{(funT (numT) (numT))} is the type of a function from numbers to numbers, and \code{(funT (funT (numT) (numT)) (numT))} the type of a function that takes such a function and returns a number. In programs, types are written \code{numT} and \code{(funT }$t_1$ $t_2$\code{)}, and a small parser \code{parse-ty} turns them into \code{Type} values.
+
+The checker cannot guess what type a function's argument should have, so the program must say. \code{lambda} and \code{let} now carry the type of the variable they bind, an \emph{annotation}:
+\begin{lstlisting}
+(define-type Expr
+  ...
+  [letC (x : symbol) (argT : Type) (e1 : Expr) (e2 : Expr)]
+  [lambdaC (x : symbol) (argT : Type) (e : Expr)]
+  ...)
+
+(lambda x numT (+ 2 x))                    ; was (lambda x (+ 2 x))
+(let x numT 5 (+ x x))                     ; was (let x 5 (+ x x))
+\end{lstlisting}
+\code{eval-env} is the one of 5e; it ignores the annotations.
+
+\subsection{A Checker Returns Types}
+
+A first thought is a function that answers ``is this program OK?'', of type \code{Expr -> boolean}. It fails at the first compound expression: to check \code{(+ e1 e2)}, it must know that \code{e1} and \code{e2} are \emph{numbers}, not just that they are OK. So the checker returns the type of an expression, and raises an error if it has none. A second attempt without an environment, \code{(tc e)}, handles numbers and \code{+}, but not variables: the type of \code{x} depends on where \code{x} was bound.
+
+\emph{The fix} is the same as for evaluation in week~5: an environment, here a \emph{type environment} that maps each variable in scope to its type.
+\begin{lstlisting}
+(define-type (Binding 'a)
+  [bind (name : symbol) (val : 'a)])
+
+(define-type-alias Env (listof (Binding Value)))
+(define-type-alias TyEnv (listof (Binding Type)))
+
+(define (lookup (x : symbol) (env : (listof (Binding 'a)))) : 'a
+  ...)
+\end{lstlisting}
+\code{Binding} now takes a type parameter \code{'a}, so the same \code{bind} and the same \code{lookup} serve both environments: an \code{Env} binds names to values, a \code{TyEnv} binds names to types.
+
+\begin{lstlisting}
+(define (tc-env (env : TyEnv) (e : Expr)) : Type
+  (type-case Expr e
+    [numC (n) (numT)]
+    [plusC (e1 e2) (if (and (equal? (tc-env env e1) (numT))
+                            (equal? (tc-env env e2) (numT)))
+                       (numT)
+                       (error 'tc "+ not numbers"))]
+    [timesC (e1 e2) ...]                    ; the same, "* not numbers"
+    [lambdaC (x argT e)
+             (funT argT (tc-env (extend-env (bind x argT) env) e))]
+    [idC (x) (lookup x env)]
+    [appC (e1 e2)
+          (type-case Type (tc-env env e1)
+            [funT (ty-arg ty-ret)
+                  (if (equal? (tc-env env e2) ty-arg)
+                      ty-ret
+                      (error 'tc "argument did not match input type"))]
+            [else (error 'tc "application of a non-function")])]
+    [letC (x xT e1 e2)
+          (tc-env env (appC (lambdaC x xT e2) e1))]))
+
+(define (tc (e : Expr))
+  (tc-env empty-env e))
+\end{lstlisting}
+\codenotemark{w11n2}
+Each clause is one \emph{type rule}. Writing $\Gamma$ for the type environment:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+expression & its type in $\Gamma$ \\
+\midrule
+a number & \code{numT} \\
+\code{(+ e1 e2)}, \code{(* e1 e2)} & \code{numT}, if \code{e1} and \code{e2} both have type \code{numT} \\
+\code{x} & the type $\Gamma$ gives \code{x} \\
+\code{(lambda x t e)} & \code{(funT t }$t'$\code{)}, where $t'$ is the type of the body \code{e} in $\Gamma$ extended with \code{x}~:~\code{t} \\
+\code{(e1 e2)} & $t'$, if \code{e1} has a type \code{(funT t }$t'$\code{)} and \code{e2} has type \code{t} \\
+\code{(let x t e1 e2)} & the type of \code{((lambda x t e2) e1)} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\begin{itemize}
+  \item A \code{lambda} is not run. Its body is checked once, with the argument assumed to have the annotated type, and the result is a function type.
+  \item An application checks that the argument has exactly the type the function expects. Types are compared with \code{equal?}, which compares their structure.
+  \item \code{let} is treated as the application it abbreviates, as \code{lecture09c.rkt} did in \code{eval-env}.
+\end{itemize}
+
+\subsection{Examples}
+
+\begin{lstlisting}[style=repl]
+> (tc (parse '(lambda x numT (+ 2 x))))
+(funT (numT) (numT))
+> (tc (parse '((lambda x numT (+ 2 x)) 1)))
+(numT)
+> (tc (parse '(lambda f (funT numT numT) (f 3))))
+(funT (funT (numT) (numT)) (numT))
+> (tc (parse '((lambda f (funT numT numT) (f 3)) (lambda x numT (+ x 3)))))
+(numT)
+\end{lstlisting}
+In the third example, the body \code{(f 3)} is checked with \code{f}~:~\code{(funT numT numT)}, so \code{(f 3)} has type \code{numT}, and the whole function has type ``from \code{(funT numT numT)} to \code{numT}''.
+
+The scope example of week~5 has type \code{numT}; its value is 5:
+\begin{lstlisting}
+(let x numT 2
+  (let addx (funT numT numT) (lambda y numT (+ y x))
+    (let x numT 6
+      (addx 3))))
+\end{lstlisting}
+When the body of \code{addx} is checked, \code{x} is the outer \code{x}, of type \code{numT}. Here both \code{x}'s have the same type; if the inner one were a function, \code{(addx 3)} would still have type \code{numT}, since the type environment follows the same lexical scope as the value environment.
+
+Programs the checker rejects, each with the message of \code{lecture11c.rkt}:
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+program & error \\
+\midrule
+\code{(+ 1 (lambda x numT x))} & \code{tc: + not numbers} \\
+\code{(1 2)} & \code{tc: application of a non-function} \\
+\code{((lambda x numT x) (lambda y numT y))} & \code{tc: argument did not match input type} \\
+\code{(let x (funT numT numT) 5 x)} & \code{tc: argument did not match input type} \\
+\code{(lambda x numT (x 1))} & \code{tc: application of a non-function} \\
+\code{((lambda f (funT numT numT) 3) 5)} & \code{tc: argument did not match input type} \\
+\bottomrule
+\end{tabular}
+\end{center}
+An unbound variable, as in \code{(+ z 1)}, is rejected too, but by \code{lookup} (\code{lookup: No binding found}), not by a \code{tc} message. The wrong \code{let} is reported as a wrong argument, because the checker sees it as an application. The last two show that the checker is \emph{conservative}. \code{(lambda x numT (x 1))} is never called, so it would never fail; it is rejected anyway. \code{((lambda f (funT numT numT) 3) 5)} never uses \code{f}, and \code{eval} gives \code{(numV 3)}; it is rejected because 5 does not have the type the annotation promised.
+
+\begin{keypoint}[Static checking is conservative]
+The type checker looks at every expression once, without running it, and checks it against the types of its parts. It rejects every program in which some operation could get the wrong kind of value, including programs that would never actually reach that operation. In exchange, a program it accepts should not fail with a wrong-kind error such as \code{numV-n} applied to a closure; it may still fail in other ways (\Cref{sec:typerec}). That guarantee is called \emph{type soundness} (PLAI Section 15.2.7); the lecture states the idea but does not prove it.
+\end{keypoint}
+
+\begin{remark}[Which annotations are needed]
+The comment at the top of \code{lecture11b.rkt} notes that the annotation on \code{let} is easy to remove: the type of the variable is the type of \code{e1}, which the checker can compute. The one on \code{lambda} is not: nothing in \code{(lambda x (+ x 1))} says what \code{x} is before its body is checked, and finding it from how \code{x} is used is \emph{type inference}, a more complicated algorithm (PLAI Section 15.3.2). \code{plai-typed} does it for our Racket code (\secref{sec:types}).
+\end{remark}
+
+\begin{exercise}[A \code{let} without an annotation]
+\label{ex:w11letnoann}
+Suppose \code{letC} has no \code{argT} field. Write its clause of \code{tc-env}.
+\end{exercise}
+\begin{solution}
+Compute the type of \code{e1} and bind \code{x} to it while checking \code{e2}:
+\begin{lstlisting}
+[letC (x e1 e2)
+      (tc-env (extend-env (bind x (tc-env env e1)) env) e2)]
+\end{lstlisting}
+This is the \code{letC} clause of \code{eval-env} with types in place of values. It could still be rewritten into an application, \code{(appC (lambdaC x (tc-env env e1) e2) e1)}, with the computed type as the annotation, but that only computes the type of \code{e1} twice.
+\end{solution}

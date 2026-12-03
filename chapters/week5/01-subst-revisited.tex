@@ -1,7 +1,7 @@
 \section{Substitution Revisited}
 \label{sec:substrev}
 
-Week~4 (\Cref{ch:week4}) ended with an interpreter that handles names and functions by \emph{substitution}: to run \code{(let x 5 (+ x x))}, it rewrites the body into \code{(+ 5 5)} and evaluates that. Before the rest of the chapter replaces substitution, this section finishes the story with four points:
+\Cref{ch:week4} ended with an interpreter that handles names and functions by \emph{substitution}: to run \code{(let x 5 (+ x x))}, it rewrites the body into \code{(+ 5 5)} and evaluates that. Before the rest of the chapter replaces substitution, this section finishes the story with four points:
 \begin{enumerate}
   \item \code{let} is a function application in disguise;
   \item a substituted expression that contains a free variable can still be captured;

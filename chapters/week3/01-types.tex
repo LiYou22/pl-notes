@@ -148,7 +148,8 @@ Use a \emph{pair} (a tuple of two values). Its type is written with \code{*}, on
 - number
 2
 > (car (pair 1 2))
-car: unbound identifier
+car: free variable while typechecking
+  in: car
 \end{lstlisting}
 A list has any length but one element type. A pair has exactly two slots, and each slot has its own type. A pair is a separate kind of value from a list: \code{plai-typed} provides no \code{car} or \code{cdr} at all. Use \code{fst}/\code{snd} for pairs and \code{first}/\code{rest} for lists.
 

@@ -41,12 +41,17 @@ shows one evaluation step per line. In the interpreter chapters, $e$ ranges over
 \chapter*{Interpreter Versions at a Glance}
 \addcontentsline{toc}{chapter}{Interpreter Versions at a Glance}
 Each row is taken from the section it points to; an empty cell means that section does not say.
-\begin{center}
-\small
-\begin{tabularx}{\textwidth}{@{}>{\raggedright}p{0.2\textwidth}l>{\raggedright}X>{\raggedright}p{0.13\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}@{}}
+
+\begingroup\small
+\begin{xltabular}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.2\textwidth}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.13\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}@{}}
 \toprule
 version / file & section & what it adds & scope & where state lives \\
 \midrule
+\endfirsthead
+\toprule
+version / file & section & what it adds & scope & where state lives \\
+\midrule
+\endhead
 \code{lecture3b.rkt} & \ref{sec:calc} & the calculator: parser and interpreter & & none (pure) \\
 \code{eval} with eager \code{let} & \ref{sec:letsubst} & \code{idC}, \code{letC}, eager substitution & & none (pure) \\
 \code{eval-lazy} & \ref{sec:lazy} & lazy substitution & capture can give the dynamic answers & none (pure) \\
@@ -67,9 +72,18 @@ version / file & section & what it adds & scope & where state lives \\
 \code{lec7.rkt} & \ref{sec:recinline} & \code{rec} with \code{fix} inlined, fresh name from \code{gensym} & & the store (backpatching a box) \\
 Recitation 7 & \ref{sec:rec7-interp} & \code{rec} rewritten into a call to \code{Z} & & none: no mutation \\
 Recitation 8 & \ref{sec:rec8} & lambda calculus, normal-order evaluation & & \\
+\code{lecture09b.rkt} (in class) & \ref{sec:raisevalue} & \code{try}, \code{raise} as a special value \code{raiseV} (fails) & lexical & none (pure) \\
+\code{lecture09c.rkt} & \ref{sec:cpsexn} & continuation-passing style; \code{try}, \code{raise} with \code{find-handler} & lexical & none (pure); the rest of the computation is the argument \code{k} \\
+Recitation 9 & \ref{sec:rec9} & number trees: CPS with Racket functions, then defunctionalized & & none (pure); the continuation is a function, then data \\
+\code{lecture10a.rkt}, \code{lecture10a-}\allowbreak\code{corrected.rkt} & \ref{sec:exnchain} & a separate chain of handlers \code{kexn}; the first forgets to pop it & & none (pure); two continuations, \code{k} and \code{kexn} \\
+\code{lecture10b.rkt} & \ref{sec:continfun} & continuations as Racket functions & & none (pure); \code{k} and \code{kexn} are functions \\
+\code{lecture10d.rkt} & \ref{sec:letccinterp} & \code{let/cc}, continuation values \code{continV} & & none (pure); a \code{continV} saves \code{k} and \code{kexn} \\
+\code{lecture11b.rkt} & \ref{sec:typecheck} & type checker \code{tc-env}; annotations on \code{lambda} and \code{let} & & none (pure) \\
+\code{lecture11c.rkt} & \ref{sec:typerec} & type rules for \code{if-zero?} and annotated \code{rec} (not evaluated) & & none (pure) \\
+\code{lec13.rkt} (followed from the recording) & \ref{sec:nondetmonad} & booleans, \code{if}, \code{(nondet)}; all possible values as a list, with \code{mbind}, \code{mret}, \code{mlet} & lexical & none (pure); a result is a list of possible values \\
 \bottomrule
-\end{tabularx}
-\end{center}
+\end{xltabular}
+\endgroup
 \listofdefinitions
 \listofkeypoints
 
@@ -81,6 +95,11 @@ Recitation 8 & \ref{sec:rec8} & lambda calculus, normal-order evaluation & & \\
 \include{chapters/ch06-week6}
 \include{chapters/ch07-week7}
 \include{chapters/ch08-week8}
+\include{chapters/ch09-week9}
+\include{chapters/ch10-week10}
+\include{chapters/ch11-week11}
+\include{chapters/ch12-week12}
+\include{chapters/ch13-week13}
 
 \appendix
 \include{chapters/appendix-interpreters}
@@ -96,6 +115,7 @@ Recitation 8 & \ref{sec:rec8} & lambda calculus, normal-order evaluation & & \\
 \bibitem{TYR} P.~Ragde. \emph{Teach Yourself Racket}. \url{https://cs.uwaterloo.ca/~plragde/flaneries/TYR/}
 \bibitem{Gould} S.~J. Gould. What, if anything, is a zebra? Reprinted in \emph{Hen's Teeth and Horse's Toes}. Norton, 1983.
 \bibitem{ClingerWand} W.~Clinger and M.~Wand. Hygienic macro technology. \emph{Proceedings of the ACM on Programming Languages} 4 (HOPL), 2020. \url{https://doi.org/10.1145/3386330}
+\bibitem{Wadler} P.~Wadler. Theorems for free! In \emph{Proceedings of the Fourth International Conference on Functional Programming Languages and Computer Architecture (FPCA)}, 1989.
 \bibitem{FearOfMacros} G.~Hendershott. \emph{Fear of Macros}. \url{https://www.greghendershott.com/fear-of-macros/}
 \end{thebibliography}
 

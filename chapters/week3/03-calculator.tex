@@ -16,7 +16,8 @@ Two questions come first. How do we hand a program to Racket as data, without Ra
 \emph{Idea.} The apostrophe \code{'}, read ``quote'', means ``do not evaluate this; keep it as data''. Without it, \code{x} is a variable to look up. With it, \code{'x} is the name itself, a value called a \emph{symbol}:
 \begin{lstlisting}[style=repl]
 > x
-x: free variable while typechecking in: x
+x: free variable while typechecking
+  in: x
 > 'x
 - symbol
 'x

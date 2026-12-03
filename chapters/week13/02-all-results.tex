@@ -1,0 +1,98 @@
+\section{All Possible Values}
+\label{sec:nondetlist}
+
+\emph{Idea.} Let the interpreter compute every possible value at once. Its result type changes from one value to a list of them:
+\begin{lstlisting}
+(define (eval-env (env : Env) (e : Expr)) : (listof Value)
+\end{lstlisting}
+Every clause must now return a list. An expression without choice has exactly one possible value; \code{(nondet)} has two:
+\begin{lstlisting}
+    [numC (n) (list (numV n))]
+    [boolC (b) (list (boolV b))]
+    [lambdaC (x e) (list (closV env x e))]
+    [recC (f x e) (list (recV env f x e))]
+    [nondetC () (list (boolV #t) (boolV #f))]
+\end{lstlisting}
+
+\subsection{Combining Two Lists of Possibilities}
+
+\code{(+ e1 e2)} is harder. Each of \code{e1} and \code{e2} now gives a list of possible values, and any value of \code{e1} can occur together with any value of \code{e2}. So the possible sums are the sums of all pairs: the \emph{Cartesian product} of the two lists. If \code{e1} has $m$ possible values and \code{e2} has $n$, the sum has $m \times n$ (the rule of product of counting).
+
+Two helpers build the product. \code{mjoin} flattens a list of lists by appending them:
+\begin{lstlisting}
+(define (mjoin (l : (listof (listof 'a)))) : (listof 'a)
+  (foldr append empty l))
+
+(define (product-list (l1 : (listof 'a)) (l2 : (listof 'b))) : (listof ('a * 'b))
+  (mjoin (map (lambda (x) (map (lambda (y) (pair x y)) l2)) l1)))
+\end{lstlisting}
+In \code{product-list}, the inner \code{map} pairs one \code{x} with every element of \code{l2}; the outer \code{map} does this for every \code{x} of \code{l1}. That gives one list per \code{x}, and \code{mjoin} turns the list of lists into one list:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+expression & value \\
+\midrule
+\code{(map (lambda (x) (map \ldots{} (list 10 20))) (list 1 2 3))} & \code{((1 . 10) (1 . 20)) ((2 . 10) (2 . 20)) ((3 . 10) (3 . 20))}, three lists \\
+\code{(product-list (list 1 2 3) (list 10 20))} & \code{(1 . 10) (1 . 20) (2 . 10) (2 . 20) (3 . 10) (3 . 20)} \\
+\code{(product-list (list 1 2) empty)} & \code{empty} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The pairs come in the order of two nested loops, \code{l1} outside. If either list is empty, so is the product.
+
+With the product, each binary operator applies itself to every pair:
+\begin{lstlisting}
+    [plusC (e1 e2)
+           (let* ([v1 (eval-env env e1)]
+                  [v2 (eval-env env e2)]
+                  [ps (product-list v1 v2)])
+             (map (lambda (p) (numV (+ (numV-n (fst p)) (numV-n (snd p))))) ps))]
+    [equal?C (e1 e2)
+             (let* ([v1 (eval-env env e1)]
+                    [v2 (eval-env env e2)]
+                    [ps (product-list v1 v2)])
+               (map (lambda (p) (boolV (equal? (fst p) (snd p)))) ps))]
+\end{lstlisting}
+\code{timesC} is \code{plusC} with \code{*}. \code{let*}, not \code{let}, because \code{ps} uses \code{v1} and \code{v2} (\secref{sec:scopestate}). \code{equal?C} compares the two \tyname{Value}s with Racket's \code{equal?}, so it compares booleans as well as numbers.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+program & \code{eval} \\
+\midrule
+\code{(nondet)} & \code{\#t \#f} \\
+\code{(+ (if (nondet) 1 2) (if (nondet) 10 20))} & \code{11 21 12 22} \\
+\code{(+ (if (nondet) 1 2) (if (nondet) 2 1))} & \code{3 2 4 3} \\
+\code{(equal? (nondet) (nondet))} & \code{\#t \#f \#f \#t} \\
+\code{(equal? 0 0)} & \code{\#t} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The results are listed without \code{numV} and \code{boolV}. The third row has four possible \emph{runs} but only three different values; the list keeps one entry per run, so 3 appears twice. The fourth row makes two independent choices, so all four combinations occur.
+
+\subsection{\texorpdfstring{An \code{if} That Runs Both Branches}{An if That Runs Both Branches}}
+
+\code{if} has three subexpressions. Following \code{+}, one could take the product of all three lists and pick a branch for each triple:
+\begin{lstlisting}
+    [ifC (guard e1 e2)
+         (let ([ps (product-list (eval-env env guard)
+                                 (product-list (eval-env env e1) (eval-env env e2)))])
+           (map (lambda (p)
+                  (if (boolV-b (fst p))
+                      (fst (snd p))
+                      (snd (snd p)))) ps))]
+\end{lstlisting}
+\codenotemark{w13n2}
+This evaluates \emph{both} branches before looking at the guard. The answers can already be wrong: \code{(if \#t 1 (nondet))} gives \code{1 1}, once for each possible value of the branch that is never taken. And a recursive function no longer stops:
+
+\begin{pitfall}[A conditional must not evaluate both branches]
+With this \code{ifC}, \code{((rec fact n (if (equal? n 0) 1 (* n (fact (+ n -1))))) 5)} does not terminate (it was stopped after 15 seconds; the correct interpreter gives 120 at once). At \code{n} $=$ 0 the else branch \code{(fact (+ n -1))} is evaluated anyway, then at $-1$, and so on. Week~6 met the same mistake with state (\secref{sec:storeexamples}). The guard must be evaluated first, and then, for each of its values, only the branch it selects.
+\end{pitfall}
+
+\begin{exercise}[Counting runs]
+\label{ex:w13count}
+How many entries does the list for \code{(+ (if (nondet) 1 2) (+ (if (nondet) 10 20) (if (nondet) 100 200)))} have, and how many of them are different?
+\end{exercise}
+\begin{solution}
+Eight, all different: $2 \times 2 \times 2$ runs, and the eight sums are distinct. The interpreter lists them as 111, 211, 121, 221, 112, 212, 122, 222: as in nested loops, the first choice varies slowest (1 in the first four entries) and the last choice fastest.
+\end{solution}

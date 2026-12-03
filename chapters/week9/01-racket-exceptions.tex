@@ -1,0 +1,125 @@
+\section{Exceptions in Racket}
+\label{sec:racketexn}
+
+\emph{Problem.} When something goes wrong, a Racket program stops. Each of these three expressions ends the program with an error message:
+\begin{lstlisting}[style=repl]
+> (/ 1 0)
+/: division by zero
+> (car 17)
+car: contract violation
+  expected: pair?
+  given: 17
+> (error 'myfunction "Something bad happened!")
+myfunction: Something bad happened!
+\end{lstlisting}
+The last one is raised on purpose: \code{(error name message)} reports an error from the function \code{name}. Many programs should not crash on an error. A server that fails on one request should still answer the next one. So we need a way to \emph{recover}: to say ``if this code fails, do that instead''.
+
+\subsection{\texttt{with-handlers}}
+
+\emph{Idea.} Wrap the code that may fail, and give a function to run if it does.
+
+\begin{definition}[\code{with-handlers}]
+\index{with-handlers@\code{with-handlers}}The form
+\begin{lstlisting}
+(with-handlers ([pred1 handler1] ... [predN handlerN])
+  body)
+\end{lstlisting}
+evaluates \code{body}.
+\begin{enumerate}
+  \item If \code{body} returns a value normally, that value is the result, and no predicate or handler runs.
+  \item If \code{body} \emph{raises} a value \code{v}, the rest of \code{body} is skipped. Each predicate is applied to \code{v}, in order. The handler of the first predicate that returns true is called on \code{v}, and its result is the result of the whole \code{with-handlers}.
+  \item If no predicate returns true, \code{v} goes on to the next \code{with-handlers} outside this one.
+\end{enumerate}
+\end{definition}
+
+The first example of the lecture code catches the \code{error} from above. The predicate \code{exn:fail?} is true for every value that Racket's built-in errors raise:
+\begin{lstlisting}
+(with-handlers ([exn:fail? (lambda (exn) "We're handling the bad thing.")])
+  (error 'myfunction "Something bad happened!"))
+\end{lstlisting}
+The result is the string \code{"We're handling the bad thing."}. The program goes on.
+
+\subsubsection{The rest of the body is skipped} The body may have several expressions, run in order:
+\begin{lstlisting}
+(with-handlers ([exn:fail? (lambda (exn) "We're handling the bad thing.")])
+  (displayln "Started running!")
+  (error 'myfunction "Something bad happened!")
+  (displayln "Never got here.")
+  )
+\end{lstlisting}
+\keepwithnext
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & expression & what happens \\
+\midrule
+1 & \code{(displayln "Started running!")} & prints \code{Started running!} \\
+2 & \code{(error 'myfunction ...)} & raises; the rest of the body is skipped \\
+3 & \code{exn:fail?} on the raised value & true \\
+4 & the handler & returns \code{"We're handling the bad thing."} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\code{Never got here.} is not printed. The handler's string does not go back to the place of the error to let the body continue; it becomes the value of the whole \code{with-handlers}.
+
+\begin{keypoint}[Raising gives up the rest of the body]
+A raise abandons everything that was still waiting to run, up to the \code{with-handlers} that catches it. The handler's result replaces the whole \code{with-handlers} expression, not the expression that raised.
+\end{keypoint}
+
+\subsection{Choosing a Handler}
+
+\emph{Problem.} Different errors may need different handling. A predicate decides which handler applies.
+
+Racket's errors come in a hierarchy. Each kind has its own predicate, and an error of a more specific kind also satisfies the predicates of the more general kinds:
+\begin{center}
+\code{exn} $\supset$ \code{exn:fail} $\supset$ \code{exn:fail:contract} $\supset$ \code{exn:fail:contract:divide-by-zero}
+\end{center}
+For the three errors at the start of this section:
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+raised by & \code{exn:fail?} & \code{exn:fail:contract?} & \code{exn:fail:contract:divide-by-zero?} \\
+\midrule
+\code{(/ 1 0)} & \#t & \#t & \#t \\
+\code{(car 17)} & \#t & \#t & \#f \\
+\code{(error 'f "x")} & \#t & \#f & \#f \\
+\bottomrule
+\end{tabular}
+\end{center}
+Since the predicates are tried in order, the specific one must come first:
+\begin{lstlisting}
+(with-handlers ([exn:fail:contract:divide-by-zero?
+                 (lambda (exn) "Division by 0")]
+                [exn:fail? (lambda (exn) "We're handling the bad thing.")])
+  (/ 1 0))
+\end{lstlisting}
+The result is \code{"Division by 0"}. With the two clauses swapped, \code{exn:fail?} would match first and the result would be \code{"We're handling the bad thing."}; the division-by-zero handler could never run.
+
+\subsubsection{Any value can be raised} \code{(raise v)} raises \code{v} itself, which need not be an error. A predicate is any function of one argument:
+\begin{lstlisting}
+(with-handlers ([(lambda (v) #t) (lambda (n) (displayln n))])
+  (raise 27))                                   ; prints 27
+
+(with-handlers ([even? (lambda (n) (displayln "It was even."))]
+                [odd? (lambda (n) (displayln "It was odd."))])
+  (raise 27))                                   ; prints It was odd.
+\end{lstlisting}
+If no predicate matches and there is no other \code{with-handlers} around, the program stops:
+\begin{lstlisting}[style=repl]
+> (with-handlers ([even? (lambda (n) (displayln "It was even."))])
+    (raise 17))
+uncaught exception: 17
+\end{lstlisting}
+\codenotemark{w9n1}
+
+\subsubsection{Nested handlers} When \code{with-handlers} forms are nested, a raise reaches the innermost one first:
+\begin{lstlisting}
+(with-handlers ([exn:fail? (lambda (exn) "We're handling the exception")])
+  (with-handlers ([exn:fail:contract:divide-by-zero?
+                   (lambda (exn) "Division by 0")])
+    (displayln "Hello")
+    (/ 1 0)
+    (displayln "World")))
+\end{lstlisting}
+This prints \code{Hello} and returns \code{"Division by 0"}. The inner predicate matches, so the outer handler never runs, and \code{World} is never printed. Had the inner predicate been \code{string?}, which is false for an error value, the raise would have gone on to the outer \code{with-handlers}, and the result would be \code{"We're handling the exception"}.
+\codenotemark{w9n2}

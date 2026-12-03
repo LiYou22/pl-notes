@@ -1,0 +1,76 @@
+\section{Programs with More Than One Answer}
+\label{sec:nondetlang}
+
+\emph{Problem.} The lecture began with a question: what kind of program can give different outputs when it is run several times on the same input? On a single processor that runs one instruction after another, none of our programs can. With several processors, two parts of a program run at the same time, and which one reaches a shared box first can change from run to run. In a distributed system, messages between machines can arrive in a different order each time. The program is the same; the order of events, and so the output, is not. Such a program is \emph{nondeterministic}.
+
+\begin{definition}[Nondeterminism]
+\index{nondeterminism}A program is \emph{nondeterministic} if it can produce different results on different runs, because some choice during its execution is not fixed by the program. Its meaning is then not one value but the \emph{set of values} it can produce.
+\end{definition}
+
+To study this without processors or networks, we give the language a single source of choice.
+
+\subsection{The Language}
+
+The interpreter starts from the environment interpreter with recursion of week~7 (\code{recV}, \secref{sec:recproblem}). The type annotations of week~11 are gone: this week has no type checker. \code{if-zero?} is replaced by booleans and a real \code{if}:
+\begin{lstlisting}
+(define-type Expr
+  [numC (n : number)]
+  [boolC (b : boolean)]
+  [plusC (e1 : Expr) (e2 : Expr)]
+  [timesC (e1 : Expr) (e2 : Expr)]
+  [equal?C (e1 : Expr) (e2 : Expr)]
+  [ifC (guard : Expr) (e1 : Expr) (e2 : Expr)]
+  [letC (x : symbol) (e1 : Expr) (e2 : Expr)]
+  [lambdaC (x : symbol) (e : Expr)]
+  [appC (e1 : Expr) (e2 : Expr)]
+  [idC (x : symbol)]
+  [recC (f : symbol) (x : symbol) (e : Expr)]
+  [nondetC] ; When executing (nondet) it non-deterministically returns either #t or #f
+  )
+
+(define-type Value
+  [numV (n : number)]
+  [boolV (b : boolean)]
+  [closV (env : Env) (x : symbol) (e : Expr)]
+  [recV (env : Env) (f : symbol) (x : symbol) (e : Expr)])
+\end{lstlisting}
+In concrete syntax, \code{\#t} and \code{\#f} are booleans, \code{(equal? e1 e2)} compares, \code{(if g e1 e2)} chooses, and \code{(nondet)} is the choice:
+\begin{lstlisting}
+    [(s-exp-boolean? s) (boolC (s-exp->boolean s))]
+    ...
+            [(equal?) (equal?C (parse (second l)) (parse (third l)))]
+            [(if) (ifC (parse (second l)) (parse (third l)) (parse (fourth l)))]
+            [(nondet) (nondetC)]
+\end{lstlisting}
+The \code{nondet} line must come before the \code{else} line, which treats every other list as an application: \code{'(nondet)} has no second element, so \code{(parse (second l))} would fail.
+
+\codenotemark{w13n1}
+
+\subsection{First Try: Choose at Random}
+
+The interpreter so far returns one \tyname{Value}. The simplest way to give \code{(nondet)} a meaning is to flip a coin. \code{random} comes from Racket and is imported with a type:
+\begin{lstlisting}
+(require (typed-in racket/base [random : (number -> number)]))
+
+(define (generate-bool)
+  (if (= (random 2) 1) #t #f))
+\end{lstlisting}
+\code{(random 2)} is 0 or 1. Every clause of \code{eval-env} stays as before, with \code{ifC} testing \code{boolV-b} of the guard, and one clause is added:
+\begin{lstlisting}
+    [nondetC () (boolV (generate-bool))]
+\end{lstlisting}
+(A variant with no fields still needs the empty list \code{()} in \code{type-case}.) Three runs of \code{(eval (parse '(nondet)))} gave \code{(boolV \#f)}, \code{(boolV \#t)}, \code{(boolV \#f)}.
+
+This interpreter does model a nondeterministic machine: each run is one possible execution. But it answers the wrong question. Here is a factorial that may give up at any level of the recursion and return 1:
+\begin{lstlisting}
+(define e1 (parse '(let fact (rec fact x
+                               (if (nondet) 1
+                                   (if (equal? x 0) 1
+                                       (* x (fact (+ x -1))))))
+                     (fact 5))))
+\end{lstlisting}
+Six runs of \code{(eval e1)} gave 1, 120, 20, 20, 1, 1, and six more gave 5, 20, 1, 5, 1, 5. Which values \emph{can} it give? Running it more often makes it likely, but never certain, that every value has appeared. A bug that shows up in one execution out of a thousand is exactly the kind that testing misses.
+
+\begin{keypoint}[One run, or all runs]
+A nondeterministic program has two descriptions: what one run gives, and the set of everything a run can give. A random interpreter computes the first. To reason about the program, for example to show that no run gives a wrong answer, we need the second.
+\end{keypoint}

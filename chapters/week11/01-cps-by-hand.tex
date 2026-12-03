@@ -1,0 +1,121 @@
+\section{Continuation-Passing Style by Hand}
+\label{sec:cpshand}
+
+\emph{Problem.} In \Cref{ch:week9} the interpreter was rewritten so that every call is a tail call, and Recitation~9 did the same with a small interpreter (\secref{sec:rec9}). The same rewrite works on any recursive function. This section applies it to three of them, next to the accumulator versions of weeks~1 and~2 (\secref{sec:exprrec}, \secref{sec:listsrec}). All three functions follow one pattern, in \code{\#lang racket}, from \code{lecture11a.rkt}.
+
+\subsection{Factorial}
+
+\begin{lstlisting}
+(define (fact n)
+  (if (equal? n 0)
+      1
+      (* n (fact (- n 1)))))
+\end{lstlisting}
+\code{fact} is not tail recursive: the \code{*} waits for the recursive call. Each level leaves one multiplication on the stack:
+\begin{lstlisting}
+(fact 5)
+(* 5 (fact 4))
+(* 5 (* 4 (fact 3)))
+(* 5 (* 4 (* 3 (* 2 (* 1 (fact 0))))))
+\end{lstlisting}
+
+\subsubsection{With an accumulator} The multiplication is done before the call, on a running product:
+\begin{lstlisting}
+(define (fact-acc n acc)
+  (if (equal? n 0)
+      acc
+      (fact-acc (- n 1) (* n acc))))
+
+(define (fact2 n)
+  (fact-acc n 1))
+\end{lstlisting}
+\code{(fact2 5)} calls \code{(fact-acc 5 1)}, \code{(fact-acc 4 5)}, \code{(fact-acc 3 20)}, \ldots, and returns 120. This multiplies in a different order, $1 \cdot 5 \cdot 4 \cdots$ instead of $5 \cdot (4 \cdot (\cdots 1))$, which gives the same product only because multiplication is associative and commutative.
+
+\subsubsection{With a continuation} Instead of a running product, pass a function \code{k} that says what to do with the result of the recursive call:
+\begin{lstlisting}
+(define (fact-contin n k)
+  (if (equal? n 0)
+      (k 1)
+      (fact-contin (- n 1) (lambda (x) (k (* n x))))))
+
+(define (fact3 n)
+  (fact-contin n (lambda (x) x)))
+\end{lstlisting}
+The base case does not return 1; it passes 1 to \code{k}. The recursive case does not multiply after the call; it builds a new continuation: ``when you have the factorial \code{x} of $n-1$, multiply it by $n$ and give that to \code{k}''. The \code{lambda (x)} stands for the hole in \code{(* n }$\square$\code{)}, the work that \code{fact} left waiting.
+\begin{lstlisting}
+(fact3 3)
+(fact-contin 3 (lambda (x) x))
+(fact-contin 2 (lambda (x) ((lambda (x) x) (* 3 x))))
+(fact-contin 1 (lambda (x) (k3 (* 2 x))))       ; k3: the lambda with (* 3 x)
+(fact-contin 0 (lambda (x) (k2 (* 1 x))))       ; k2: the lambda with (* 2 x)
+((lambda (x) (k2 (* 1 x))) 1)                   ; then 1 * 1, 2 * 1, 3 * 2
+6
+\end{lstlisting}
+Every call is now a tail call. The multiplications still happen in the same order as in \code{fact}, innermost first, once the base case calls \code{k}.
+
+\subsection{Reverse}
+
+\begin{lstlisting}
+(define (rev l)
+  (if (equal? l empty)
+      empty
+      (append (rev (rest l)) (list (first l)))))
+\end{lstlisting}
+This is the \code{rev} of week~2 with \code{append} in place of \code{snoc}. The accumulator version moves each element onto the accumulator on the way down, which reverses the list by itself:
+\begin{lstlisting}
+(define (rev-acc l acc)
+  (if (equal? l empty)
+      acc
+      (rev-acc (rest l) (cons (first l) acc))))
+
+(define (rev2 l)
+  (rev-acc l empty))
+\end{lstlisting}
+\code{(rev-acc '(1 2 3 4 5) empty)} calls \code{(rev-acc '(2 3 4 5) '(1))}, then \code{(rev-acc '(3 4 5) '(2 1))}, and so on. The continuation version follows \code{rev} line by line:
+\begin{lstlisting}
+(define (rev-contin l k)
+  (if (equal? l empty)
+      (k empty)
+      (rev-contin (rest l) (lambda (rl) (k (append rl (list (first l))))))))
+
+(define (rev3 l)
+  (rev-contin l (lambda (x) x)))
+\end{lstlisting}
+\code{rl} is the reversed rest, the value that \code{(rev (rest l))} returned in \code{rev}, and the body of the \code{lambda} is the work \code{rev} did with it. All three give \code{'(5 4 3 2 1)} for \code{'(1 2 3 4 5)}. \code{rev-contin} still calls \code{append} once per element, so it is as slow as \code{rev}, $O(n^2)$; \code{rev-acc} is $O(n)$. CPS changes where the waiting work is kept, not how much work there is.
+
+\subsection{Map}
+
+\begin{lstlisting}
+(define (map f l)
+  (if (equal? l empty)
+      empty
+      (cons (f (first l)) (map f (rest l)))))
+
+(define (map-contin f l k)
+  (if (equal? l empty)
+      (k empty)
+      (map-contin f (rest l) (lambda (fl) (k (cons (f (first l)) fl))))))
+
+(define (map2 f l)
+  (map-contin f l (lambda (x) x)))
+\end{lstlisting}
+\codenotemark{w11n1}
+Both give the same list. But \code{map-contin} calls \code{f} inside the continuation, so the calls of \code{f} happen on the way back, last element first. With an \code{f} that prints its argument, \code{(map f '(1 2 3))} prints 1, 2, 3 and \code{(map2 f '(1 2 3))} prints 3, 2, 1. Calling \code{f} before the recursive call, with \code{(let ([fa (f (first l))]) (map-contin f (rest l) (lambda (fl) (k (cons fa fl)))))}, keeps the order of \code{map}. In \code{map}, \code{(f (first l))} is evaluated before \code{(map f (rest l))} because Racket evaluates arguments from left to right; a faithful CPS version must evaluate them in the same order.
+
+\begin{keypoint}[Accumulator or continuation]
+Both make the recursive call a tail call by passing the waiting work as an argument. An accumulator does the work early, on a partial result; that works only when the work can be reordered, as for \code{*} and \code{cons} onto a reversed list. A continuation does the work late, in the original order, by wrapping it in a function; that always works. The waiting work does not disappear: it moves from the stack into a chain of closures, one per level.
+\end{keypoint}
+
+\begin{exercise}[Map with an accumulator]
+\label{ex:w11mapacc}
+Write \code{map} with an accumulator, consing \code{(f (first l))} onto \code{acc} and returning \code{acc} at the end. What does \code{(map-acc add1 '(1 2 3) '())} give, and why does a continuation not have this problem?
+\end{exercise}
+\begin{solution}
+\begin{lstlisting}
+(define (map-acc f l acc)
+  (if (empty? l)
+      acc
+      (map-acc f (rest l) (cons (f (first l)) acc))))
+\end{lstlisting}
+It gives \code{'(4 3 2)}: the elements come out reversed, because each one is consed onto the front of the results of the elements before it. The fix is a final \code{reverse}. The continuation version conses each element onto the results of the elements \emph{after} it, as \code{map} does, because the \code{cons} runs only once the rest of the list has been mapped.
+\end{solution}

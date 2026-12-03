@@ -1,0 +1,88 @@
+\section{Functions of Type \texorpdfstring{\code{('a -> 'a)}}{('a -> 'a)}}
+\label{sec:paramid}
+
+\emph{Problem.} In week~3, \code{plai-typed} reported types with type variables, such as \code{((listof 'a) -> 'a)} for \code{first} (\secref{sec:types}). A type variable \code{'a} can stand for any type, and the function works for all of them. Suppose all we know about a function \code{f} is that it has type \code{('a -> 'a)}. What can \code{f} do?
+
+\emph{Idea.} \code{f} must work for every type \code{'a}: numbers, booleans, lists, functions. So it cannot do anything that only makes sense for some types. It cannot add 1 to its argument, take its \code{first}, or call it. It also cannot produce a value of type \code{'a} out of nothing, because it does not know which type that is. The only value of type \code{'a} it has is its argument.
+
+\subsection{Seven Functions}
+
+All seven functions of \code{lecture12a.rkt} below have type \code{('a -> 'a)}; this is the type \code{plai-typed} reports for each.
+\begin{lstlisting}
+(define (f1 x)
+  x)
+
+(define f2
+  (lambda (x) x))
+
+(define (f3 x)
+  (begin (+ 1 2)
+         x))
+
+(define b (box 0))
+
+(define f4
+  (lambda (x)
+    (begin (set-box! b 1)
+           x)))
+
+(define f5
+  (lambda (x)
+    (first (cons x (cons x empty)))))
+
+(define f6
+  (lambda (x)
+    (begin (error 'f6 "Hello")
+           x)))
+
+(define (f7 x)
+  (begin (f7 x)
+         x))
+\end{lstlisting}
+\codenotemark{w12n1}
+Each one returns \code{x} if it returns at all. The question is whether a program can tell it apart from \code{f1}:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+function & behaves like the identity? \\
+\midrule
+\code{f2} & yes: \code{f1} written with \code{lambda} \\
+\code{f3} & yes: \code{(+ 1 2)} is computed and thrown away, and nothing can observe it \\
+\code{f4} & no: it changes the box \code{b}. After \code{(set-box! b 0)}, \code{(begin (f4 5) (unbox b))} is 1; with \code{f1} it is 0 \\
+\code{f5} & yes: it builds a two-element list and takes its first element \\
+\code{f6} & no: every call fails with \code{f6: Hello} \\
+\code{f7} & no: every call calls \code{f7} again, forever, and never returns \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\code{f3} and \code{f5} do extra work, but only on values whose type they know. \code{f5} builds a list containing \code{x}, but does not look inside \code{x}, and the only element it can take out of the list is \code{x}. The three that differ from the identity do so in the three ways the lecture names: a side effect (\code{f4}), an error (\code{f6}), and nontermination (\code{f7}).
+
+\begin{definition}[Parametricity]
+\index{parametricity}A function is \emph{parametric} in a type variable \code{'a} if it treats values of type \code{'a} as sealed: it can pass them around, store them in pairs, lists and boxes, and return them, but it cannot look inside them or make new ones. A function whose type contains \code{'a} has to be parametric, because it must work for every type \code{'a}. \emph{Parametricity} is the consequence: the type alone restricts what the function can do.
+\end{definition}
+
+The comment in \code{lecture12a.rkt} states the result for \code{('a -> 'a)}:
+\begin{keypoint}[The only total, pure function of type \code{('a -> 'a)} is the identity]
+If \code{f} has type \code{('a -> 'a)}, and \code{f} is \emph{pure} (no side effects), never raises an error, and always terminates, then \code{f} is equivalent to the identity function: no program can tell \code{(f v)} apart from \code{v}.
+\end{keypoint}
+Each of the three conditions excludes one of \code{f4}, \code{f6}, \code{f7}. Without them, the type still says something: if \code{f} returns a value, that value is its argument.
+
+\subsection{What the Annotations Mean}
+
+The functions of the following sections are written with annotations such as \code{(p : ('a * 'a))}. In \code{plai-typed} an annotation with \code{'a} does \emph{not} promise that the function works for all types. \code{'a} is only a name for a type that the checker will work out:
+\begin{lstlisting}[style=repl]
+> (define (bad (x : 'a)) : 'a (+ x 1))
+> bad
+- (number -> number)
+\end{lstlisting}
+\begin{pitfall}[The reported type is the type]
+\code{bad} is accepted, with type \code{(number -> number)}: the \code{+} forces \code{'a} to be \code{number}. So an annotation with \code{'a} proves nothing about polymorphism. What counts is the type that \code{plai-typed} reports at the REPL (the line starting with \code{-}). The reasoning of this chapter applies only when that type contains the type variable.
+\end{pitfall}
+
+\begin{exercise}[Which can be told apart]
+\label{ex:w12f}
+Write a program that gives different results with \code{f1} and with \code{f4}, without printing anything. Can a program tell \code{f1} from \code{f3}?
+\end{exercise}
+\begin{solution}
+\code{(begin (set-box! b 0) (f 5) (unbox b))} gives 0 when \code{f} is \code{f1} and 1 when \code{f} is \code{f4}. No program can tell \code{f1} from \code{f3}: both return their argument, and computing \code{(+ 1 2)} has no effect that anything else can see. Only the time taken differs.
+\end{solution}

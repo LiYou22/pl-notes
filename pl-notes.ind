@@ -1,43 +1,71 @@
 \begin{theindex}
 
-  \item $\alpha$-equivalence, \hyperpage{103}
+  \item $\alpha$-equivalence, \hyperpage{107}
 
   \indexspace
 
-  \item call-by-name, \hyperpage{90}
-  \item call-by-value, \hyperpage{87}
-  \item capture, \hyperpage{81}
-  \item closure, \hyperpage{37}
+  \item call-by-name, \hyperpage{94}
+  \item call-by-value, \hyperpage{91}
+  \item capture, \hyperpage{85}
+  \item closure, \hyperpage{40}
+  \item continuation, \hyperpage{256}
+    \subitem delimited, \hyperpage{287}
+    \subitem first-class, \hyperpage{278}
+  \item continuation-passing style, \hyperpage{259}
 
   \indexspace
 
-  \item desugaring, \hyperpage{100}
+  \item defunctionalization, \hyperpage{265}
+  \item desugaring, \hyperpage{104}
 
   \indexspace
 
-  \item environment, \hyperpage{106}
-  \item $\eta$-expansion, \hyperpage{195}
+  \item environment, \hyperpage{110}
+  \item $\eta$-expansion, \hyperpage{199}
 
   \indexspace
 
-  \item forwarding function, \hyperpage{191}
-  \item free variable, \hyperpage{80}
+  \item forwarding function, \hyperpage{195}
+  \item free variable, \hyperpage{84}
 
   \indexspace
 
-  \item hygiene, \hyperpage{225}
+  \item generator, \hyperpage{281}
 
   \indexspace
 
-  \item location, \hyperpage{139}
+  \item hygiene, \hyperpage{229}
 
   \indexspace
 
-  \item normal order, \hyperpage{236}
+  \item \code{let/cc}, \hyperpage{278}
+  \item location, \hyperpage{143}
 
   \indexspace
 
-  \item store, \hyperpage{139}
-  \item store-passing, \hyperpage{141}
+  \item nondeterminism, \hyperpage{319}
+  \item normal order, \hyperpage{240}
+
+  \indexspace
+
+  \item parametricity, \hyperpage{311}
+
+  \indexspace
+
+  \item \code{raise}, \hyperpage{253}
+
+  \indexspace
+
+  \item store, \hyperpage{143}
+  \item store-passing, \hyperpage{145}
+
+  \indexspace
+
+  \item \code{try}, \hyperpage{253}
+  \item type checker, \hyperpage{301}
+
+  \indexspace
+
+  \item \code{with-handlers}, \hyperpage{250}
 
 \end{theindex}

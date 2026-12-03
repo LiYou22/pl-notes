@@ -1,0 +1,129 @@
+\section{Generators}
+\label{sec:generators}
+
+\emph{Problem.} A function runs from start to end and returns once. Sometimes we want a function that produces its values one at a time: return the first, and when called again, resume where it stopped and return the next.
+
+\begin{definition}[Generator]
+\index{generator}A \emph{generator} is a function that produces a sequence of values one per call. Each call resumes the generator's body where the previous call left it, runs until the body \emph{yields} the next value, and returns that value to the caller.
+\end{definition}
+
+\emph{Idea.} Two continuations are involved in every call, and \code{let/cc} gives us both.
+\begin{enumerate}
+  \item The caller's continuation, ``where the value should go''. The caller passes it in as an argument, called \code{send}.
+  \item The generator's own continuation at the point where it yields, ``where to resume''. The generator saves it in a box \code{b} before sending the value out.
+\end{enumerate}
+On the next call, the box is full, and the generator calls the saved continuation instead of starting the body over.
+
+\subsection{A First Generator}
+
+From \code{lecture10c.rkt}:
+\begin{lstlisting}
+(define generate-numbers-1
+  (let ([b (box false)])
+    (lambda (send)
+        (if (unbox b)
+            ((unbox b) '())                       ; resume
+            (begin                                ; first call: start
+             (let/cc k (set-box! b k) (send 1))
+             (let/cc k (set-box! b k) (send 2))
+             (let/cc k (set-box! b k) (send 3))
+             (send 4))))))
+\end{lstlisting}
+\begin{itemize}
+  \item The \code{let} around the \code{lambda} creates one box per generator, shared by all its calls, as in \code{new-loc} (\secref{sec:freshloc}).
+  \item To yield a value, the body saves ``the rest of the body after this \code{let/cc}'' in \code{b}, then calls \code{send}. Calling \code{send} does not return: the value goes to the caller.
+  \item On a later call, \code{((unbox b) '())} resumes the body after the last \code{let/cc}. The \code{'()} becomes the value of that \code{let/cc} expression, which the body ignores.
+\end{itemize}
+A caller gets a value by passing its own continuation: \code{(let/cc k (generate-numbers-1 k))}. Four such calls, each a top-level form, print 1, 2, 3, and 4.
+
+\subsection{The Bug: Sending to the First Caller}
+
+When the body resumes, it continues \emph{inside the first call}, so \code{send} there is still the first caller's continuation. Every value after the first is sent back to the first caller, not to the one that asked for it. At top level this goes unnoticed: each top-level form has its own boundary (the Remark in \Cref{sec:letcc}), so the first caller's continuation is just ``print the value'', and then the file goes on with the next form. Inside one expression it does not work:
+\begin{lstlisting}
+(let* ([a1 (let/cc k (generate-numbers-1 k))]
+       [a2 (let/cc k (generate-numbers-1 k))]
+       [a3 (let/cc k (generate-numbers-1 k))])
+  (list a1 a2 a3))         ; never finishes
+\end{lstlisting}
+\begin{enumerate}
+  \item The first call starts the body and sends 1 to its caller: \code{a1} $=$ 1.
+  \item The second call resumes the body, which sends 2 to the \emph{first} caller. So \code{a1} is bound again, now to 2, and the \code{let*} goes on from there: it calls the generator for \code{a2} again.
+  \item That call resumes the body, which sends 3 to the first caller: \code{a1} $=$ 3. Then the same with 4.
+  \item After \code{(send 4)} no new continuation is saved, so \code{b} still holds the point just before \code{(send 4)}. Each further call sends 4 to \code{a1} again, forever. \code{a2} is never bound.
+\end{enumerate}
+
+\code{generate-numbers-2} only moves the saving into a helper, and has the same bug:
+\begin{lstlisting}
+(define generate-numbers-2
+  (let ([b (box false)])
+    (lambda (outer-send)
+      (let ([send (lambda (v) (let/cc k (set-box! b k) (outer-send v)))])
+        (if (unbox b)
+            ((unbox b) '())
+            (begin (send 1) (send 2) (send 3) (send 4)))))))
+\end{lstlisting}
+\code{send} closes over \code{outer-send} of the call that created it, the first call.
+
+\subsection{The Fix}
+
+The resumed body must learn who is calling now. The value passed to the saved continuation is the way in: instead of \code{'()}, pass the current caller's \code{outer-send}, and let the body store it.
+\begin{lstlisting}
+(define generate-numbers-3
+  (let ([b (box false)])
+    (lambda (outer-send)
+      (let* ([send-to (box outer-send)]
+             [send (lambda (v)
+                     (set-box! send-to
+                               (let/cc k (set-box! b k)
+                                         ((unbox send-to) v))))])
+        (if (unbox b)
+            ((unbox b) outer-send)
+            (begin (send 1) (send 2) (send 3) (send 4)))))))
+\end{lstlisting}
+\begin{itemize}
+  \item \code{send-to} is a box holding the continuation of the current caller. \code{send} reads it each time, instead of using a fixed \code{outer-send}.
+  \item To yield \code{v}, \code{send} saves its continuation in \code{b}, and sends \code{v} to \code{(unbox send-to)}.
+  \item A later call runs \code{((unbox b) outer-send)}. This resumes the body inside \code{send}, where the \code{let/cc} now returns the new caller's \code{outer-send}, and \code{set-box!} stores it in \code{send-to}. The next \code{send} goes to the new caller.
+\end{itemize}
+The box that is updated is the \code{send-to} of the \emph{first} call, since the body that resumes belongs to that call; each later call creates its own \code{send-to} and never uses it. With this version the \code{let*} above gives \code{'(1 2 3)}.
+
+\subsubsection{Abstracting the generator} \code{generate-producer} takes the body, a function of \code{send}, and wraps the plumbing of \code{generate-numbers-3} around it:
+\begin{lstlisting}
+(define (generate-producer body)
+  (let ([b (box false)])
+    (lambda (outer-send)
+      (let* ([send-to (box outer-send)]
+             [send (lambda (v)
+                     (set-box! send-to
+                               (let/cc k (set-box! b k)
+                                         ((unbox send-to) v))))])
+        (if (unbox b)
+            ((unbox b) outer-send)
+            (body send))))))
+
+(define (generate-numbers-body-4 send)
+  (begin (send 1) (send 2) (send 3) (send 4)))
+
+(define generate-numbers-4
+  (generate-producer generate-numbers-body-4))
+
+(define (get producer) (let/cc k (producer k)))
+
+(list (get generate-numbers-4)
+      (get generate-numbers-4)
+      (get generate-numbers-4))   ; '(1 2 3)
+\end{lstlisting}
+\codenotemark{w10n6}
+The body is now an ordinary function that calls \code{send} for each value. It does not know that it is suspended and resumed between the calls.
+
+\begin{keypoint}[A generator juggles two continuations]
+A generator call involves the caller's continuation, where the value goes, and the generator's own saved continuation, where to resume. Each yield saves the second and calls the first. Because the caller changes from call to call, the generator must take the caller's continuation anew on every resume; keeping the first one sends every value back to the first caller.
+\end{keypoint}
+
+\begin{exercise}[What the resume value is for]
+\label{ex:w10resume}
+In \code{generate-numbers-1}, a resume calls \code{((unbox b) '())}; in \code{generate-numbers-3} it calls \code{((unbox b) outer-send)}. Where does that argument end up in each version?
+\end{exercise}
+\begin{solution}
+In both, it becomes the value of the \code{let/cc} expression where the body last stopped. In \code{generate-numbers-1} that value is thrown away: the \code{let/cc} is one expression of a \code{begin}, and the \code{begin} goes on to the next one. In \code{generate-numbers-3} the \code{let/cc} is the argument of \code{(set-box! send-to \ldots)}, so the new caller's continuation is stored, and the next \code{send} uses it.
+\end{solution}

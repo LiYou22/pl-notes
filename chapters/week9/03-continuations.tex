@@ -1,0 +1,143 @@
+\section{Continuations}
+\label{sec:contin}
+
+\emph{Problem.} Attempt~1 (\Cref{sec:raisevalue}), which made \code{raise} return a special value \code{raiseV}, failed because the work that remains after an expression is evaluated sits on Racket's call stack. This section makes that work explicit in the interpreter. It does not handle exceptions yet; \Cref{sec:cpsexn} adds them.
+
+\subsection{The Rest of the Computation}
+
+Take
+\begin{lstlisting}
+(+ 1 (+ 2 (+ 3 (raise 4))))
+\end{lstlisting}
+and stop at the moment \code{(raise 4)} is about to run. Leave a hole $\square$ where its value would go, and ask: once some value fills the hole, what would still have to happen? Add 3 to $\square$, add 2 to that, add 1 to that, and stop. In other words, the rest of the program is
+\begin{center}
+\code{(+ 1 (+ 2 (+ 3 }$\square$\code{)))}
+\end{center}
+a program with a hole $\square$ where the current expression's value will go.
+
+\begin{definition}[Continuation]
+\index{continuation}The \emph{continuation} of an expression, at the moment it is evaluated, is the rest of the computation: what will be done with the expression's value once it is known.
+\end{definition}
+
+Every expression being evaluated has a continuation. For the \code{3} in the program above, it is \code{(+ 1 (+ 2 (+ }$\square$\code{ (raise 4))))}: add the hole to the value of \code{(raise 4)}, then add 2, then add 1. For the whole program, it is ``nothing: the value is the answer''.
+
+In Attempt~1 the continuation exists, but only on Racket's stack. Each unfinished addition is one unfinished call to \code{eval-env}, one \emph{stack frame} (week~1, \secref{sec:exprrec}: a record of a call that is still waiting for a result).
+
+\subsection{Frames as Data}
+
+\emph{Idea.} Represent the continuation as a list of frames that we build ourselves. A \emph{frame} records one unfinished piece of work and what it needs to finish. \code{eval-env} takes the continuation as an extra argument \code{k}. When it has a value, it does not return it to its caller for more work; it hands the value to \code{k}. (Recitation~9, \Cref{sec:rec9}, derives these frames from continuations written as Racket functions, by a transformation called defunctionalization.) Only when \code{k} is empty is the value returned, and it then passes back unchanged through all the calls.
+
+In \code{(+ 1 (+ 2 (+ 3 }$\square$\code{)))}, each \code{+} is waiting for its right argument and already knows its left one. So the continuation is three frames of the kind ``add to a known left value'', and a last frame ``stop''.
+
+An addition goes through two stages, so it needs two kinds of frame:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}ll>{\raggedright\arraybackslash}X@{}}
+\toprule
+frame & the addition is & stored, to finish later \\
+\midrule
+\code{(plusLK e2 env k)} & evaluating its left operand & the right operand \code{e2} (not yet evaluated) and its environment \\
+\code{(plusRK v env k)} & evaluating its right operand & the left operand's value \code{v} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\code{L} and \code{R} say which operand is being evaluated. Every frame except \code{haltK} also stores \code{k}, the continuation of the whole addition, so the frames form a chain. \code{(haltK)}, the frame with nothing in it, ends the chain.
+
+We write a continuation as a list of its frames, innermost first, leaving out \code{env} and \code{k}. For example, \code{[plusRK 3, plusRK 2, plusRK 1, halt]} is \code{(+ 1 (+ 2 (+ 3 }$\square$\code{)))}.
+
+\subsection{The Code}
+
+Compared with 5e (\secref{sec:closures}): a new type \code{Contin}, a new function \code{apply-contin}, and \code{eval-env} takes \code{k} and is rewritten clause by clause. \code{Expr}, \code{Value}, the parser, and the environment are unchanged. First the frames, from \code{lecture09c.rkt} without the three that \Cref{sec:cpsexn} adds:
+\begin{lstlisting}
+(define-type Contin
+  [haltK]
+  [plusLK (e : Expr) (env : Env) (k : Contin)]
+  [plusRK (v : Value) (env : Env) (k : Contin)]
+  [timesLK (e : Expr) (env : Env) (k : Contin)]
+  [timesRK (v : Value) (env : Env) (k : Contin)]
+  [appLK (e : Expr) (env : Env) (k : Contin)]
+  [appRK (v : Value) (env : Env) (k : Contin)])
+\end{lstlisting}
+Multiplication and application have the same two stages as addition, so they get the same two kinds of frame.
+
+\code{eval-env} now does one of two things. An expression whose value is known at once hands it to \code{k}. An expression with subexpressions pushes a frame and evaluates its first subexpression:
+\begin{lstlisting}
+(define (eval-env (env : Env) (e : Expr) (k : Contin)) : Value
+  (type-case Expr e
+    [numC (n) (apply-contin k (numV n))]
+    [lambdaC (x e) (apply-contin k (closV env x e))]
+    [idC (x) (apply-contin k (lookup x env))]
+    [plusC (e1 e2) (eval-env env e1 (plusLK e2 env k))]
+    [timesC (e1 e2) (eval-env env e1 (timesLK e2 env k))]
+    [appC (e1 e2) (eval-env env e1 (appLK e2 env k))]
+    [letC (x e1 e2) (eval-env env (appC (lambdaC x e2) e1) k)]
+    ...))
+
+(define (eval (e : Expr))
+  (eval-env empty-env e (haltK)))
+\end{lstlisting}
+\code{letC} is rewritten into an application, \code{((lambda x e2) e1)}, as in week~5 (\secref{sec:substrev}), so it needs no frame of its own. A whole program starts with \code{(haltK)}: nothing is left to do after it.
+
+\code{apply-contin} receives a value \code{v} and the continuation that is waiting for it, and does the work of the innermost frame:
+\begin{lstlisting}
+(define (apply-contin (k : Contin) (v : Value)) : Value
+  (type-case Contin k
+    [haltK () v]
+    [plusLK (e2 env k)                 ; left value v is ready: go right
+            (eval-env env e2 (plusRK v env k))]
+    [plusRK (v1 env k)                 ; right value v is ready: add
+            (apply-contin k (numV (+ (numV-n v1) (numV-n v))))]
+    [timesLK (e2 env k)
+             (eval-env env e2 (timesRK v env k))]
+    [timesRK (v1 env k)
+             (apply-contin k (numV (* (numV-n v1) (numV-n v))))]
+    [appLK (e2 env k)                  ; the function v is ready
+           (eval-env env e2 (appRK v env k))]
+    [appRK (v1 env k)                  ; the argument v is ready: call v1
+           (eval-env (extend-env (bind (closV-x v1) v) (closV-env v1))
+                     (closV-e v1)
+                     k)]
+    ...))
+\end{lstlisting}
+\codenotemark{w9n4}
+In the \code{RK} clauses, the frame's \code{v1} is the left value saved earlier, and the argument \code{v} is the right value that just arrived. Only \code{haltK} returns a value; every other clause passes its result on.
+
+\subsubsection{Walkthrough} \code{(+ (+ 1 2) 4)}. Each row is one call: ``eval $e$'' is a call of \code{eval-env} on the expression $e$, and ``apply $v$'' is a call of \code{apply-contin} with the value $v$. The third column is the \code{k} given to that call.
+\keepwithnext
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}rll>{\raggedright\arraybackslash}X@{}}
+\toprule
+step & call & \code{k} & what it does \\
+\midrule
+1 & eval \code{(+ (+ 1 2) 4)} & \code{[halt]} & push \code{plusLK 4}, eval the left operand \\
+2 & eval \code{(+ 1 2)} & \code{[plusLK 4, halt]} & push \code{plusLK 2}, eval the left operand \\
+3 & eval \code{1} & \code{[plusLK 2, plusLK 4, halt]} & a value at once: apply 1 \\
+4 & apply 1 & \code{[plusLK 2, plusLK 4, halt]} & replace \code{plusLK 2} by \code{plusRK 1}, eval \code{2} \\
+5 & eval \code{2} & \code{[plusRK 1, plusLK 4, halt]} & apply 2 \\
+6 & apply 2 & \code{[plusRK 1, plusLK 4, halt]} & add $1+2$, pop the frame, apply 3 \\
+7 & apply 3 & \code{[plusLK 4, halt]} & replace \code{plusLK 4} by \code{plusRK 3}, eval \code{4} \\
+8 & eval \code{4} & \code{[plusRK 3, halt]} & apply 4 \\
+9 & apply 4 & \code{[plusRK 3, halt]} & add $3+4$, pop the frame, apply 7 \\
+10 & apply 7 & \code{[halt]} & return \code{(numV 7)} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Step~1 pushed \code{plusLK 4}, holding the expression \code{4}; step~7 replaced it with \code{plusRK 3}, holding the left value 3; step~9 removed it. The list of frames grows and shrinks as the stack of unfinished \code{eval-env} calls did in Attempt~1.
+
+\subsubsection{Application} In the \code{appRK} clause, the function's body is evaluated in the closure's environment, but with the continuation \code{k} of the call. The value of the body \emph{is} the value of the call, so whatever was waiting for the call now waits for the body. For \code{(+ 1 ((lambda x (* x 2)) 5))}, the call's continuation is \code{[plusRK 1, halt]}. The body \code{(* x 2)} runs with \code{x} $=$ 5 in that same continuation, so its value 10 is added to 1, giving 11. No frame is pushed for the call itself, because nothing is left to do in the \code{appC} clause once the body runs.
+
+\begin{keypoint}[The environment follows the text; the continuation follows the calls]
+A function body runs in two pieces of context:
+\begin{itemize}
+  \item the environment saved in the closure, from where the function was \emph{written} (lexical scope);
+  \item the continuation of the call, from where the function was \emph{called}.
+\end{itemize}
+The continuation behaves like the store of week~6 (Key Point~\ref{kp:envstore}: the environment follows the program text, the store follows the order of evaluation).
+\end{keypoint}
+
+\begin{definition}[Continuation-passing style]
+\index{continuation-passing style}An interpreter is in \emph{continuation-passing style} (CPS) when every evaluation function takes the continuation as an argument and, instead of returning a value, passes it to the continuation.
+\end{definition}
+
+\begin{remark}[Every call is a tail call]
+In \code{eval-env} and \code{apply-contin}, every call to \code{eval-env} or \code{apply-contin} is a tail call (week~1, \secref{sec:exprrec}: the last thing the caller does, with no work left waiting). For example, \code{plusC} no longer waits for \code{e1} and then adds; the addition is stored in the \code{plusLK} frame. So Racket's own stack does not grow as the program nests deeper; the waiting work is all in \code{k}. This is the same move as the accumulator of week~1: \code{fact-helper} carries the product so far in an extra argument \code{acc}, so its recursive call has no multiplication left waiting and is a tail call.
+\end{remark}

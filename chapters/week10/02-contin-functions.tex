@@ -1,0 +1,94 @@
+\section{Continuations as Racket Functions}
+\label{sec:continfun}
+
+\emph{Problem.} Recitation~9 (\secref{sec:rec9}) went from continuations written as Racket functions to continuations written as data, because \code{find-handler} had to look inside them. Now that \code{raise} uses \code{kexn} instead, nothing looks inside a frame any more: \code{apply-contin} only ever \emph{runs} the innermost frame on a value. That is exactly what calling a function does.
+
+\emph{Idea.} Undo the defunctionalization. Each case of \code{Contin} becomes a function with the same name and the same arguments (except \code{tryRK}, below), which returns a \code{lambda}. The body of the \code{lambda} is that frame's clause of \code{apply-contin}, and the frame's fields become its free variables. \code{apply-contin} becomes a function call. The same is done for \code{ExnContin}.
+
+\subsection{The Code}
+
+From \code{lecture10b.rkt}. The two types become type aliases for function types:
+\begin{lstlisting}
+(define-type-alias Contin (ExnContin Value -> Value))
+(define-type-alias ExnContin (Value -> Value))
+
+(define (apply-contin (k : Contin) (kexn : ExnContin) (v : Value)) : Value
+  (k kexn v))
+\end{lstlisting}
+A continuation takes the value \emph{and} the current handler chain. As in the data version, where \code{apply-contin} took \code{k}, \code{kexn}, and \code{v}, the chain is passed along with the value rather than stored in the frame; this keeps \code{eval-env} unchanged. \code{tryRK} is the one frame that must ignore the chain it receives, so it stores the outer one itself.
+
+The frames, each one clause of the old \code{apply-contin}:
+\begin{lstlisting}
+(define (haltK) : Contin
+  (lambda (kexn v) v))
+
+(define (plusLK e2 env k) : Contin
+  (lambda (kexn v) (eval-env env e2 (plusRK v env k) kexn)))
+
+(define (plusRK v1 env k) : Contin
+  (lambda (kexn v) (apply-contin k kexn (numV (+ (numV-n v1) (numV-n v))))))
+
+(define (appRK v1 env k) : Contin
+  (lambda (kexn v) (eval-env (extend-env (bind (closV-x v1) v) (closV-env v1))
+                             (closV-e v1) k kexn)))
+\end{lstlisting}
+\code{timesLK}, \code{timesRK}, and \code{appLK} follow the same pattern. \code{eval-env} does not change at all. In \code{lecture10a-corrected.rkt}, \code{(plusLK e2 env k)} called a constructor; now it calls a function with the same arguments, which builds a closure. Even \code{(haltK)} in \code{eval} is still a call with no arguments.
+
+The handler chain, each case of the old \code{apply-exncontin}:
+\begin{lstlisting}
+(define (apply-exncontin kexn (v : Value))
+  (kexn v))
+
+(define (haltEK) : ExnContin
+  (lambda (v) (error 'halteEK "Uncaught Raise.")))
+
+(define (tryEK handler env k kexn) : ExnContin
+  (lambda (v)
+    (eval-env (extend-env (bind (closV-x handler) v)
+                          (closV-env handler)) (closV-e handler) k kexn)))
+\end{lstlisting}
+The frames for \code{try} and \code{raise}:
+\begin{lstlisting}
+(define (tryLK body env k)
+  (lambda (kexn v)
+    (eval-env env body (tryRK v env k kexn) (tryEK v env k kexn))))
+
+; Restore the exception continuation from outside the try on normal exit
+(define (tryRK handler env k saved-kexn)
+  (lambda (kexn v) (apply-contin k saved-kexn v)))
+
+(define (raiseK env k)
+  (lambda (kexn v) (apply-exncontin kexn v)))
+\end{lstlisting}
+\codenotemark{w10n4}
+\code{tryRK} is the one frame that changes shape. In the data version it popped the handler with \code{(tryEK-kexn kexn)}, reading a field of the chain it received. A chain is now a function, which has no fields. So \code{tryLK} gives the outer chain to \code{tryRK} when it builds it, as a fourth argument \code{saved-kexn}, and \code{tryRK} ignores the \code{kexn} it receives. Both versions pass on the same chain: the \code{kexn} that reaches \code{tryRK} is the \code{tryEK} pushed by \code{tryLK}, and that entry's \code{kexn} field is the \code{kexn} that \code{tryLK} had, which is \code{saved-kexn}.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & data (\code{lecture10a-corrected.rkt}) & functions (\code{lecture10b.rkt}) \\
+\midrule
+a frame & a case of \code{Contin} & a function that returns a \code{lambda} \\
+\code{apply-contin} & \code{type-case} on the frame & \code{(k kexn v)} \\
+adding a kind of frame & a new case and a new clause of \code{apply-contin} & one new function \\
+looking inside a frame & possible & impossible: a function can only be called \\
+\code{tryRK} restores the chain & \code{(tryEK-kexn kexn)} & from its own field \code{saved-kexn} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{keypoint}[Functions or data]
+Continuations as functions and continuations as data give the same interpreter: up to \code{tryRK}, one is the defunctionalization of the other (\Cref{sec:rec9}). The difference is what else can be done with them. Data can be inspected, which \code{find-handler} needed. Functions can only be called, which is all \code{apply-contin} needs once handlers live on their own chain. The separate chain of \Cref{sec:exnchain} is what makes this version possible.
+\end{keypoint}
+
+\begin{remark}[Metacircular again]
+As in \Cref{sec:metacirc}, where the interpreter's boxes and functions became Racket's boxes and functions, the interpreter's continuations are now Racket functions. The live-coded copy is named \code{lecture10-contin-as-metacircular.rkt} after this. The continuation is still explicit: every call in \code{eval-env} and in the frames is a tail call, so Racket's own stack does not grow with the program (\Cref{sec:contin}).
+\end{remark}
+
+\begin{exercise}[Defunctionalize \code{tryRK}]
+\label{ex:w10defuntryrk}
+Suppose we defunctionalize \code{lecture10b.rkt} again. Which fields does the case for \code{tryRK} need, judging by the free variables of its \code{lambda}? Compare with the \code{tryRK} case of \code{lecture10a-corrected.rkt}.
+\end{exercise}
+\begin{solution}
+The \code{lambda} in \code{tryRK} uses only \code{k} and \code{saved-kexn}; \code{handler} and \code{env} are arguments of \code{tryRK} that its body never reads. So the case needs two fields, \code{(tryRK (k : Contin) (saved-kexn : ExnContin))}. The \code{tryRK} of \code{lecture10a-corrected.rkt} has \code{handler}, \code{env}, and \code{k}, and no saved chain, because it can read the chain from the \code{tryEK} it receives. The \code{handler} field is left over from \code{lecture09c.rkt}, where \code{find-handler} read it.
+\end{solution}

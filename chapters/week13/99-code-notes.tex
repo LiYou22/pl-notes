@@ -1,0 +1,21 @@
+\section{Notes on the Code}
+\label{sec:codenotes13}
+
+% TODO: check every listing of this chapter against the posted lecture code
+The lecture code had not been posted when this chapter was written. The listings are from \code{lec13.rkt}, written while following the lecture recording, and its last version was checked against a photo of the lecture screen (the file open there was \code{lecture13a-start.rkt}). Every result in the chapter was obtained by running that file, or a modified copy where the text says so, with Racket~9.3.
+
+\begin{movedcodenote}{w13n1}
+The file still contains the parts of week~7's interpreter that the new \code{eval-env} replaced, in a \code{\#| \ldots |\#} block comment after the last clause, and the earlier test expressions in another block comment at the end. \code{generate-bool} and the \code{require} of \code{random} stay in the file after the interpreter stops using them.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w13n2}
+This \code{ifC} was written in lecture and then commented out. The version in the file applies \code{boolV-b} to no argument, \code{(if (boolV-b) (fst p) \ldots)}, and binds with \code{(let [ps \ldots] \ldots)} without the outer parentheses; the listing fixes both, so that its behaviour can be shown. The results in the text are from a copy of the interpreter with this clause.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w13n3}
+In the version followed from the recording, \code{appC} was written with nested \code{mbind}s as shown, before \code{mlet} existed; the names \code{fv}, \code{av}, \code{cenv}, \code{renv} and \code{body} are ours. As in week~7, application binds the function's own name \emph{on top of} the parameter, so in \code{(rec f f \ldots)} the body's \code{f} is the function.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w13n4}
+The clauses for \code{numC}, \code{boolC}, \code{lambdaC}, \code{recC}, \code{nondetC} and the first lines of \code{plusC} are as on the lecture screen. The body of \code{plusC} was cut off in the photo; the \code{mret} line is our completion. The clauses for \code{timesC} and \code{equal?C} were not visible and are still written with \code{product-list} in the file (\Cref{ex:w13prod} rewrites them). \code{idC} uses \code{list}, which is \code{mret}. The screen also showed, before \code{eval-env}, the comments \code{; (equal? (nondet) (nondet))}, \code{; -> nondet} and \code{; (equal? 0 0)}.
+\end{movedcodenote}

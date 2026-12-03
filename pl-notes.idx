@@ -1,15 +1,28 @@
-\indexentry{closure|hyperpage}{37}
-\indexentry{free variable|hyperpage}{80}
-\indexentry{capture|hyperpage}{81}
-\indexentry{call-by-value|hyperpage}{87}
-\indexentry{call-by-name|hyperpage}{90}
-\indexentry{desugaring|hyperpage}{100}
-\indexentry{alpha-equivalence@$\alpha$-equivalence|hyperpage}{103}
-\indexentry{environment|hyperpage}{106}
-\indexentry{store|hyperpage}{139}
-\indexentry{location|hyperpage}{139}
-\indexentry{store-passing|hyperpage}{141}
-\indexentry{forwarding function|hyperpage}{191}
-\indexentry{eta-expansion@$\eta$-expansion|hyperpage}{195}
-\indexentry{hygiene|hyperpage}{225}
-\indexentry{normal order|hyperpage}{236}
+\indexentry{closure|hyperpage}{40}
+\indexentry{free variable|hyperpage}{84}
+\indexentry{capture|hyperpage}{85}
+\indexentry{call-by-value|hyperpage}{91}
+\indexentry{call-by-name|hyperpage}{94}
+\indexentry{desugaring|hyperpage}{104}
+\indexentry{alpha-equivalence@$\alpha$-equivalence|hyperpage}{107}
+\indexentry{environment|hyperpage}{110}
+\indexentry{store|hyperpage}{143}
+\indexentry{location|hyperpage}{143}
+\indexentry{store-passing|hyperpage}{145}
+\indexentry{forwarding function|hyperpage}{195}
+\indexentry{eta-expansion@$\eta$-expansion|hyperpage}{199}
+\indexentry{hygiene|hyperpage}{229}
+\indexentry{normal order|hyperpage}{240}
+\indexentry{with-handlers@\code{with-handlers}|hyperpage}{250}
+\indexentry{try@\code{try}|hyperpage}{253}
+\indexentry{raise@\code{raise}|hyperpage}{253}
+\indexentry{continuation|hyperpage}{256}
+\indexentry{continuation-passing style|hyperpage}{259}
+\indexentry{defunctionalization|hyperpage}{265}
+\indexentry{let/cc@\code{let/cc}|hyperpage}{278}
+\indexentry{continuation!first-class|hyperpage}{278}
+\indexentry{generator|hyperpage}{281}
+\indexentry{continuation!delimited|hyperpage}{287}
+\indexentry{type checker|hyperpage}{301}
+\indexentry{parametricity|hyperpage}{311}
+\indexentry{nondeterminism|hyperpage}{319}

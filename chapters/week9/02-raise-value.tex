@@ -1,0 +1,128 @@
+\section{Attempt 1: \texttt{raise} as a Value}
+\label{sec:raisevalue}
+
+\emph{Problem.} Our own language has no way to recover from an error. We add two forms that work like \code{with-handlers} and \code{raise}, and implement them in the interpreter.
+
+\subsection{The Forms \texttt{try} and \texttt{raise}}
+
+\begin{definition}[\code{try}, \code{raise}]
+\index{try@\code{try}}\index{raise@\code{raise}}\code{(raise e)} evaluates \code{e} to a value \code{v} and raises \code{v}. \code{(try handler body)} evaluates \code{handler} to a function, then evaluates \code{body}.
+\begin{itemize}
+  \item If \code{body} returns a value normally, that value is the result of the \code{try}.
+  \item If \code{body} raises \code{v}, the rest of \code{body} is skipped, the handler is applied to \code{v}, and its result is the result of the \code{try}.
+\end{itemize}
+\end{definition}
+Compared with Racket's \code{with-handlers}, a \code{try} has a single handler and no predicate: it catches every raised value. The handler is a function of our language, written with our \code{lambda}, whose parameter is a bare name: \code{(lambda n (+ n 1))}, not \code{(lambda (n) (+ n 1))}. (Written the Racket way, the parser stops with \code{s-exp->symbol: not a symbol: '(n)}.)
+
+The expected results, which this section and \Cref{sec:cpsexn} will check:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+program & result & why \\
+\midrule
+\code{(try (lambda n (+ n 1)) 5)} & 5 & the body returns normally \\
+\code{(try (lambda n (+ n 1)) (raise 5))} & 6 & the handler gets 5 \\
+\code{(try (lambda n (+ n 1)) (+ (raise 5) 10))} & 6 & ``add 10'' is skipped \\
+\code{(raise (raise 10))} & error & no \code{try}: uncaught \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{The Code}
+
+\emph{Idea.} Let \code{raise} return a special value, \code{(raiseV v)}, meaning ``an exception carrying \code{v}''. A \code{try} looks at the value of its body: if it is a \code{raiseV}, call the handler on the value inside.
+
+The starting point, \code{lecture09b.rkt}, is Version~5e of week~5 (\secref{sec:closures}): the environment interpreter with \code{lambda}, where a function value is a closure \code{(closV env x e)} that saves the environment of its definition. Compared with 5e: \code{Expr} gets \code{tryC} and \code{raiseC}, \code{Value} gets \code{raiseV}, the parser gets two lines, and \code{eval-env} gets two clauses. The other clauses are the same.
+\begin{lstlisting}[linebackgroundcolor={\hllines{3,4,8,10,11,14,15,16,17,18,19,20,21,22,23,24}}]
+(define-type Expr
+  ...
+  [tryC (handler : Expr) (body : Expr)]          ;; NEW
+  [raiseC (e : Expr)])                           ;; NEW
+
+(define-type Value
+  ...
+  [raiseV (v : Value)])                          ;; NEW: an exception carrying v
+
+  [(try) (tryC (parse (second l)) (parse (third l)))]   ;; NEW (in parse)
+  [(raise) (raiseC (parse (second l)))]                 ;; NEW (in parse)
+
+  ;; in eval-env:
+  [raiseC (e)                                           ;; NEW
+          (raiseV (eval-env env e))]
+  [tryC (e1 e2)                                         ;; NEW
+        (let [(v1 (eval-env env e1))     ; the handler
+              (v2 (eval-env env e2))]    ; the body's value
+          (type-case Value v2
+            [numV (n) (numV n)]
+            [closV (env x e) (closV env x e)]
+            [raiseV (v)                  ; call the handler on v
+              (eval-env (extend-env (bind (closV-x v1) v) (closV-env v1))
+                        (closV-e v1))]))]
+\end{lstlisting}
+\codenotemark{w9n3}
+The \code{raiseV} clause of \code{tryC} is the \code{appC} clause of 5e (evaluate the body of the closure in its saved environment, extended with the parameter bound to the argument), applied to the handler \code{v1} and the raised value \code{v}: extend the handler's saved environment with its parameter bound to \code{v}, and evaluate its body.
+
+\subsubsection{Walkthrough: the body raises} \code{(try (lambda n (+ n 1)) (raise 5))}:
+\keepwithnext
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & expression & value \\
+\midrule
+1 & handler \code{(lambda n (+ n 1))} & \code{v1} $=$ \code{(closV [] n (+ n 1))} \\
+2 & body \code{(raise 5)} & \code{v2} $=$ \code{(raiseV (numV 5))} \\
+3 & \code{v2} is a \code{raiseV}: handler body \code{(+ n 1)} with \code{n} $=$ 5 & \code{(numV 6)} \\
+\bottomrule
+\end{tabular}
+\end{center}
+With body \code{5} instead, step~2 gives \code{(numV 5)}, which is not a \code{raiseV}, so the \code{try} returns \code{(numV 5)}. Both results match the table.
+
+\subsection{Where Attempt 1 Fails}
+
+\subsubsection{A raise inside an addition} \code{(try (lambda n (+ n 1)) (+ (raise 5) 10))} should give 6. Recall the \code{plusC} clause, unchanged from 5e:
+\begin{lstlisting}
+[plusC (e1 e2) (numV (+ (numV-n (eval-env env e1))
+                        (numV-n (eval-env env e2))))]
+\end{lstlisting}
+\keepwithnext
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+step & expression & value \\
+\midrule
+1 & handler \code{(lambda n (+ n 1))} & a closure \\
+2 & body \code{(+ (raise 5) 10)}: \code{plusC} evaluates \code{(raise 5)} & \code{(raiseV (numV 5))} \\
+3 & \code{plusC} applies \code{numV-n} to it & \textcolor{sigc}{error} \\
+\bottomrule
+\end{tabular}
+\end{center}
+The program stops at step~3 with
+\begin{lstlisting}[style=repl]
+numV-n: contract violation
+  expected: numV?
+  given: (raiseV (numV 5))
+\end{lstlisting}
+The \code{try} never sees the \code{raiseV}: evaluation stops inside the \code{plusC} clause before it can return anything to \code{tryC}.
+
+\subsubsection{A raise inside a raise} \code{(raise (raise 10))}, with no \code{try} around it, should stop with an uncaught exception. Instead:
+\begin{lstlisting}[style=repl]
+> (eval (parse '(raise (raise 10))))
+(raiseV (raiseV (numV 10)))
+\end{lstlisting}
+The inner \code{raise} returns \code{(raiseV (numV 10))} to the outer \code{raiseC} clause, which knows nothing about \code{raiseV} and wraps it again. The outer \code{raise} should never have run.
+
+\subsubsection{The root cause} Both failures have the same cause:
+\begin{enumerate}
+  \item \code{(raiseV v)} is an ordinary return value. It goes back only to the one clause that called \code{eval-env}.
+  \item That clause has work left to do with the value: \code{plusC} still has to add, the outer \code{raiseC} still has to wrap.
+  \item Nothing in the interpreter can skip that work, because it is not data in the interpreter. It is the rest of the Racket code of the \code{plusC} clause, waiting on Racket's call stack for \code{eval-env} to return.
+\end{enumerate}
+The example \code{(try h (+ 1 (+ 2 (+ 3 (raise 4)))))}, for any handler \code{h}, makes this worse: when \code{(raise 4)} runs, three unfinished additions are waiting on the stack, and all three must be skipped at once.
+
+\begin{beyond}[Patching Attempt 1]
+Attempt~1 could be patched: after every subexpression, every clause checks whether the value is a \code{raiseV} and, if so, returns it at once. That is a change to every clause, like threading the store through every clause in week~6 (\secref{sec:storepass}), and every new construct would need the same checks.
+\end{beyond}
+
+\begin{keypoint}[What is left to do is invisible]
+In a recursive interpreter, the work that remains after a subexpression is evaluated is kept by Racket, as the unfinished calls of \code{eval-env} on its call stack. An exception must skip that work, so the interpreter must hold it as data.
+\end{keypoint}

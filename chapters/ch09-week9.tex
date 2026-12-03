@@ -1,0 +1,42 @@
+\chapter{Week 9: Exceptions and Continuations}
+\label{ch:week9}
+
+Lecture 9: November 3, 2026. Recitation 9: November 6, 2026.
+
+Assigned reading and resources (course page):
+\begin{itemize}
+  % TODO: assigned reading from the course page
+  \item Lecture code: \code{lecture09a.rkt} (exceptions in Racket), \code{lecture09b.rkt} (the starting interpreter), and \code{lecture09c.rkt} (exceptions with continuations).
+  \item Live-coded copies: the student's own files, typed during lecture; this chapter refers to two of them, \code{lecture9-exception.rkt} and \code{lecture9-.rkt}.
+  \item Recitation handout: \code{recitation9.rkt} (CPS and defunctionalization).
+\end{itemize}
+
+Further reading:
+\begin{itemize}
+  \item \cite{PLAI} Chapter 14 (Control Operations): Section 14.2 (Continuation-Passing Style), Section 14.4 (Continuations and Stacks), and Section 14.5 (Tail Calls), on the ideas of \secref{sec:contin}.
+  \item \cite{Reynolds}, optional: the paper that introduced defunctionalization, the transformation of Recitation~9 (\secref{sec:rec9}), and used it with continuation-passing style to write interpreters.
+\end{itemize}
+
+In every interpreter so far, each clause of \code{eval-env} returns its value to the clause that called it, and an error such as \code{(/ 1 0)} stops the whole program. This chapter adds \emph{exceptions}: \code{(raise v)} gives up the rest of the computation up to the nearest \code{try}, and that \code{try}'s handler receives \code{v}.
+\begin{enumerate}
+  \item Racket already has exceptions, written with \code{with-handlers} and \code{raise}. They show the behavior we want to build.
+  \item A first attempt adds a special value \code{raiseV} that \code{raise} returns. It works when the \code{raise} is the whole body of the \code{try}, but in \code{(+ (raise 5) 10)} the addition crashes. The work that \code{raise} should skip, here ``add 10'', is kept on Racket's call stack, where the interpreter cannot see it.
+  \item The fix turns that work into data: a \emph{continuation}, a list of frames passed to \code{eval-env} as an extra argument \code{k}. This way of writing an interpreter is called continuation-passing style.
+  \item With the continuation in hand, \code{raise} walks outward along \code{k} to the nearest \code{try}, dropping every frame in between.
+  \item The recitation derives this style on a tiny language of number trees, in two steps: the CPS transformation passes the continuation as a Racket function, and defunctionalization turns those functions into data.
+\end{enumerate}
+This chapter covers:
+\begin{itemize}
+  \item \secref{sec:racketexn}: \code{with-handlers}, \code{raise}, and the predicates that pick a handler (\code{lecture09a.rkt});
+  \item \secref{sec:raisevalue}: the forms \code{try} and \code{raise}, and Attempt~1, which makes \code{raise} return a special value;
+  \item \secref{sec:contin}: continuations, and the interpreter rewritten in continuation-passing style;
+  \item \secref{sec:cpsexn}: \code{try} and \code{raise} with continuations, and which handler a \code{raise} reaches (\code{lecture09c.rkt});
+  \item \secref{sec:rec9}: Recitation~9, the CPS transformation and defunctionalization of an interpreter for number trees, and how they lead to the lecture's \code{Contin} and \code{apply-contin}.
+\end{itemize}
+
+\input{chapters/week9/01-racket-exceptions}
+\input{chapters/week9/02-raise-value}
+\input{chapters/week9/03-continuations}
+\input{chapters/week9/04-cps-exceptions}
+\input{chapters/week9/05-recitation9}
+\input{chapters/week9/99-code-notes}

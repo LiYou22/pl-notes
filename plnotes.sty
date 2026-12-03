@@ -21,6 +21,7 @@
 \RequirePackage{booktabs}
 \RequirePackage{array}
 \RequirePackage{tabularx}
+\RequirePackage{xltabular}
 \RequirePackage{enumitem}
 \setlist[itemize]{label=\textbullet, itemsep=2pt, topsep=4pt}
 \setlist[enumerate]{itemsep=2pt, topsep=4pt}
@@ -108,12 +109,23 @@
 
 % Chapter and section headings
 \RequirePackage{titlesec}
+% Chapter titles already say "Week N", so main chapters print no "Chapter N" label;
+% the appendix keeps "Appendix A".
 \titleformat{\chapter}[display]
   {\normalfont\bfseries}
-  {\huge\chaptertitlename\ \thechapter}
-  {20pt}
+  {}
+  {0pt}
   {\Huge\raggedright}
 \titlespacing*{\chapter}{0pt}{60pt}{30pt}
+% Table of contents: no chapter number in front of "Week N: ...".
+\RequirePackage{titletoc}
+\titlecontents{chapter}[0pt]{\addvspace{1em}\bfseries}{}{}{\hfill\contentspage}
+\appto\appendix{%
+  \titleformat{\chapter}[display]
+    {\normalfont\bfseries}
+    {\huge\appendixname\ \thechapter}
+    {20pt}
+    {\Huge\raggedright}}
 \titleformat{\section}{\normalfont\Large\bfseries}{\thesection}{1em}{}
 % Sections run on (no \clearpage), so pages are not left mostly empty; keep a heading off the bottom of a page
 \RequirePackage{needspace}
@@ -232,6 +244,7 @@
 \RequirePackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
 \RequirePackage[nameinlink,capitalise,noabbrev]{cleveref}
 \crefname{stmt}{Statement}{Statements}
+\crefname{chapter}{Week}{Weeks}
 \crefname{definition}{Definition}{Definitions}
 \crefname{theorem}{Theorem}{Theorems}
 \crefname{keypoint}{Key Point}{Key Points}

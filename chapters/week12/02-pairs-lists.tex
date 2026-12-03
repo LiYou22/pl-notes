@@ -1,0 +1,115 @@
+\section{Pairs, Booleans, and Lists}
+\label{sec:paramdata}
+
+\emph{Problem.} The same reasoning works for other types. For each type below, the question is the same: which functions of that type exist, and what do they have in common? Throughout this section, \emph{function} means a pure function that never fails and always terminates.
+
+\subsection{Pairs}
+
+\code{h1} and \code{g1} are \code{fst} and \code{snd} under other names:
+\begin{lstlisting}
+(define (h1 x)
+  (fst x))                              ; (('a * 'b) -> 'a)
+
+(define (g1 x)
+  (snd x))                              ; (('a * 'b) -> 'b)
+\end{lstlisting}
+A function of type \code{(('a * 'b) -> 'b)} must return a value of type \code{'b}, and the only one it has is the second component. So every such function is \code{snd}.
+
+When both components have the \emph{same} type, there are two choices. The comment in the file lists them: a function of type \code{(('a * 'a) -> 'a)} always returns the first component, or always the second.
+\begin{lstlisting}
+(define (q1 (p : ('a * 'a))) : 'a
+  (fst p))
+
+(define (q2 (p : ('a * 'a))) : 'a
+  (snd p))
+
+(define (q3 (p : ('a * 'a))) : 'a
+  (if (equal? (fst p) (snd p))
+      (fst p)
+      (snd p)))
+\end{lstlisting}
+\code{q3} seems to be a third option, because it looks at the components with \code{equal?}. But it behaves exactly like \code{q2}: when the components are equal, returning the first is the same as returning the second. \code{(q3 (pair 1 2))} is 2 and \code{(q3 (pair 3 3))} is 3, as with \code{q2}.
+
+\codenotemark{w12n2}
+
+\subsection{Booleans}
+
+\begin{lstlisting}
+(define (y1 (x1 : 'a) (x2 : 'a) (b : boolean)) : 'a
+  (if b
+      x1
+      x2))
+
+(define (y2 (x1 : 'a) (x2 : 'a) (b : boolean)) : 'a
+  x1)
+
+(define (y3 (x1 : 'a) (x2 : 'a) (b : boolean)) : 'a
+  x2)
+\end{lstlisting}
+A function of type \code{('a 'a boolean -> 'a)} returns \code{x1} or \code{x2}. The only thing it can base the choice on is \code{b}, whose type it knows. \code{b} has two values, and for each one the function picks one of the two arguments. So there are $2 \times 2 = 4$ such functions: \code{y1}, \code{y2}, \code{y3}, and one more that the file does not write, \code{(if b x2 x1)}.
+
+\subsection{Lists}
+
+The file asks two questions in comments.
+\begin{enumerate}
+  \item A function \code{f} has type \code{((listof 'a) -> (listof 'a))}. Can the list \code{(f (list 1 2 3 4))} contain 11?
+  \item The same question for a function of type \code{((listof number) -> (listof number))}.
+\end{enumerate}
+\emph{Answers.} (1) No. \code{f} cannot make a value of type \code{'a}, so every element of its result is an element of its argument. (2) Yes. Now \code{f} knows the elements are numbers: \code{(lambda (l) (map (lambda (n) (+ n 10)) l))} returns \code{(11 12 13 14)}, and \code{(lambda (l) (list 11))} returns \code{(11)}.
+
+The file's examples of the first type:
+\begin{lstlisting}
+(define (s1 (l : (listof 'a))) : (listof 'a)
+  (rest l))
+
+(define (s2 (l : (listof 'a))) : (listof 'a)
+   (map (lambda (x) x) l))
+
+(define (s3 (l : (listof 'a))) : (listof 'a)
+  l)
+
+(define (s4 l)
+  (append l l))
+
+(define (s5 (l : (listof 'a))) : (listof 'a)
+  empty)
+\end{lstlisting}
+\codenotemark{w12n3}
+They drop the first element, copy the list, return it, repeat it, and return nothing. Each function decides which elements to keep, and in which order and how many times, but it cannot look at the elements to decide. So the decision can depend only on the \emph{length} of the list.
+
+This can be stated as an equation. Take any function \code{g}, and change every element of the list by \code{g} before calling \code{f} or after: the result is the same.
+\begin{keypoint}[A free theorem for lists]
+If \code{f} has type \code{((listof 'a) -> (listof 'a))}, then for every function \code{g} and list \code{l},
+\begin{center}
+\code{(f (map g l))} \quad $=$ \quad \code{(map g (f l))}.
+\end{center}
+Changing the elements does not change what \code{f} does, because \code{f} never looks at them.
+\end{keypoint}
+For \code{s1}--\code{s5}, with \code{g} \code{=} \code{(lambda (x) (* x 10))} and \code{l} \code{=} \code{(list 1 2 3 4)}, both sides are equal. One such equation follows from the type of every function, which is why \cite{Wadler} calls them ``theorems for free''. The lecture does not state this equation; it states the question about 11.
+
+\begin{beyond}[\code{equal?} weakens the theorem]
+In \code{plai-typed}, \code{equal?} has type \code{('a 'a -> boolean)}: it can compare two values of \emph{any} type. A parametric function can use it to look at its elements after all, as \code{q3} did. The following function removes duplicates and has type \code{((listof 'a) -> (listof 'a))}:
+\begin{lstlisting}
+(define (dedup (l : (listof 'a))) : (listof 'a)
+  (cond [(empty? l) empty]
+        [(member (first l) (rest l)) (dedup (rest l))]
+        [else (cons (first l) (dedup (rest l)))]))
+\end{lstlisting}
+With \code{g} \code{=} \code{(lambda (x) 0)}, \code{(map g (dedup (list 1 1 2)))} is \code{(0 0)}, but \code{(dedup (map g (list 1 1 2)))} is \code{(0)}. The free theorem fails. The answer about 11 still holds, because \code{equal?} can compare values but not create them. (\code{member} uses \code{equal?}.) In Haskell, a function that compares values of type \code{a} must say so in its type, with an \code{Eq a} constraint. A type without the constraint then guarantees the theorem.
+\end{beyond}
+
+\begin{exercise}[Reading off the result]
+\label{ex:w12list}
+A function \code{f} of type \code{((listof 'a) -> (listof 'a))} gives \code{(list 4 3)} for \code{(list 1 2 3 4)}. What does it give for \code{(list 'a 'b 'c 'd)}?
+\end{exercise}
+\begin{solution}
+\code{(list 'd 'c)}. Take \code{g} that maps 1, 2, 3, 4 to \code{'a}, \code{'b}, \code{'c}, \code{'d}. By the free theorem, \code{(f (map g (list 1 2 3 4)))} $=$ \code{(map g (f (list 1 2 3 4)))} $=$ \code{(map g (list 4 3))} $=$ \code{(list 'd 'c)}. This needs \code{f} not to use \code{equal?} on the elements; with \code{equal?}, no conclusion is possible from one example.
+\end{solution}
+
+\begin{exercise}[How many]
+\label{ex:w12count}
+How many functions of type \code{(('a * 'a) boolean -> 'a)} are there, up to equivalence?
+\end{exercise}
+\begin{solution}
+Four, as for \code{('a 'a boolean -> 'a)}: for each of the two values of the boolean, return the first or the second component.
+\end{solution}

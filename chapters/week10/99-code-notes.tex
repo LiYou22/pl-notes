@@ -1,0 +1,34 @@
+\section{Notes on the Code}
+\label{sec:codenotes10}
+
+\begin{movedcodenote}{w10n1}
+\code{lecture10a-init.rkt} is \code{lecture09c.rkt} with different tests: the macro \code{(define-syntax-rule (test-equal-num? a b) (test a (numV b)))} checks that an expression evaluates to \code{(numV b)}, and the \code{eval} calls of \code{lecture09c.rkt} that only printed a result became such tests. It is a macro rather than a function so that \code{test} reports the expression itself. All the files of this lecture written in \code{plai-typed} use it, and the posted files from \code{lecture10a.rkt} on add \code{(test/exn (eval (parse '(raise 1))) "Uncaught")}, which passes if evaluating the expression raises an error whose message contains \code{"Uncaught"}.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w10n2}
+In \code{apply-exncontin}, the \code{tryEK} clause names its last field \code{kexn}, the same name as the argument. Inside the clause the field hides the argument, so the handler gets the chain stored in the entry, as intended. The argument \code{kexn} has no type annotation; \code{plai-typed} infers \code{ExnContin} from the \code{type-case}.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w10n3}
+The posted files differ only in the \code{tryRK} clause and the last test: \code{lecture10a-corrected.rkt} pops the chain, with the comment shown, and adds the test of the Pitfall. The live-coded copy \code{lecture10-contin-as-llist.rkt} pops it too, with \code{(tryEK-kexn kexn)}. Its tests differ from the posted ones: it lacks the four first tests (27, 2, 6, 9), the \code{test/exn}, and the test of the Pitfall, and it has two tests from Week~9 that the posted files do not: \code{(try (lambda n (+ n 1)) (+ (raise 5) 10))}, giving 6, and \code{(try (lambda x x) (+ 1 (+ 2 (+ 3 (raise 4)))))}, giving 4. Its \code{raiseK} clause also jumps to the handler itself, with a \code{type-case} on \code{kexn}, so its \code{apply-exncontin} is never called.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w10n4}
+The live-coded copy \code{lecture10-contin-as-metacircular.rkt} turns only \code{Contin} into functions and keeps \code{ExnContin} as data, with \code{apply-exncontin} as in \code{lecture10a-corrected.rkt}. Its \code{tryRK} can then still pop with \code{(tryEK-kexn kexn)} and needs no \code{saved-kexn}. It gives the same results as \code{lecture10b.rkt} on the tests of both files and on the examples of this chapter. In \code{lecture10b.rkt}, the \code{error} in \code{haltEK} is named \code{'halteEK}, so the message reads \code{halteEK: Uncaught Raise.}; the test only checks for \code{"Uncaught"}. \code{tryLK}, \code{tryRK}, and \code{raiseK} have no \code{: Contin} annotation, unlike the other frames.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w10n5}
+The \code{(define b (box 0))} example and \code{foo} are from the live-coded copy \code{lecture10-contin-as-mc-racket.rkt}, not from \code{lecture10c.rkt}. The live-coded copy's first example is \code{(let/cc k (+ 1 2))}, which gives 3 without using \code{k}; the posted file has \code{(let/cc k (k 3))}.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w10n6}
+In \code{lecture10c.rkt}, the four top-level calls of \code{generate-numbers-1} and the \code{let*} that never finishes are commented out; the four top-level calls of \code{generate-numbers-2} are run and print 1 to 4. A first \code{(define (get producer) \ldots)} with a \code{displayln} is commented out as well, and the one that is used comes before the \code{let*} of \code{generate-numbers-3}, not after \code{generate-numbers-4} as in the listing. The posted file also has comments that explain each step; the notes follow them.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w10n7}
+\code{appRK} reports applying a number with \code{(error 'bad "Bad app")}. Before, applying a number failed inside \code{closV-x} with a contract error. \code{tryEK} still uses \code{closV-x} and \code{closV-e} on the handler, so a continuation cannot be used as a handler: \code{(let/cc k (try k (raise 5)))} stops with a contract error instead of giving 5. The last four lines of \code{lecture10d.rkt} call \code{eval} and print the results instead of testing them.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w10n8}
+The solutions are those of the posted \code{recitation10-solutions.rkt}, whose 42 tests pass; the handout \code{recitation10.rkt} fails 7 of them until the exercises are filled in. The handout writes the Greek letter $\lambda$ for \code{lambda}; the listings here write \code{lambda}, which is the same. The answer to Exercise~\ref{ex:r10s5} is the one given in the solutions file, and running it prints seven \code{"in"} and seven \code{"out"}.
+\end{movedcodenote}

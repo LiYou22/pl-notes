@@ -1,0 +1,298 @@
+\section{Recitation 9: CPS and Defunctionalization}
+\label{sec:rec9}
+
+The lecture's exception interpreter (\Cref{sec:cpsexn}) looked unusual. Its evaluator \code{eval-env} took an extra argument \code{k}, the \emph{continuation}: the rest of the computation, kept as data of type \code{Contin}, a chain of \emph{frames}, each recording one unfinished piece of work and holding the next frame. For example, \code{plusLK} meant ``an addition is waiting for its left operand'', \code{plusRK} ``an addition is waiting for its right operand'', \code{tryRK} ``a \code{try} body is running'', and \code{haltK} ``nothing is left''. Every clause ended by calling \code{eval-env} or \code{apply-contin} (the function that hands a value to a continuation), and \code{find-handler} handled a \code{raise} by walking along \code{k} to the nearest \code{tryRK}. This recitation derives that style step by step, on a language much smaller than the lecture's. It uses two program transformations:
+\begin{itemize}
+  \item the \emph{CPS transformation}, which rewrites an interpreter so that it passes a continuation to every call, and so makes every call a \emph{tail call}, a call whose result the caller returns unchanged;
+  \item \emph{defunctionalization}, which replaces the continuation functions by plain data.
+\end{itemize}
+The code is plain \code{\#lang racket}, with \code{match} on quasiquoted lists and tests written with \code{check-expect} from \code{test-engine/racket-tests}.
+
+\subsection{NT-lang: Number Trees}
+
+A program of NT-lang is a binary tree with numbers at the leaves, and its value is the sum of the leaves:
+\begin{center}
+\begin{tabular}{@{}lcl@{}}
+$\langle\mathit{NT}\rangle$ & ::= & \code{(nt-num }$n$\code{)} \quad $|$ \quad \code{(nt-add }$\langle\mathit{NT}\rangle$ $\langle\mathit{NT}\rangle$\code{)} \\
+\end{tabular}
+\end{center}
+To save typing, a parser turns nested two-element lists of numbers into trees. For example, \code{'(1 (2 2))} parses to \code{'(nt-add (nt-num 1) (nt-add (nt-num 2) (nt-num 2)))}:
+\begin{lstlisting}
+(define (parse-nt-exp e)
+  (match e
+    [`(,e1 ,e2) `(nt-add ,(parse-nt-exp e1) ,(parse-nt-exp e2))]
+    [x #:when (number? x) `(nt-num ,x)]
+    [_ (error 'bad-parse "bad parse")]))
+\end{lstlisting}
+The interpreter one would write without thinking about it:
+\begin{lstlisting}
+(define (interp-nt-lang-basic n)
+  (match n
+    [`(nt-num ,x) x]
+    [`(nt-add ,n1 ,n2)
+     (let* ([v1 (interp-nt-lang-basic n1)]
+            [v2 (interp-nt-lang-basic n2)])
+       (+ v1 v2))]))
+
+(check-expect (interp-nt-lang-basic (parse-nt-exp '2)) 2)
+(check-expect (interp-nt-lang-basic (parse-nt-exp '(1 (2 2)))) 5)
+(check-expect (interp-nt-lang-basic (parse-nt-exp '((3 (4 2)) (2 2)))) 13)
+\end{lstlisting}
+Neither recursive call is a tail call (defined in week~1, \secref{sec:exprrec}). After the first one returns, the right sub-tree is still to be evaluated; after the second, the addition. Racket keeps this work on its call stack, which grows with the depth of the tree. \code{racket/trace} shows it: after \code{(trace interp-nt-lang-basic)}, each level of indentation is a call that has not returned yet. The first line below is the call typed at the REPL; the lines after it are printed by \code{trace}, \code{>} for a call and \code{<} for its result.
+\begin{lstlisting}[style=repl]
+> (interp-nt-lang-basic (parse-nt-exp '(1 (2 2))))
+>(interp-nt-lang-basic '(nt-add (nt-num 1) (nt-add (nt-num 2) (nt-num 2))))
+> (interp-nt-lang-basic '(nt-num 1))
+< 1
+> (interp-nt-lang-basic '(nt-add (nt-num 2) (nt-num 2)))
+> >(interp-nt-lang-basic '(nt-num 2))
+< <2
+> >(interp-nt-lang-basic '(nt-num 2))
+< <2
+< 4
+<5
+5
+\end{lstlisting}
+\codenotemark{w9n6}
+This works, but the waiting work is inside Racket, where the interpreter cannot look at it. The lecture's \code{find-handler} needs to look at it. This was the problem of the lecture's first attempt (\Cref{sec:raisevalue}), where \code{raise} returned a special value \code{raiseV}: the value could not skip an addition that was waiting on Racket's stack.
+
+\subsection{The CPS Transformation}
+
+In continuation-passing style, the state of the interpreter is two things: something we are \emph{working on}, and something \emph{to do with the result}, the continuation. Here the continuation is a Racket function that takes the result.
+
+\begin{exercise}[What are we working on?]
+\label{ex:r9s1}
+When we interpret an NT-lang program, what are we ``working on''?
+\solnlink{r9s1}
+\end{exercise}
+
+\begin{exercise}[What to do with the result]
+\label{ex:r9s2}
+When we interpret an NT-lang program, what might we have to ``do with the result''?
+\solnlink{r9s2}
+\end{exercise}
+
+The inner function \code{interp-cps} below takes the tree \code{n} to work on and a Racket function \code{kont} that says what to do with its value. The \code{nt-num} case is given: nothing is left to compute, so it hands \code{x} to the continuation. The whole program starts with the continuation \code{(lambda (v) v)}, which returns the value as the answer.
+
+\begin{exercise}[A CPS interpreter]
+\label{ex:r9s3}
+Fill in the \code{nt-add} case. Every call you make must be a tail call.
+\begin{lstlisting}
+(define (interp-nt-lang-cps n)
+  (define (interp-cps n kont)
+    (match n
+      [`(nt-num ,x)      (kont x)]
+      [`(nt-add ,n1 ,n2) 'TODO]))
+  (interp-cps n (lambda (v) v)))
+\end{lstlisting}
+The tests are those of \code{interp-nt-lang-basic}, with the same answers 2, 5, and 13.
+\solnlink{r9s3}
+\end{exercise}
+
+\begin{exercise}[The second call]
+\label{ex:r9s4}
+Interpret \code{(nt-add B C)}, where \code{B} and \code{C} are any two trees. The first call is \code{(interp-cps (nt-add B C) (lambda (v) v))}. Write out the second call to \code{interp-cps}, with its continuation written out in full.
+\solnlink{r9s4}
+\end{exercise}
+
+\begin{exercise}[Tail recursion and efficiency]
+\label{ex:r9s5}
+Is \code{interp-cps} tail recursive? Is it more efficient than \code{interp-nt-lang-basic}?
+\solnlink{r9s5}
+\end{exercise}
+
+\begin{exercise}[Where the additions went]
+\label{ex:r9s6}
+In \code{interp-nt-lang-basic}, the pending additions lived on the call stack. Where are they now?
+\solnlink{r9s6}
+\end{exercise}
+
+\subsection{Defunctionalization}
+
+The continuations of \code{interp-cps} are Racket functions. The only thing we can do with a function is call it. We cannot look inside one and ask, say, ``is there a \code{try} waiting for my result?'', which is what \code{find-handler} does with each frame.
+
+\begin{definition}[Defunctionalization]
+\index{defunctionalization}\emph{Defunctionalization} replaces the functions that a program creates by data. Each \code{lambda} that the program creates becomes one case of a datatype; the free variables of the \code{lambda} (the names it uses but does not bind) become the fields of that case. Calling the function becomes a call to one dispatch function that matches on the case and runs the body of the corresponding \code{lambda}.
+\end{definition}
+
+\begin{exercise}[Find the continuations]
+\label{ex:r9s7}
+List every \code{lambda} that your \code{interp-nt-lang-cps} creates as a continuation, including the initial one. What are the free variables of each? What would you name it?
+\solnlink{r9s7}
+\end{exercise}
+
+The handout follows the question with its own answer, the datatype $\langle\mathit{NT\text{-}kont}\rangle$, with three cases. In two of them, \code{kont-rec} is the continuation of the whole \code{nt-add}: what to do once the sum is known.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+case & meaning & lecture frame \\
+\midrule
+\code{(ntk-done)} & the initial continuation \code{(lambda (v) v)}: nothing is left to do & \code{haltK} \\
+\code{(ntk-done-left expr-right kont-rec)} & used while the left sub-tree is evaluated; when it is done, evaluate \code{expr-right} next & \code{plusLK} \\
+\code{(ntk-done-both val-left kont-rec)} & used while the right sub-tree is evaluated; remembers the left value \code{val-left}; when the right is done, add and pass the sum to \code{kont-rec} & \code{plusRK} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The lecture's frames also have an \code{env} field, which its \code{LK} frames need to evaluate an operand that may contain variables; NT-lang has no variables.
+
+Calling a continuation, \code{(kont val)}, now becomes \code{(interp-kont kont val)}, which matches on the continuation to decide what to do with \code{val}. In the code below, \code{interp-kont} is the lecture's \code{apply-contin}, and \code{interp-exp}, which evaluates a tree, is its \code{eval-env}.
+
+\begin{exercise}[Applying a continuation]
+\label{ex:r9s8}
+\code{interp-exp} is given. Fill in the cases of \code{interp-kont}: each should do what the body of the corresponding \code{lambda} did in \code{interp-nt-lang-cps}.
+\begin{lstlisting}
+(define (interp-nt-lang-defun n)
+  (define (interp-kont kont val)
+    (match kont
+      [`(ntk-done)                            'TODO]
+      [`(ntk-done-left ,expr-right ,kont-rec) 'TODO]
+      [`(ntk-done-both ,val-left ,kont-rec)   'TODO]))
+
+  (define (interp-exp n kont)
+    (match n
+      [`(nt-num ,x)      (interp-kont kont x)]
+      [`(nt-add ,n1 ,n2) (interp-exp n1 `(ntk-done-left ,n2 ,kont))]))
+
+  (interp-exp n `(ntk-done)))
+\end{lstlisting}
+The tests are again those of \code{interp-nt-lang-basic}.
+\solnlink{r9s8}
+\end{exercise}
+
+\begin{exercise}[Tail calls and data]
+\label{ex:r9s9}
+\begin{enumerate}
+  \item Are \code{interp-kont} and \code{interp-exp} tail recursive? Where are the pending additions now?
+  \item Is anything stopping you from writing this interpreter as a loop in a language without closures, such as C?
+  \item The lecture's \code{find-handler} handles a \code{raise} by walking along the continuation, skipping frames until it reaches a \code{tryRK}. Why could we not do that with the continuations of \code{interp-nt-lang-cps}?
+\end{enumerate}
+\solnlink{r9s9}
+\end{exercise}
+
+\begin{keypoint}[Where the lecture's interpreter comes from]
+\begin{enumerate}
+  \item The CPS transformation moves the work that is waiting for a value from Racket's call stack into a continuation argument, so every call becomes a tail call.
+  \item Defunctionalization turns those continuation functions into data, one case per \code{lambda}, with its free variables as fields.
+\end{enumerate}
+The result is the lecture's continuation type \code{Contin} and its functions \code{apply-contin} and \code{eval-env}. Only data can be inspected, which is what \code{find-handler} needs.
+\end{keypoint}
+
+\subsection{Solutions}
+
+\begin{solution}[r9s1]
+A tree: the NT-lang expression currently being interpreted. At the start it is the whole program; later it is a sub-tree.
+\end{solution}
+
+\begin{solution}[r9s2]
+Three things, depending on where the sub-tree sits:
+\begin{itemize}
+  \item it is the whole program: return the value as the answer;
+  \item it is the left operand of an \code{nt-add}: remember the value, and go evaluate the right operand;
+  \item it is the right operand: add it to the remembered left value, and do with the sum whatever was to be done with the value of the whole \code{nt-add}.
+\end{itemize}
+These three are the three continuations of Exercise~\ref{ex:r9s7}.
+\end{solution}
+
+\begin{solution}[r9s3]
+Evaluate \code{n1} first. Its continuation receives the left value, then evaluates \code{n2}, whose continuation adds and hands the sum to \code{kont}:
+\begin{lstlisting}[linebackgroundcolor={\hllines{5,6,7,8,9}}]
+(define (interp-nt-lang-cps n)
+  (define (interp-cps n kont)
+    (match n
+      [`(nt-num ,x)      (kont x)]
+      [`(nt-add ,n1 ,n2)
+       (interp-cps n1
+                   (lambda (val-left)
+                     (interp-cps n2
+                                 (lambda (val-right)
+                                   (kont (+ val-left val-right))))))]))
+  (interp-cps n (lambda (v) v)))
+\end{lstlisting}
+Every call is a tail call: \code{(interp-cps n1 \ldots)} is the whole body of the case, \code{(interp-cps n2 \ldots)} is the whole body of its \code{lambda}, and so is \code{(kont \ldots)}. The tests pass.
+\end{solution}
+
+\begin{solution}[r9s4]
+With \code{kont} replaced by the initial continuation:
+\begin{lstlisting}
+(interp-cps B
+            (lambda (val-left)
+              (interp-cps C
+                          (lambda (val-right)
+                            ((lambda (v) v) (+ val-left val-right))))))
+\end{lstlisting}
+The innermost line applies the initial continuation \code{(lambda (v) v)} to the sum: the function is in the operator position of a call. A common slip is \code{(lambda (v) (v) (+ val-left val-right))}. That is not a call of the initial continuation; it is a new \code{lambda} whose body calls its own argument \code{v} as a function, and it is never applied to the sum.
+\end{solution}
+
+\begin{solution}[r9s5]
+Yes: every call in \code{interp-cps}, to itself or to a continuation, is a tail call (\Cref{ex:r9s3}). It is not more efficient. It does the same additions, one per \code{nt-add}, and it still needs memory that grows with the depth of the tree; the memory is the chain of continuation closures instead of stack frames. Creating those closures also costs some time.
+\end{solution}
+
+\begin{solution}[r9s6]
+In the continuation closures. A \code{(lambda (val-left) \ldots)} remembers \code{n2} and \code{kont}: an addition still waiting for its right operand to be evaluated. A \code{(lambda (val-right) \ldots)} remembers \code{val-left} and \code{kont}: an addition waiting only for the right value. Each closure holds the next one through \code{kont}, so together they form a chain, the same chain the call stack used to hold.
+\end{solution}
+
+\begin{solution}[r9s7]
+Three, one per case of $\langle\mathit{NT\text{-}kont}\rangle$:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\code{lambda} & free variables & name \\
+\midrule
+\code{(lambda (v) v)} & none & \code{ntk-done} \\
+\code{(lambda (val-left) (interp-cps n2 \ldots))} & \code{n2}, \code{kont} & \code{ntk-done-left} \\
+\code{(lambda (val-right) (kont (+ val-left val-right)))} & \code{val-left}, \code{kont} & \code{ntk-done-both} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\code{interp-cps} and \code{+} are free too, but they are the same in every continuation, so they need no field. The second \code{lambda} uses \code{n2} directly, in \code{(interp-cps n2 \ldots)}, and uses \code{kont} inside the inner \code{lambda} it creates; \code{val-left} it binds itself, so it is not free.
+\end{solution}
+
+\begin{solution}[r9s8]
+Each case runs the body of its \code{lambda}, with the call \code{(kont v)} replaced by \code{(interp-kont kont v)}:
+\begin{lstlisting}[linebackgroundcolor={\hllines{4,5,6,7}}]
+(define (interp-nt-lang-defun n)
+  (define (interp-kont kont val)
+    (match kont
+      [`(ntk-done) val]
+      [`(ntk-done-left ,expr-right ,kont-rec)
+       (interp-exp expr-right `(ntk-done-both ,val ,kont-rec))]
+      [`(ntk-done-both ,val-left ,kont-rec)
+       (interp-kont kont-rec (+ val-left val))]))
+
+  (define (interp-exp n kont)
+    (match n
+      [`(nt-num ,x)      (interp-kont kont x)]
+      [`(nt-add ,n1 ,n2) (interp-exp n1 `(ntk-done-left ,n2 ,kont))]))
+
+  (interp-exp n `(ntk-done)))
+\end{lstlisting}
+In \code{ntk-done-left}, \code{val} is the left value that just arrived, so it becomes the \code{val-left} of the new \code{ntk-done-both}. In \code{ntk-done-both}, \code{val} is the right value. The tests pass. On \code{'(1 (2 2))}, the calls are as below. To fit, \code{exp} and \code{kont} stand for \code{interp-exp} and \code{interp-kont}, the prefixes \code{nt-} and \code{ntk-} are left out, and \code{(nt-num }$n$\code{)} is written \code{(num }$n$\code{)}. So \code{(num 2)} is a tree still to evaluate, and a bare 2 is a value.
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+call & on & continuation \\
+\midrule
+\code{exp} & \code{(add (num 1) (add (num 2) (num 2)))} & \code{(done)} \\
+\code{exp} & \code{(num 1)} & \code{(done-left (add (num 2) (num 2)) (done))} \\
+\code{kont} & value 1 & \code{(done-left (add (num 2) (num 2)) (done))} \\
+\code{exp} & \code{(add (num 2) (num 2))} & \code{(done-both 1 (done))} \\
+\code{exp} & \code{(num 2)} & \code{(done-left (num 2) (done-both 1 (done)))} \\
+\code{kont} & value 2 & \code{(done-left (num 2) (done-both 1 (done)))} \\
+\code{exp} & \code{(num 2)} & \code{(done-both 2 (done-both 1 (done)))} \\
+\code{kont} & value 2 & \code{(done-both 2 (done-both 1 (done)))} \\
+\code{kont} & value 4 & \code{(done-both 1 (done))} \\
+\code{kont} & value 5 & \code{(done)}: return 5 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{solution}
+
+\begin{solution}[r9s9]
+\begin{enumerate}
+  \item Yes: every call in both functions is a tail call. The pending additions are the records inside \code{kont}: an \code{ntk-done-left} is an addition whose right operand is still to be evaluated, and an \code{ntk-done-both} one waiting only for the right value. Each record holds the next, so \code{kont} works as an explicit stack.
+  \item No. Every call is a tail call, so the two functions become one loop over three variables, \code{n}, \code{kont}, and \code{val}, with a flag saying whether we are evaluating an expression or applying a continuation. A continuation is a record holding a tag, one field (\code{expr-right} or \code{val-left}), and a pointer to the next record, or just the tag for \code{ntk-done}: a linked list, which C can build with \code{struct}s. No closure is needed.
+  \item A Racket function can only be called. \code{find-handler} has to do two things with a continuation: check whether it is a \code{try} frame, and if not, take out the continuation inside it and move on. A closure allows neither: it cannot be inspected, and the \code{kont} it captured cannot be extracted. A defunctionalized continuation is data, so \code{match} (or \code{type-case}) can do both.
+\end{enumerate}
+\end{solution}

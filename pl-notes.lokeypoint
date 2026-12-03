@@ -1,47 +1,68 @@
-\contentsline {keypoint}{\numberline {1.1}Building blocks before categories}{14}{stmt.1.1}%
-\contentsline {keypoint}{\numberline {1.3}Implementations, not languages}{15}{stmt.1.3}%
-\contentsline {keypoint}{\numberline {1.6}Accumulators make tail calls}{18}{stmt.1.6}%
-\contentsline {keypoint}{\numberline {1.10}The shape of the function follows the shape of the data}{20}{stmt.1.10}%
-\contentsline {keypoint}{\numberline {2.2}Accumulator}{33}{stmt.2.2}%
-\contentsline {keypoint}{\numberline {2.7}Three shapes of list code}{39}{stmt.2.7}%
-\contentsline {keypoint}{\numberline {2.8}\texttt {foldr} rebuilds structure}{41}{stmt.2.8}%
-\contentsline {keypoint}{\numberline {2.14}Mutability you can see}{46}{stmt.2.14}%
-\contentsline {keypoint}{\numberline {3.5}One type for many kinds}{58}{stmt.3.5}%
-\contentsline {keypoint}{\numberline {3.9}What \texttt {type-case} buys}{62}{stmt.3.9}%
-\contentsline {keypoint}{\numberline {3.11}Ask, then convert}{63}{stmt.3.11}%
-\contentsline {keypoint}{\numberline {3.13}Parse, then evaluate}{66}{stmt.3.13}%
-\contentsline {keypoint}{\numberline {4.2}Names of bound variables should not matter}{81}{stmt.4.2}%
-\contentsline {keypoint}{\numberline {4.9}When capture can happen}{89}{stmt.4.9}%
-\contentsline {keypoint}{\numberline {4.10}\texttt {let} is application}{90}{stmt.4.10}%
-\contentsline {keypoint}{\numberline {5.2}\texttt {let} desugars to \texttt {lambda}}{100}{stmt.5.2}%
-\contentsline {keypoint}{\numberline {5.8}What $\alpha $-equivalence is for}{104}{stmt.5.8}%
-\contentsline {keypoint}{\numberline {5.12}Environment vs.\ substitution, for \texttt {let}}{110}{stmt.5.12}%
-\contentsline {keypoint}{\numberline {5.16}The fix, in one sentence}{114}{stmt.5.16}%
-\contentsline {keypoint}{\numberline {5.19}Closures}{117}{stmt.5.19}%
-\contentsline {keypoint}{\numberline {5.33}}{124}{stmt.5.33}%
-\contentsline {keypoint}{\numberline {5.43}}{127}{stmt.5.43}%
-\contentsline {keypoint}{\numberline {6.2}Mutation needs a level of indirection}{138}{stmt.6.2}%
-\contentsline {keypoint}{\numberline {6.4}Store-passing style}{141}{stmt.6.4}%
-\contentsline {keypoint}{\numberline {6.6}When does this code run?}{143}{stmt.6.6}%
-\contentsline {keypoint}{\numberline {6.9}Environment vs.\ store}{146}{stmt.6.9}%
-\contentsline {keypoint}{\numberline {6.12}Where the environment and the store come from}{149}{stmt.6.12}%
-\contentsline {keypoint}{\numberline {6.14}Two kinds of mutable state, one mechanism}{152}{stmt.6.14}%
-\contentsline {keypoint}{\numberline {6.17}What an interpreter explains}{155}{stmt.6.17}%
-\contentsline {keypoint}{\numberline {6.22}The scope of state}{160}{stmt.6.22}%
-\contentsline {keypoint}{\numberline {6.25}}{164}{stmt.6.25}%
-\contentsline {keypoint}{\numberline {6.28}}{167}{stmt.6.28}%
-\contentsline {keypoint}{\numberline {6.35}}{170}{stmt.6.35}%
-\contentsline {keypoint}{\numberline {7.1}\texttt {recV} delays the self-reference}{187}{stmt.7.1}%
-\contentsline {keypoint}{\numberline {7.6}\texttt {fix} hides the box}{191}{stmt.7.6}%
-\contentsline {keypoint}{\numberline {7.9}Delaying with a \texttt {lambda}}{195}{stmt.7.9}%
-\contentsline {keypoint}{\numberline {7.10}A closed helper needs no fresh names}{196}{stmt.7.10}%
-\contentsline {keypoint}{\numberline {7.14}Where a binding is made decides how widely it is shared}{200}{stmt.7.14}%
-\contentsline {keypoint}{\numberline {8.1}}{217}{stmt.8.1}%
-\contentsline {keypoint}{\numberline {8.3}}{219}{stmt.8.3}%
-\contentsline {keypoint}{\numberline {8.5}}{220}{stmt.8.5}%
-\contentsline {keypoint}{\numberline {8.7}}{222}{stmt.8.7}%
-\contentsline {keypoint}{\numberline {8.9}}{224}{stmt.8.9}%
-\contentsline {keypoint}{\numberline {8.12}}{226}{stmt.8.12}%
-\contentsline {keypoint}{\numberline {8.14}}{229}{stmt.8.14}%
-\contentsline {keypoint}{\numberline {8.16}}{231}{stmt.8.16}%
-\contentsline {keypoint}{\numberline {8.19}}{233}{stmt.8.19}%
+\contentsline {keypoint}{\numberline {1.1}Building blocks before categories}{17}{stmt.1.1}%
+\contentsline {keypoint}{\numberline {1.3}Implementations, not languages}{18}{stmt.1.3}%
+\contentsline {keypoint}{\numberline {1.6}Accumulators make tail calls}{21}{stmt.1.6}%
+\contentsline {keypoint}{\numberline {1.10}The shape of the function follows the shape of the data}{23}{stmt.1.10}%
+\contentsline {keypoint}{\numberline {2.2}Accumulator}{36}{stmt.2.2}%
+\contentsline {keypoint}{\numberline {2.7}Three shapes of list code}{42}{stmt.2.7}%
+\contentsline {keypoint}{\numberline {2.8}\texttt {foldr} rebuilds structure}{44}{stmt.2.8}%
+\contentsline {keypoint}{\numberline {2.14}Mutability you can see}{49}{stmt.2.14}%
+\contentsline {keypoint}{\numberline {3.5}One type for many kinds}{61}{stmt.3.5}%
+\contentsline {keypoint}{\numberline {3.9}What \texttt {type-case} buys}{65}{stmt.3.9}%
+\contentsline {keypoint}{\numberline {3.11}Ask, then convert}{66}{stmt.3.11}%
+\contentsline {keypoint}{\numberline {3.13}Parse, then evaluate}{69}{stmt.3.13}%
+\contentsline {keypoint}{\numberline {4.2}Names of bound variables should not matter}{85}{stmt.4.2}%
+\contentsline {keypoint}{\numberline {4.9}When capture can happen}{93}{stmt.4.9}%
+\contentsline {keypoint}{\numberline {4.10}\texttt {let} is application}{94}{stmt.4.10}%
+\contentsline {keypoint}{\numberline {5.2}\texttt {let} desugars to \texttt {lambda}}{104}{stmt.5.2}%
+\contentsline {keypoint}{\numberline {5.8}What $\alpha $-equivalence is for}{108}{stmt.5.8}%
+\contentsline {keypoint}{\numberline {5.12}Environment vs.\ substitution, for \texttt {let}}{113}{stmt.5.12}%
+\contentsline {keypoint}{\numberline {5.16}The fix, in one sentence}{117}{stmt.5.16}%
+\contentsline {keypoint}{\numberline {5.19}Closures}{121}{stmt.5.19}%
+\contentsline {keypoint}{\numberline {5.33}}{128}{stmt.5.33}%
+\contentsline {keypoint}{\numberline {5.43}}{131}{stmt.5.43}%
+\contentsline {keypoint}{\numberline {6.2}Mutation needs a level of indirection}{142}{stmt.6.2}%
+\contentsline {keypoint}{\numberline {6.4}Store-passing style}{145}{stmt.6.4}%
+\contentsline {keypoint}{\numberline {6.6}When does this code run?}{147}{stmt.6.6}%
+\contentsline {keypoint}{\numberline {6.9}Environment vs.\ store}{150}{stmt.6.9}%
+\contentsline {keypoint}{\numberline {6.12}Where the environment and the store come from}{153}{stmt.6.12}%
+\contentsline {keypoint}{\numberline {6.14}Two kinds of mutable state, one mechanism}{156}{stmt.6.14}%
+\contentsline {keypoint}{\numberline {6.17}What an interpreter explains}{159}{stmt.6.17}%
+\contentsline {keypoint}{\numberline {6.22}The scope of state}{164}{stmt.6.22}%
+\contentsline {keypoint}{\numberline {6.25}}{168}{stmt.6.25}%
+\contentsline {keypoint}{\numberline {6.28}}{171}{stmt.6.28}%
+\contentsline {keypoint}{\numberline {6.35}}{174}{stmt.6.35}%
+\contentsline {keypoint}{\numberline {7.1}\texttt {recV} delays the self-reference}{191}{stmt.7.1}%
+\contentsline {keypoint}{\numberline {7.6}\texttt {fix} hides the box}{195}{stmt.7.6}%
+\contentsline {keypoint}{\numberline {7.9}Delaying with a \texttt {lambda}}{199}{stmt.7.9}%
+\contentsline {keypoint}{\numberline {7.10}A closed helper needs no fresh names}{200}{stmt.7.10}%
+\contentsline {keypoint}{\numberline {7.14}Where a binding is made decides how widely it is shared}{204}{stmt.7.14}%
+\contentsline {keypoint}{\numberline {8.1}}{221}{stmt.8.1}%
+\contentsline {keypoint}{\numberline {8.3}}{222}{stmt.8.3}%
+\contentsline {keypoint}{\numberline {8.5}}{224}{stmt.8.5}%
+\contentsline {keypoint}{\numberline {8.7}}{226}{stmt.8.7}%
+\contentsline {keypoint}{\numberline {8.9}}{228}{stmt.8.9}%
+\contentsline {keypoint}{\numberline {8.12}}{230}{stmt.8.12}%
+\contentsline {keypoint}{\numberline {8.14}}{233}{stmt.8.14}%
+\contentsline {keypoint}{\numberline {8.16}}{235}{stmt.8.16}%
+\contentsline {keypoint}{\numberline {8.19}}{237}{stmt.8.19}%
+\contentsline {keypoint}{\numberline {9.2}Raising gives up the rest of the body}{251}{stmt.9.2}%
+\contentsline {keypoint}{\numberline {9.8}What is left to do is invisible}{255}{stmt.9.8}%
+\contentsline {keypoint}{\numberline {9.11}The environment follows the text; the continuation follows the calls}{258}{stmt.9.11}%
+\contentsline {keypoint}{\numberline {9.16}Handlers are found through the continuation}{262}{stmt.9.16}%
+\contentsline {keypoint}{\numberline {9.29}Where the lecture's interpreter comes from}{267}{stmt.9.29}%
+\contentsline {keypoint}{\numberline {10.3}Two continuations}{274}{stmt.10.3}%
+\contentsline {keypoint}{\numberline {10.9}Functions or data}{277}{stmt.10.9}%
+\contentsline {keypoint}{\numberline {10.15}A continuation is a value}{280}{stmt.10.15}%
+\contentsline {keypoint}{\numberline {10.19}A generator juggles two continuations}{283}{stmt.10.19}%
+\contentsline {keypoint}{\numberline {10.22}\texttt {let/cc} is easy once the continuation is explicit}{285}{stmt.10.22}%
+\contentsline {keypoint}{\numberline {10.23}A continuation includes its handlers}{286}{stmt.10.23}%
+\contentsline {keypoint}{\numberline {10.26}The order of handlers matters}{290}{stmt.10.26}%
+\contentsline {keypoint}{\numberline {10.32}What an effect handler adds to \texttt {try}}{293}{stmt.10.32}%
+\contentsline {keypoint}{\numberline {11.2}Accumulator or continuation}{300}{stmt.11.2}%
+\contentsline {keypoint}{\numberline {11.6}Static checking is conservative}{304}{stmt.11.6}%
+\contentsline {keypoint}{\numberline {11.10}Recursion is checked under an assumption}{307}{stmt.11.10}%
+\contentsline {keypoint}{\numberline {12.3}The only total, pure function of type \texttt {('a -> 'a)} is the identity}{311}{stmt.12.3}%
+\contentsline {keypoint}{\numberline {12.8}A free theorem for lists}{314}{stmt.12.8}%
+\contentsline {keypoint}{\numberline {12.12}The less a function may know, the more its type says}{316}{stmt.12.12}%
+\contentsline {keypoint}{\numberline {13.3}One run, or all runs}{320}{stmt.13.3}%
+\contentsline {keypoint}{\numberline {13.9}Run one part, then the rest for each of its values}{325}{stmt.13.9}%

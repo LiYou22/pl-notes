@@ -1,0 +1,131 @@
+\section{Exceptions with Continuations}
+\label{sec:cpsexn}
+
+\emph{Problem.} The interpreter of \Cref{sec:contin} keeps the rest of the computation as a list of frames \code{k}, passed to every call of \code{eval-env}. Now \code{try} and \code{raise} can use it. Recall the example that broke Attempt~1 (\Cref{sec:raisevalue}, which made \code{raise} return a special value):
+\begin{lstlisting}
+(try (lambda n (+ n 1)) (+ (raise 5) 10))      ; should be 6
+\end{lstlisting}
+When \code{(raise 5)} runs, its continuation is ``add 10, then return from the \code{try}''. The raise must drop ``add 10'' and give 5 to the handler.
+
+\emph{Idea.}
+\begin{enumerate}
+  \item While the body of a \code{try} runs, a frame holding the handler sits in the continuation. Every frame pushed by the body lies inside it.
+  \item \code{raise} walks outward along its continuation, dropping frames, until it reaches the first such handler frame.
+  \item The handler then runs in the continuation stored in that handler frame, the frames outside the \code{try}: whatever was waiting for the \code{try}.
+\end{enumerate}
+
+\subsection{The Code}
+
+Compared with \Cref{sec:contin}: \code{Expr} and the parser have \code{tryC} and \code{raiseC} as in Attempt~1, and \code{Value} has no \code{raiseV}. Besides that: three new frames, the clauses \code{tryC} and \code{raiseC} in \code{eval-env}, three clauses in \code{apply-contin}, and a new function \code{find-handler}. A \code{try} has two stages, like an addition: first the handler is evaluated, then the body. \code{raise} has one stage, evaluating its argument.
+\begin{lstlisting}
+(define-type Contin
+  ...
+  [tryLK (body : Expr) (env : Env) (k : Contin)]   ; evaluating the handler
+  [tryRK (handler : Value) (env : Env) (k : Contin)] ; running the body
+  [raiseK (env : Env) (k : Contin)])               ; evaluating raise's arg
+
+  ;; in eval-env:
+  [raiseC (e) (eval-env env e (raiseK env k))]
+  [tryC (handler body) (eval-env env handler (tryLK body env k))]
+
+  ;; in apply-contin:
+  [tryLK (body env k)                    ; the handler v is ready: run body
+         (eval-env env body (tryRK v env k))]
+  [tryRK (handler env k)                 ; body returned v normally
+         (apply-contin k v)]
+  [raiseK (env k) (find-handler v k)]    ; v is the value to raise
+\end{lstlisting}
+When the body returns normally, its value reaches the \code{tryRK} frame, which passes it on unchanged: the handler is not used. When the argument of \code{raise} is ready, \code{raiseK} calls \code{find-handler} instead of continuing.
+
+\code{find-handler} walks the continuation from the inside out:
+\begin{lstlisting}
+(define (find-handler (v : Value) (k : Contin))
+  (type-case Contin k
+    [tryRK (handler env k)              ; found: apply the handler to v
+           (eval-env (extend-env (bind (closV-x handler) v)
+                                 (closV-env handler))
+                     (closV-e handler)
+                     k)]
+    [plusLK (_ env k) (find-handler v k)]  ; any other frame: drop it
+    [plusRK (_ env k) (find-handler v k)]
+    [timesLK (_ env k) (find-handler v k)]
+    [timesRK (_ env k) (find-handler v k)]
+    [appLK (_ env k) (find-handler v k)]
+    [appRK (_ env k) (find-handler v k)]
+    [tryLK (_ env k) (find-handler v k)]
+    [raiseK (env k) (find-handler v k)]
+    [haltK () (error 'find-handler "Uncaught raise.")]))
+\end{lstlisting}
+\codenotemark{w9n5}
+\begin{itemize}
+  \item A \code{tryRK} frame is a \code{try} whose body is running, so it catches. The handler is applied to \code{v} as in \code{appRK}, and its body runs in \code{k}, the continuation stored \emph{in} the \code{tryRK} frame, which is the continuation of the whole \code{try}.
+  \item Every other frame is work that the raise skips, so \code{find-handler} moves on to the \code{k} stored in it. A \code{tryLK} frame is skipped too: that \code{try} is still evaluating its handler, and its body has not started, so it does not catch.
+  \item Reaching \code{haltK} means there is no \code{try} around the raise.
+\end{itemize}
+
+\subsection{Walkthroughs}
+
+\subsubsection{A raise inside an addition} The example that broke Attempt~1. Write \code{h} for the handler \code{(lambda n (+ n 1))}:
+\keepwithnext
+\begin{center}
+\begin{tabular}{@{}rll@{}}
+\toprule
+step & what happens & continuation used next \\
+\midrule
+1 & eval \code{(try h (+ (raise 5) 10))}; \code{tryC} evaluates \code{h} first & \code{[tryLK, halt]} \\
+2 & \code{h} is a closure; \code{tryLK} starts the body & \code{[tryRK h, halt]} \\
+3 & eval \code{(+ (raise 5) 10)}: left operand first & \code{[plusLK 10, tryRK h, halt]} \\
+4 & eval \code{(raise 5)}: its argument first & \code{[raiseK, plusLK 10, tryRK h, halt]} \\
+5 & value 5 reaches \code{raiseK}: \code{find-handler} & \code{[plusLK 10, tryRK h, halt]} \\
+6 & \code{find-handler} drops \code{plusLK 10} & \code{[tryRK h, halt]} \\
+7 & found \code{tryRK h}: eval \code{(+ n 1)}, \code{n} $=$ 5, in the frame's \code{k} & \code{[halt]} \\
+8 & \ldots{} value 6 reaches \code{haltK} & result \code{(numV 6)} \\
+\bottomrule
+\end{tabular}
+\end{center}
+Step~6 is the skip that Attempt~1 could not do: ``add 10'' was a frame, so \code{find-handler} could drop it.
+
+\subsubsection{Frames outside the \texttt{try} stay} A \code{try} is an expression, and the program may go on after it:
+\begin{lstlisting}
+(+ 1 (try (lambda x (* x 100)) (+ 2 (raise 3))))   ; 301
+\end{lstlisting}
+When \code{(raise 3)} runs, the continuation is \code{[raiseK, plusRK 2, tryRK h, plusRK 1, halt]}. \code{find-handler} drops \code{plusRK 2}, the ``add 2'' inside the \code{try}, and stops at \code{tryRK h}. The handler gives $3 \times 100 = 300$ in the continuation stored in the \code{tryRK}, which is \code{[plusRK 1, halt]}, so the result is $1 + 300 = 301$. A raise drops the frames between itself and the \code{try}, and keeps the frames outside the \code{try}.
+
+\begin{pitfall}[The handler runs in the \code{try}'s continuation]
+\code{find-handler} runs the handler in the \code{k} stored in the \code{tryRK} frame. Suppose it used the continuation of the \code{raise} instead, the one it started from. In the last example, that is \code{[plusRK 2, tryRK h, plusRK 1, halt]}. The handler's 300 would then still be added to 2, and the result would be 303, not 301. The raise would have skipped nothing; the handler would act like an ordinary function call at the place of the raise. In Racket, the \code{"Never got here."} example of \Cref{sec:racketexn} shows the intended behavior: after a raise, the rest of the body does not run.
+\end{pitfall}
+
+\subsubsection{A raise inside a raise} \code{(raise (raise 10))}, with no \code{try} around it. The outer \code{raise} pushes \code{raiseK} and evaluates \code{(raise 10)}, which pushes a second \code{raiseK} and evaluates \code{10}. So the continuation is \code{[raiseK, raiseK, halt]}. The value 10 reaches the inner \code{raiseK}, and \code{find-handler} starts from \code{[raiseK, halt]}. It drops the outer \code{raiseK}, whose own raise never happens, reaches \code{haltK}, and stops with \code{find-handler: Uncaught raise.} Attempt~1 gave \code{(raiseV (raiseV (numV 10)))} here. Inside a \code{try}, as in \code{(try (lambda x (+ x 6)) (raise (raise 5)))}, the same walk stops at the \code{tryRK} instead, and the result is $5 + 6 = 11$.
+
+\subsubsection{Which \texttt{try} catches?} The last test of \code{lecture09c.rkt}:
+\begin{lstlisting}
+(let f (try (lambda x (+ 10 x))
+            (lambda y (raise 1)))
+  (try (lambda x (+ 20 x))
+       (f 1)))
+\end{lstlisting}
+\code{f} is defined inside a \code{try} with handler ``add 10'' and called inside a \code{try} with handler ``add 20''. Which handler gets the 1?
+\begin{enumerate}
+  \item The first \code{try}'s body is \code{(lambda y (raise 1))}. It evaluates to a closure at once, without raising, so this \code{try} returns the closure normally. Its \code{tryRK} frame is gone from the continuation.
+  \item \code{f} is bound to that closure. The second \code{try} pushes \code{tryRK} with handler ``add 20'' and evaluates \code{(f 1)}.
+  \item The body of \code{f}, \code{(raise 1)}, runs in the continuation of the call \code{(f 1)}, as in every \code{appRK}. When the argument \code{1} of \code{raise} is ready, the continuation is \code{[raiseK, tryRK (add 20), halt]}. (The \code{let} left no frame: it is an application, and its body runs in the \code{let}'s own continuation, \code{[halt]}.)
+  \item \code{find-handler} finds the ``add 20'' handler. The result is $1 + 20 = 21$.
+\end{enumerate}
+The \code{try} around the \emph{definition} of \code{f} does not catch: by the time \code{f} runs, that \code{try} has finished. A \code{try} catches the raises that happen \emph{while its body runs}, including raises inside functions called from the body, wherever those functions were written.
+
+\begin{keypoint}[Handlers are found through the continuation]
+A variable is found through the environment, which comes from where the code was written. A handler is found through the continuation, which comes from the calls that are running. So the handler that catches a \code{raise} is decided at run time, by which \code{try} bodies are running, and not by the program text. This is like the dynamic scope of week~5 (\secref{sec:dynscope}, where a function body's free names were looked up at the call site), but here it is the intended behavior: Racket's \code{with-handlers} works the same way.
+\end{keypoint}
+
+\begin{exercise}[A handler that raises]
+\label{ex:w9handlerraise}
+What does this program give?
+\begin{lstlisting}
+(try (lambda x (* x 2))
+     (try (lambda y (raise (+ y 1)))
+          (raise 3)))
+\end{lstlisting}
+\end{exercise}
+\begin{solution}
+8. \code{(raise 3)} reaches the inner \code{try}'s \code{tryRK}, so the inner handler runs with \code{y} $=$ 3. It runs in the continuation stored in that frame, the continuation of the inner \code{try}, which still contains the outer \code{tryRK}. So the handler's own \code{(raise 4)} goes to the outer handler, and $4 \times 2 = 8$. A handler is not protected by its own \code{try}: its frame is gone by the time the handler runs.
+\end{solution}

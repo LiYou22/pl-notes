@@ -1,0 +1,14 @@
+\section{Notes on the Code}
+\label{sec:codenotes12}
+
+\begin{movedcodenote}{w12n1}
+\code{lecture12a.rkt} is in \code{\#lang plai-typed}. \code{f1}--\code{f7}, \code{h1} and \code{g1} have no annotations; the types given for them are the ones \code{plai-typed} reports at the REPL. \code{f7} has type \code{('a -> 'a)} as well: the result of the recursive call is thrown away, and \code{x} is returned. \code{b} is defined at the top level, so it is shared by every call of \code{f4} and visible to the rest of the program.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w12n2}
+The comments \code{; g : (('a * 'b) -> 'b)} and \code{; q : (('a * 'a) -> 'a)} name a type before the functions of that type; \code{g} and \code{q} themselves are not defined. The comment under \code{q} lists the two possibilities, ``(1) q always returns the first component'' and ``(2) q always returns the second component''; \code{q3}, which uses \code{equal?}, comes after them in the file.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w12n3}
+The two questions about 11 are written in the file as \code{\#| \ldots |\#} block comments, and the file does not answer them. \code{s4} has no annotation; \code{plai-typed} infers \code{((listof 'a) -> (listof 'a))}. \code{s5} is annotated with \code{(listof 'a)} for both argument and result, but \code{plai-typed} reports \code{((listof 'a) -> (listof 'b))}: \code{empty} is a list of any type, and annotations with \code{'a} do not fix the type (the pitfall of \Cref{sec:paramid}). Of the functions of type \code{('a 'a boolean -> 'a)}, the file writes \code{y1}--\code{y3}; \code{(if b x2 x1)} is not in it.
+\end{movedcodenote}

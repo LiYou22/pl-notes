@@ -1,0 +1,162 @@
+\section{\texorpdfstring{\code{mbind}, \code{mret}, and \code{mlet}}{mbind, mret, and mlet}}
+\label{sec:nondetmonad}
+
+\emph{Problem.} \code{product-list} computes all values of both operands before doing anything with them. That is fine for \code{+}, which needs both, but wrong for \code{if}, where the guard decides which branch to evaluate at all. We need a way to say: evaluate this part, and \emph{for each} of its possible values, continue with the rest of the computation.
+
+\subsection{\texorpdfstring{\code{mbind}}{mbind}}
+
+\begin{lstlisting}
+(define (mbind (ls : (listof 'a)) (f : ('a -> (listof 'b)))) : (listof 'b)
+  (mjoin (map f ls)))
+\end{lstlisting}
+\code{ls} is the list of possible values of the first part. \code{f} is the rest of the computation: given one value, it returns the list of possible final values. \code{(map f ls)} runs the rest once for each value, which gives a list of lists, and \code{mjoin} collects all of them into one list. For example, \code{(mbind (list 1 2 3) (lambda (x) (if (= x 2) empty (list x (* 10 x)))))} is \code{(1 10 3 30)}: the value 2 leads to no result at all, and each other value to two. \code{product-list} itself was \code{mjoin} after \code{map}: it is \code{mbind} with a function that \code{map}s again.
+
+With \code{mbind}, \code{if} evaluates the guard, and for each of its values only the selected branch:
+\begin{lstlisting}
+    [ifC (guard e1 e2)
+         (mbind (eval-env env guard)
+                (lambda (g)
+                  (if (boolV-b g)
+                      (eval-env env e1)
+                      (eval-env env e2))))]
+\end{lstlisting}
+Now \code{(if \#t 1 (nondet))} is \code{1}, \code{(if (nondet) 1 2)} is \code{1 2}, and the recursive factorial gives 120 again. \code{let} and application have the same shape:
+\begin{lstlisting}
+    [letC (x e1 e2)
+          (mbind (eval-env env e1)
+                 (lambda (v)
+                   (eval-env (extend-env (bind x v) env) e2)))]
+    [idC (x) (list (lookup x env))]
+    [appC (e1 e2)
+          (mbind (eval-env env e1)
+                 (lambda (fv)
+                   (mbind (eval-env env e2)
+                          (lambda (av)
+                            (type-case Value fv
+                              [closV (cenv x body)
+                                     (eval-env (extend-env (bind x av) cenv) body)]
+                              [recV (renv f x body)
+                                    (eval-env (extend-env (bind f fv)
+                                                          (extend-env (bind x av) renv))
+                                              body)]
+                              [else (error 'eval-env "applied a non-function")])))))]
+\end{lstlisting}
+\codenotemark{w13n3}
+In \code{appC}, a nondeterministic function position is allowed: \code{((if (nondet) (lambda x (+ x 1)) (lambda x (* x 10))) 5)} is \code{6 50}, and \code{((lambda x (+ x 1)) (if (nondet) 1 2))} is \code{2 3}. The inner \code{mbind} is needed, not \code{map}, because the body of the function again returns a list.
+
+\subsubsection{Why a name holds one value} \code{idC} wraps the value it finds in a one-element list: the environment maps each name to \emph{one} \tyname{Value}. The choice was made when the name was bound. \code{letC} continues once for each possible value \code{v}, each time in an environment where \code{x} is that one \code{v}. Within one run, every use of \code{x} sees the same value:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+program & \code{eval} \\
+\midrule
+\code{(let x (nondet) (equal? x x))} & \code{\#t \#t} \\
+\code{(equal? (nondet) (nondet))} & \code{\#t \#f \#f \#t} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+A name stands for the result of one choice; two \code{(nondet)}s are two choices.
+
+\subsection{\texorpdfstring{\code{mret} and \code{mlet}}{mret and mlet}}
+
+The clauses for constants all wrap one value in a list. \code{mret} gives this a name:
+\begin{lstlisting}
+(define (mret (x : 'a)) : (listof 'a)
+  (list x))
+\end{lstlisting}
+\code{(mret v)} is the computation with exactly one possible value, \code{v}. Passing it to \code{mbind} adds nothing: \code{(mbind (mret v) f)} is \code{(f v)}, since \code{(map f (list v))} is \code{(list (f v))} and \code{mjoin} removes the extra list.
+
+Nested \code{mbind}s, as in \code{appC}, are hard to read. The macro \code{mlet} writes them like a \code{let*}, one binding per possible-values computation:
+\begin{lstlisting}
+(define-syntax mlet
+  (syntax-rules ()
+    [(mlet ([name e]) body)
+     (mbind e (lambda (name) body))]
+    [(mlet ([name e] rem ...) body)
+     (mbind e (lambda (name) (mlet (rem ...) body)))]))
+\end{lstlisting}
+Each binding \code{[name e]} becomes one \code{mbind}, and the rest of the bindings go inside its function, so later bindings can use earlier names, as in \code{let*} (and as in the \code{my-let*} macro of \secref{sec:mylet}). The recursion stops at a single binding; \code{(mlet () body)} has no rule. Written with \code{mret} and \code{mlet}, the interpreter reads like the deterministic one of week~7, with \code{mlet} where it had \code{let} and \code{mret} where it returned a value:
+\begin{lstlisting}
+(define (eval-env (env : Env) (e : Expr)) : (listof Value)
+  (type-case Expr e
+    [numC (n) (mret (numV n))]
+    [boolC (b) (mret (boolV b))]
+    [lambdaC (x e) (mret (closV env x e))]
+    [recC (f x e) (mret (recV env f x e))]
+    [nondetC () (list (boolV #t) (boolV #f))]
+    [plusC (e1 e2)
+           (mlet ([v1 (eval-env env e1)]
+                  [v2 (eval-env env e2)])
+             (mret (numV (+ (numV-n v1) (numV-n v2)))))]
+    ...
+    [ifC (guard e1 e2)
+         (mlet ([g (eval-env env guard)])
+           (if (boolV-b g)
+               (eval-env env e1)
+               (eval-env env e2)))]
+    [letC (x e1 e2)
+          (mlet ([v (eval-env env e1)])
+            (eval-env (extend-env (bind x v) env) e2))]
+    [idC (x) (list (lookup x env))]
+    [appC (e1 e2)
+          (mlet ([fv (eval-env env e1)]
+                 [av (eval-env env e2)])
+            (type-case Value fv
+              [closV (cenv x body)
+                     (eval-env (extend-env (bind x av) cenv) body)]
+              [recV (renv f x body)
+                    (eval-env (extend-env (bind f fv) (extend-env (bind x av) renv)) body)]
+              [else (error 'eval-env "applied a non-function")]))]))
+\end{lstlisting}
+\codenotemark{w13n4}
+Only \code{nondetC} creates more than one possibility. Everything else either has one value (\code{mret}) or passes the possibilities on (\code{mlet}).
+
+\begin{keypoint}[Run one part, then the rest for each of its values]
+In the interpreter that returns all possible values, every compound expression combines its parts the same way: evaluate one part, and for each of its possible values, evaluate the rest; then collect all results. \code{mbind} implements this once, \code{mret} makes a single value into a list of possibilities, and \code{mlet} lets the interpreter be written as if each part had one value.
+\end{keypoint}
+
+\begin{beyond}[The list monad]
+Recitation~6 (\secref{sec:rec6}) had \code{mret} and \code{mbind} for computations that carry a store, and called a type with these two operations a \emph{monad}. The same names here are no accident: lists of possible values with this \code{mret} and \code{mbind} are the \emph{list monad}, also called the nondeterminism monad. In both cases \code{mbind} hides what is passed between the steps: the store there, the many possible values here. Haskell's \code{do} notation is a built-in \code{mlet} for any monad.
+\end{beyond}
+
+\subsection{The Nondeterministic Factorial}
+
+\code{e1} of \secref{sec:nondetlang}, which the random interpreter could only sample, now gives all its values at once:
+\begin{lstlisting}[style=repl]
+> (eval e1)
+- (listof Value)
+(list (numV 1) (numV 5) (numV 20) (numV 60) (numV 120) (numV 120) (numV 120))
+\end{lstlisting}
+At each call \code{(fact x)}, the first \code{(nondet)} either stops with 1 or goes on. Stopping at the call with argument $x$ makes the result $5 \times 4 \times \cdots \times (x+1)$:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+run stops at & because & value \\
+\midrule
+\code{(fact 5)} & \code{(nondet)} is \code{\#t} & 1 \\
+\code{(fact 4)} & \code{(nondet)} is \code{\#t} & 5 \\
+\code{(fact 3)} & \code{(nondet)} is \code{\#t} & 20 \\
+\code{(fact 2)} & \code{(nondet)} is \code{\#t} & 60 \\
+\code{(fact 1)} & \code{(nondet)} is \code{\#t} & 120 \\
+\code{(fact 0)} & \code{(nondet)} is \code{\#t} & 120 \\
+\code{(fact 0)} & \code{(nondet)} is \code{\#f}, and \code{x} is 0 & 120 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Seven runs, five different values. The random interpreter's samples (1, 5, 20, 120) are all among them; 60 had not come up in twelve runs.
+
+\begin{exercise}[\texorpdfstring{\code{product-list} with \code{mlet}}{product-list with mlet}]
+\label{ex:w13prod}
+Write \code{product-list} with \code{mlet} and \code{mret}, and \code{timesC} and \code{equal?C} without \code{product-list}.
+\end{exercise}
+\begin{solution}
+\code{(define (product-list l1 l2) (mlet ([x l1] [y l2]) (mret (pair x y))))}. The \code{timesC} clause is \code{plusC} with \code{*}; for \code{equal?C} the body is \code{(mret (boolV (equal? v1 v2)))}. The order of the results is the same as before: \code{mlet} loops over its first binding outside.
+\end{solution}
+
+\begin{exercise}[A name for every choice]
+\label{ex:w13envlist}
+Suppose the environment held the \emph{list} of possible values of a name: \code{letC} binds \code{x} to \code{(eval-env env e1)} without \code{mbind}, and \code{idC} returns \code{(lookup x env)} as it is. What would \code{(let x (nondet) (equal? x x))} give?
+\end{exercise}
+\begin{solution}
+\code{\#t \#f \#f \#t}, as for \code{(equal? (nondet) (nondet))}. Each use of \code{x} now chooses again, so \code{x} no longer stands for one value. (Checked with a modified copy of the interpreter, in which application binds the parameter to \code{(list av)}.) A name that is evaluated to a list of choices at every use behaves like a lazy \code{let} (\secref{sec:lazy}): the expression, not its value, is what the name stands for.
+\end{solution}

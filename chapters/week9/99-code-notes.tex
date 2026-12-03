@@ -1,0 +1,26 @@
+\section{Notes on the Code}
+\label{sec:codenotes9}
+
+\begin{movedcodenote}{w9n1}
+In \code{lecture09a.rkt}, the uncaught \code{(raise 17)} example is commented out, since it would stop the file. The message \code{uncaught exception: 17} is what Racket prints when it is run.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w9n2}
+The nested \code{with-handlers} example is not in the posted \code{lecture09a.rkt}; it is from the live-coded copy \code{lecture9-exception.rkt}.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w9n3}
+The posted \code{lecture09b.rkt} is only Version~5e with a new comment at the top; it has no \code{try} or \code{raise}. The Attempt~1 code in this section is the in-class version of \code{lecture09b.rkt}, as shown in the lecture recording and typed into the live-coded copy \code{lecture9-.rkt}.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w9n4}
+The \code{RK} frames store an \code{env} that no clause reads: \code{apply-contin} uses only \code{v1} and \code{k} from them. Only the \code{LK} frames need \code{env}, to evaluate the operand they still hold. In \code{lecture09c.rkt}, \code{apply-contin} also ends with a commented-out \code{[else (error 'apply-contin "Not yet implemented")]}, left from writing it one clause at a time.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w9n5}
+The live-coded copy \code{lecture9-.rkt} defines \code{find-handler} with its arguments the other way round, \code{(find-handler k v)}, and lists \code{haltK} first. These notes follow \code{lecture09c.rkt}. As with the \code{RK} frames, the \code{env} stored in \code{tryRK} and \code{raiseK} is never read. The order of the clauses in a \code{type-case} does not matter, since each frame matches exactly one clause.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w9n6}
+The trace comes from running the handout's code with \code{racket/trace}. In DrRacket, \code{trace} may fail with ``cannot modify a constant''; the handout's fix is \emph{Language > Choose Language\ldots{} > Show Details}, unchecking \emph{Enforce constant definitions}, and running again.
+\end{movedcodenote}

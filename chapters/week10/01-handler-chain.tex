@@ -1,0 +1,131 @@
+\section{A Separate Chain of Handlers}
+\label{sec:exnchain}
+
+\emph{Problem.} The lecture starts from \code{lecture09c.rkt} (\secref{sec:cpsexn}), posted again as \code{lecture10a-init.rkt}.\codenotemark{w10n1} There, \code{raise} finds its handler with \code{find-handler}, which walks along \code{k} one frame at a time, dropping every frame until it reaches a \code{tryRK}. This has two costs:
+\begin{itemize}
+  \item A raise deep inside a long computation looks at every frame between itself and the \code{try}, one by one.
+  \item \code{find-handler} has to look inside each frame to ask ``are you a \code{tryRK}?''. That works only while frames are data. \Cref{sec:continfun} turns them back into Racket functions, which cannot be looked inside (Exercise~\ref{ex:r9s9}, part~3).
+\end{itemize}
+
+\emph{Idea.} Keep the handlers in a second chain of their own, passed next to \code{k}.
+\begin{enumerate}
+  \item \code{kexn}, the \emph{exception continuation}, lists the \code{try} bodies that are running, innermost first. It says what to do with a value that is \emph{raised}, while \code{k} says what to do with a value that is \emph{returned}.
+  \item Each entry holds what \code{find-handler} used to collect from the \code{tryRK} frame: the handler, and the continuation of the whole \code{try}.
+  \item \code{raise} takes the first entry. Nothing is walked.
+\end{enumerate}
+
+\subsection{The Code}
+
+Compared with \code{lecture09c.rkt}: a new type \code{ExnContin}, a new function \code{apply-exncontin} in place of \code{find-handler}, and \code{eval-env} and \code{apply-contin} take \code{kexn} as an extra argument. \code{Expr}, \code{Value}, the parser, and the frames of \code{Contin} are unchanged.
+\begin{lstlisting}
+(define-type ExnContin
+  [haltEK]
+  [tryEK (handler : Value) (env : Env) (k : Contin) (kexn : ExnContin)])
+
+(define (apply-exncontin kexn (v : Value))
+  (type-case ExnContin kexn
+    [haltEK () (error 'apply-exncontin "Uncaught raise.")]
+    [tryEK (handler env k kexn)          ; apply the handler to v
+           (eval-env (extend-env (bind (closV-x handler) v)
+                                 (closV-env handler))
+                     (closV-e handler) k kexn)]))
+\end{lstlisting}
+\codenotemark{w10n2}
+\code{haltEK} is the empty chain: no \code{try} is running. A \code{tryEK} entry stores the handler, the continuation \code{k} of its \code{try}, and the chain \code{kexn} of the handlers \emph{outside} that \code{try}. The handler body runs with both. Running it in the \code{try}'s continuation \code{k} is the rule of the Pitfall in \Cref{sec:cpsexn} (301, not 303). Running it with the outer chain means that a raise inside the handler goes to the next \code{try} out, as in Exercise~\ref{ex:w9handlerraise}.
+
+Most clauses of \code{eval-env} and \code{apply-contin} only pass \code{kexn} along. For example:
+\begin{lstlisting}
+  [plusC (e1 e2) (eval-env env e1 (plusLK e2 env k) kexn)]   ; in eval-env
+  [plusLK (e2 env k)                                          ; in apply-contin
+          (eval-env env e2 (plusRK v env k) kexn)]
+\end{lstlisting}
+The three clauses for \code{try} and \code{raise} change, in \code{lecture10a-corrected.rkt}:
+\begin{lstlisting}
+  [tryLK (body env k)              ; the handler v is ready: run body
+         (eval-env env body (tryRK v env k) (tryEK v env k kexn))]
+  [tryRK (handler env k)           ; body returned v normally
+         ; kexn is the tryEK pushed by the matching tryLK; pop it
+         (apply-contin k (tryEK-kexn kexn) v)]
+  [raiseK (env k) (apply-exncontin kexn v)]   ; v is the value to raise
+\end{lstlisting}
+\begin{itemize}
+  \item \code{tryLK} starts the body with two continuations. On \code{k} it pushes \code{tryRK}, as before. On \code{kexn} it pushes a \code{tryEK} with the handler \code{v}, the \code{try}'s continuation \code{k}, and the current chain \code{kexn}.
+  \item \code{tryRK} is reached only if the body returns normally. The \code{try} is over, so its handler must come off the chain: \code{(tryEK-kexn kexn)} is the chain as it was before the \code{try}.
+  \item \code{raiseK} hands the raised value to the first handler on the chain.
+\end{itemize}
+Before the body starts, the handler expression itself is evaluated with the outer \code{kexn}, so \code{(try (raise 1) 2)} is not caught by its own \code{try}, as with the skipped \code{tryLK} frame of \code{find-handler}. Finally, \code{eval} starts with both chains empty:
+\begin{lstlisting}
+(define (eval (e : Expr))
+  (eval-env empty-env e (haltK) (haltEK)))
+\end{lstlisting}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & \code{lecture09c.rkt} & \code{lecture10a-corrected.rkt} \\
+\midrule
+body starts & push \code{tryRK} on \code{k} & push \code{tryRK} on \code{k} and \code{tryEK} on \code{kexn} \\
+body returns & \code{tryRK} passes the value on & \code{tryRK} passes the value on and pops \code{kexn} \\
+\code{raise} & \code{find-handler} walks \code{k} to the first \code{tryRK} & \code{apply-exncontin} takes the first \code{tryEK} \\
+handler runs in & the \code{k} stored in \code{tryRK} & the \code{k} and \code{kexn} stored in \code{tryEK} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{keypoint}[Two continuations]
+Every call of \code{eval-env} now gets two continuations: \code{k}, what to do with the expression's value if it returns normally, and \code{kexn}, what to do with a value if it is raised. A \code{try} changes both while its body runs, and must restore \code{kexn} when its body returns.
+\end{keypoint}
+
+\subsection{Walkthroughs}
+
+\subsubsection{Frames outside the \texttt{try} stay} The example of \Cref{sec:cpsexn}, with \code{h} the handler \code{(lambda x (* x 100))}:
+\begin{lstlisting}
+(+ 1 (try h (+ 2 (raise 3))))   ; 301
+\end{lstlisting}
+We write a chain of handlers like a continuation, innermost first, and a \code{tryEK} entry as \code{tryEK h} followed by its stored \code{k}. When the 3 reaches \code{raiseK}, the two continuations are
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\code{k} & \code{[raiseK, plusRK 2, tryRK h, plusRK 1, halt]} \\
+\code{kexn} & \code{[tryEK h [plusRK 1, halt], haltE]} \\
+\end{tabular}
+\end{center}
+\code{apply-exncontin} takes the first entry and runs \code{(* x 100)} with \code{x} $=$ 3, in the continuation \code{[plusRK 1, halt]} and with the chain \code{[haltE]}. The result is $1 + 300 = 301$, as in \code{lecture09c.rkt}. Nothing is walked: when \code{apply-exncontin} switches to the \code{k} stored in the entry, the frames \code{raiseK}, \code{plusRK 2}, and \code{tryRK h} are dropped all at once. \code{find-handler} used to step past \code{plusRK 2} one frame at a time to find \code{tryRK h}.
+
+\subsubsection{A body that returns normally} \code{(try (lambda x (+ x 6)) 142)} gives 142. The body \code{142} goes to \code{tryRK}, with \code{kexn} $=$ \code{[tryEK \ldots, haltE]}. \code{tryRK} pops the entry and passes 142 to \code{[halt]} with the chain \code{[haltE]}.
+
+\begin{pitfall}[A handler that outlives its \code{try}]
+The posted \code{lecture10a.rkt} has a different \code{tryRK} clause:
+\begin{lstlisting}
+  [tryRK (handler env k) (apply-contin k kexn v)]   ; kexn not popped
+\end{lstlisting}
+It passes on the body's value, but leaves the \code{try}'s handler on the chain. All the tests in that file pass. \code{lecture10a-corrected.rkt} adds one that fails with this version:
+\begin{lstlisting}
+(try (lambda x x)
+     (let r (try (lambda x 100) 1)
+       (raise r)))          ; should be 1; lecture10a.rkt gives 100
+\end{lstlisting}
+The inner \code{try} returns 1 normally, so \code{r} $=$ 1, and \code{(raise 1)} should reach the outer handler, which returns 1. With the bug, the inner handler \code{(lambda x 100)} is still first on the chain, and it catches the raise.
+
+It is worse than a wrong handler. The inner handler runs in the continuation stored in its entry: the continuation of the inner \code{try}, which is ``bind \code{r}, then run \code{(raise r)}''. So the body of the \code{let} runs a second time, now with \code{r} $=$ 100, and this time with the outer chain only: \code{(raise 100)} reaches the outer handler. Changing the outer handler to \code{(lambda x (+ x 1000))} makes this visible: the corrected file gives 1001, \code{lecture10a.rkt} gives 1100.
+
+In \code{lecture09c.rkt} this could not happen. The handler lived in the \code{tryRK} frame of \code{k}, and once the body's value had passed through that frame, the frame was gone. With a separate chain, leaving a \code{try} has to be done by hand.
+\end{pitfall}
+\codenotemark{w10n3}
+
+\begin{remark}[Why \code{tryEK-kexn} is safe]
+\code{tryEK-kexn} fails on \code{haltEK}, so \code{tryRK} relies on \code{kexn} being exactly the entry its own \code{tryLK} pushed. This holds because the body leaves \code{kexn} as it found it: a nested \code{try} pushes an entry and its \code{tryRK} pops it, and a handler that catches a raise runs with the chain from outside its own \code{try}.
+\end{remark}
+
+\begin{exercise}[A handler that raises, again]
+\label{ex:w10handlerraise}
+Exercise~\ref{ex:w9handlerraise} gave 8 for
+\begin{lstlisting}
+(try (lambda x (* x 2))
+     (try (lambda y (raise (+ y 1)))
+          (raise 3)))
+\end{lstlisting}
+Which chain \code{kexn} does the inner handler run with in \code{lecture10a-corrected.rkt}, and does the program still give 8?
+\end{exercise}
+\begin{solution}
+When \code{(raise 3)} runs, \code{kexn} is \code{[tryEK inner, tryEK outer, haltE]}. \code{apply-exncontin} takes \code{tryEK inner} and runs the inner handler with the chain stored in that entry, the chain from outside the inner \code{try}: \code{[tryEK outer, haltE]}. So \code{(raise 4)} goes to the outer handler, and the result is still $4 \times 2 = 8$.
+\end{solution}

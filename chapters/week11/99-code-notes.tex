@@ -1,0 +1,10 @@
+\section{Notes on the Code}
+\label{sec:codenotes11}
+
+\begin{movedcodenote}{w11n1}
+\code{lecture11a.rkt} defines its own \code{map}, which hides Racket's \code{map} in the whole module. The live-coded copy \code{lec11-a.rkt} writes \code{map-contin} with \code{(let ([fa (f (first l))]) \ldots)}, calling \code{f} before the recursive call, with the comment ``Why we do this?''; the posted file calls \code{f} inside the continuation. The difference is the order of the calls of \code{f} described in the section. The live-coded copy also uses \code{empty?} where the posted file uses \code{(equal? l empty)}, and names the continuation's argument \code{p}. Two of its functions have a misplaced parenthesis and fail when called: \code{rev} calls \code{(rev (rest l) (list (first l)))}, with two arguments, and \code{rev-acc} calls \code{(cons (first l))}, with one. The file still loads, because nothing at top level calls them.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w11n2}
+\code{lecture11b.rkt} keeps the two first attempts as comments: a \code{tc} that returns a \code{boolean} with a \code{????} in the \code{plusC} case, and a \code{tc} without an environment that handles only \code{numC} and \code{plusC}, with \code{[else (error 'tc "not covered")]}. Its examples print results instead of testing them. The comment ``It gives 5, as we'd expect with lexical scope'' is left over from 5e: \code{tc} on that program gives \code{(numT)}; \code{eval} gives \code{(numV 5)}. The error messages in the table are those of \code{lecture11c.rkt}, which has the same clauses as \code{lecture11b.rkt} for these forms; they were found by running each program in a copy of the file. The live-coded copy \code{lec11-b.rkt} is \code{lecture11b.rkt} with the header comment replaced by its own notes on static and dynamic checking.
+\end{movedcodenote}

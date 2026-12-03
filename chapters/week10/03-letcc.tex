@@ -1,0 +1,89 @@
+\section{\texttt{let/cc} in Racket}
+\label{sec:letcc}
+
+\emph{Problem.} So far, only the interpreter can use a continuation. The program being interpreted can reach one only through \code{try} and \code{raise}, and only in one way: jump outward to a handler whose \code{try} is still running. Racket gives programs the continuation itself, as a value.
+
+\begin{definition}[\code{let/cc}]
+\index{let/cc@\code{let/cc}}\index{continuation!first-class}\code{(let/cc k body)} binds \code{k} to the continuation of the whole \code{let/cc} expression, then evaluates \code{body}.
+\begin{itemize}
+  \item If \code{body} returns a value, that is the value of the \code{let/cc}, and \code{k} is never used.
+  \item Calling \code{(k v)}, at any time, drops the continuation of that call and continues as if the \code{let/cc} expression had just returned \code{v}.
+\end{itemize}
+A continuation that a program can hold as a value is called \emph{first-class}. The name is short for ``let current continuation''; Racket also has \code{call/cc}, which passes the continuation to a function: \code{(let/cc k body)} is \code{(call/cc (lambda (k) body))}.
+\end{definition}
+
+\subsection{Escaping}
+
+From \code{lecture10c.rkt}, run in \code{\#lang racket}:
+\begin{lstlisting}[style=repl]
+> (let/cc k (k 3))
+3
+> (+ 1 (let/cc k (k 3)))
+4
+\end{lstlisting}
+In the second line \code{k} is \code{(+ 1 }$\square$\code{)}, so \code{(k 3)} gives 4. In the frames of \Cref{sec:contin}, \code{k} is \code{[plusRK 1, halt]}.
+
+A call to a continuation never returns to where it was called. In this example from the live-coded copy, the \code{set-box!} never runs:
+\begin{lstlisting}[style=repl]
+> (define b (box 0))
+> (+ 1 (let/cc k (begin (k 3) (set-box! b 3))))
+4
+> (unbox b)
+0
+\end{lstlisting}
+\code{(k 3)} drops its own continuation, ``then run \code{(set-box! b 3)}, then add 1'', and continues with ``add 1''. This is the same skip as \code{raise} in a \code{with-handlers} body (the \code{"Never got here."} example of \Cref{sec:racketexn}), but with no handler: the continuation itself says where to go.
+
+\subsubsection{Early exit} A continuation can skip work that would fail:
+\begin{lstlisting}
+(define (f n)
+  (+ 10
+     (* 5 (let/cc k (/ 1 (if (zero? n) (k 1) n))))))
+
+(f 0)   ; 15
+(f 2)   ; 25/2
+\end{lstlisting}
+\code{k} is \code{(+ 10 (* 5 }$\square$\code{))}. When \code{n} is 0, \code{(k 1)} leaves before the division by zero happens, and the result is $10 + 5 \cdot 1 = 15$. When \code{n} is 2, the body returns $1/2$ normally, and the result is $10 + 5/2 = 25/2$.
+
+\subsubsection{Early return} The live-coded copy uses \code{let/cc} as the \code{return} statement of C or Java:
+\begin{lstlisting}
+(define (foo x)
+  (let/cc return
+    (begin
+      (if (equal? x 0)
+          (return 5)
+          (println "Hello World")))))
+\end{lstlisting}
+\code{(foo 0)} returns 5 at once; \code{(foo 5)} prints \code{"Hello World"}. Since the \code{let/cc} is the whole body of \code{foo}, its continuation is ``return from \code{foo}''.
+
+\subsection{Re-entering}
+
+A continuation can also be saved and called after its \code{let/cc} has returned, even more than once:
+\begin{lstlisting}[style=repl]
+> (define c (box #f))
+> (+ 1 (+ 2 (+ 3 (+ (let/cc k (set-box! c k) 4) 5))))
+15
+> ((unbox c) 100)
+111
+\end{lstlisting}
+The \code{let/cc} stores its continuation \code{(+ 1 (+ 2 (+ 3 (+ }$\square$\code{ 5))))} in the box \code{c} and returns 4 normally, so the first result is $1 + 2 + 3 + 4 + 5 = 15$. Later, \code{((unbox c) 100)} goes back into that addition with 100 in the hole: $1 + 2 + 3 + 100 + 5 = 111$. The live-coded copy calls it with 0 and with 1, giving 11 and 12.\codenotemark{w10n5}
+
+\begin{remark}[Where a saved continuation ends]
+In a module, each top-level form is evaluated separately, with a boundary (a \emph{prompt}) around it, and the continuation that \code{let/cc} captures stops at that boundary. So \code{c} holds ``finish this addition and print it'', not ``finish this addition, then run the rest of the file''. That is why \code{((unbox c) 100)} prints 111 and the file goes on with the next form, instead of running everything after the addition again. The REPL treats each input the same way.
+\end{remark}
+
+\begin{keypoint}[A continuation is a value]
+With \code{let/cc}, ``the rest of the computation'' is a value that the program can store, pass, and call. Calling it does not return: the caller's own continuation is dropped and replaced by the saved one. A \code{raise} can only jump outward, to a \code{try} whose body is still running. A continuation can jump to any point where one was captured, including back into an expression that has already returned.
+\end{keypoint}
+
+\begin{exercise}[Two continuations]
+\label{ex:w10twok}
+What do these three expressions give in Racket?
+\begin{lstlisting}
+(+ 1 (let/cc k (+ 2 (let/cc j (+ 10 (j 99))))))
+(+ 1 (let/cc k (+ 2 (let/cc j (+ 10 (k 99))))))
+(+ 1 (let/cc k (+ 2 (let/cc j (+ 10 99)))))
+\end{lstlisting}
+\end{exercise}
+\begin{solution}
+102, 100, and 112. \code{k} is \code{(+ 1 }$\square$\code{)} and \code{j} is \code{(+ 1 (+ 2 }$\square$\code{))}. Calling \code{j} skips only the \code{(+ 10 }$\square$\code{)}: $1 + 2 + 99 = 102$. Calling \code{k} skips both the \code{(+ 10 }$\square$\code{)} and the \code{(+ 2 }$\square$\code{)}: $1 + 99 = 100$. With no call, both \code{let/cc} bodies return normally: $1 + 2 + 10 + 99 = 112$. \Cref{sec:letccinterp} runs the same programs in the interpreter.
+\end{solution}

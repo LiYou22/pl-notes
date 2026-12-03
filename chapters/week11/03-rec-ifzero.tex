@@ -1,0 +1,124 @@
+\section{Conditionals and Recursive Functions}
+\label{sec:typerec}
+
+\emph{Problem.} Week~7 added a conditional \code{if0} and recursive functions \code{rec} to the interpreter (\secref{sec:recproblem}). What are their types? \code{lecture11c.rkt} adds both to the type checker, as \code{if-zero?} and an annotated \code{rec}. Its \code{eval-env} does not implement them: they fall into an \code{else} clause that raises \code{"Error: Not implemented"}. Only the checker matters here.
+
+\subsection{\texttt{if-zero?}}
+
+\code{(if-zero? e e1 e2)} evaluates \code{e1} if \code{e} is 0, and \code{e2} otherwise, as \code{if0} in week~7.
+\begin{lstlisting}
+  [if-zero?C (e e1 e2)
+             (if (equal? (tc-env env e) (numT))
+                 (let ([t1 (tc-env env e1)]
+                       [t2 (tc-env env e2)])
+                   (if (equal? t1 t2)
+                       t1
+                       (error 'tc "if-zero branches did not match")))
+                 (error 'tc "if-zero guard was not num"))]
+\end{lstlisting}
+The guard must be a number, and both branches must have the \emph{same} type, which is the type of the whole expression. The checker does not know which branch will run, so the type must be right for either. \code{(tc (parse '(if-zero? 1 (+ 1 2) (+ 2 3))))} is \code{numT}.
+
+\begin{pitfall}[Both branches are checked]
+\code{(if-zero? 0 1 (lambda x numT x))} would always evaluate to 1, but the checker rejects it with \code{if-zero branches did not match}. It does not evaluate the guard, so it cannot know that the second branch is dead. This is the conservativeness of \Cref{sec:typecheck} again. (In week~7, a guard that was a closure counted as ``not 0''; here \code{(if-zero? (lambda x numT x) 1 2)} is rejected with \code{if-zero guard was not num}.)
+\end{pitfall}
+
+\subsection{Recursive Functions}
+
+\code{(rec f x argT retT e)} is a recursive function of one argument: \code{x}, of type \code{argT}, is its argument, and inside the body \code{e}, \code{f} names the function itself. It now carries two annotations, the argument type and the return type:
+\begin{lstlisting}
+  [recC (f : symbol) (x : symbol) (argT : Type) (retT : Type) (e : Expr)]
+
+(rec f x numT numT
+  (if-zero? x 0
+            (* x (f (+ x -1)))))
+\end{lstlisting}
+
+\subsubsection{A first try} The rule for \code{lambdaC} checks the body with the argument added to the type environment. Copied for \code{recC}:
+\begin{lstlisting}
+  [recC (f x argT retT e)
+        (funT argT (tc-env (extend-env (bind x argT) env) e))]
+\end{lstlisting}
+With this rule, \code{(rec f x numT numT x)} is \code{(funT (numT) (numT))}, but the factorial-like function above fails with \code{lookup: No binding found}. Its body calls \code{f}, and \code{f} is not in the type environment. A body that never calls \code{f} hides the bug.
+
+So \code{f} must be in the environment while the body is checked. But with which type? The type of \code{f} is \code{(funT argT }$T$\code{)}, where $T$ is the type of the body, and the type of the body is what is being computed. To know $T$ we must check the body, and to check the body we must know $T$.
+
+\subsubsection{The rule} The annotation \code{retT} breaks the circle: assume that $T$ is \code{retT}, check the body under the assumption, then confirm it.
+\begin{lstlisting}
+  [recC (f x argT retT e)
+        (let* ([rec-env (extend-env (bind x argT)
+                                    (extend-env (bind f (funT argT retT)) env))]
+               [fT (funT argT (tc-env rec-env e))])
+          (if (equal? (funT argT retT) fT)
+              fT
+              (error 'tc "recursive function type did not match")))]
+\end{lstlisting}
+\begin{enumerate}
+  \item The body is checked with two assumptions: \code{x} has type \code{argT}, and \code{f} has the function type \code{(funT argT retT)}, as the annotations promise.
+  \item The body's type is computed, and the function's real type is \code{(funT argT }\emph{that type}\code{)}.
+  \item This must equal the promised type, which means the body's type must be \code{retT}. Then the promise used for the recursive calls in step~1 was kept, and the result is that type.
+\end{enumerate}
+Step~3 is not a formality. Step~1 uses the assumption at every recursive call; if the body's type then turns out to be something else, those calls were checked against a type the function does not have. A \code{lambda} needs only \code{argT} because its body never refers to the function itself, so there is nothing to assume.
+
+\code{rec-env} adds \code{f} first and \code{x} on top of it. \code{lookup} searches from the front, so if the function and its argument have the same name, the argument wins: \code{(rec f f numT numT (+ f 1))} is \code{(funT (numT) (numT))}, and the \code{f} in the body is the number.
+
+\subsubsection{A walkthrough} The factorial-like function, with \code{rec-env} $=$ \code{[x : numT, f : (funT numT numT)]}:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}ll>{\raggedright\arraybackslash}X@{}}
+\toprule
+expression & type & why \\
+\midrule
+\code{x} (the guard) & \code{numT} & \code{lookup} in \code{rec-env}; a guard must be \code{numT} \\
+\code{0} & \code{numT} & a number \\
+\code{(+ x -1)} & \code{numT} & both operands \code{numT} \\
+\code{(f (+ x -1))} & \code{numT} & \code{f} is \code{(funT numT numT)} \emph{by the assumption}, and the argument is \code{numT} \\
+\code{(* x (f (+ x -1)))} & \code{numT} & both operands \code{numT} \\
+\code{(if-zero? \ldots)} & \code{numT} & both branches \code{numT}; this is $T$ \\
+\midrule
+\code{fT} & \code{(funT numT numT)} & \code{(funT argT }$T$\code{)}, equal to \code{(funT argT retT)}: confirmed \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsubsection{Examples} The first three are from the end of \code{lecture11c.rkt}, where the second is commented out because it fails. The last is not in the file:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+program & \code{tc} \\
+\midrule
+\code{(rec f x numT numT x)} & \code{(funT (numT) (numT))} \\
+\code{(rec f x numT (funT numT numT) x)} & \code{tc: recursive function type did not match} \\
+\code{(rec f x numT numT (if-zero? x 0 (* x (f (+ x -1)))))} & \code{(funT (numT) (numT))} \\
+\code{(rec f x numT numT (lambda y numT (f y)))} & \code{tc: recursive function type did not match} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+In the second, the body \code{x} has type \code{numT}, not the promised \code{(funT numT numT)}. In the third, \code{(f (+ x -1))} has type \code{numT} by the assumption on \code{f}, so the \code{*} is well typed, and both branches are \code{numT}. (This function looks like factorial but returns 0 for every natural number (and never returns for a negative argument): its base case is 0, not 1. Type checking does not notice; both are numbers.) The last one fails only at step~3. Under the assumption, \code{(f y)} is \code{numT} and the body has no type error, but the body is a \code{lambda}, of type \code{(funT numT numT)}, not the promised \code{numT}. The assumption was used and not kept.
+
+The last test of the file is a function whose argument is itself a function:
+\begin{lstlisting}
+(rec f g (funT numT numT) (funT numT numT)
+  (lambda x numT (if-zero? x 0
+                           ((f g) (g x)))))
+\end{lstlisting}
+Here \code{argT} and \code{retT} are both \code{(funT numT numT)}. In the body, \code{g}~:~\code{(funT numT numT)} and \code{f}~:~\code{(funT (funT numT numT) (funT numT numT))}. So \code{(f g)} has type \code{(funT numT numT)}, \code{(g x)} has type \code{numT}, and \code{((f g) (g x))} has type \code{numT}, like the other branch \code{0}. The body, a \code{lambda} from \code{numT}, has type \code{(funT numT numT)} $=$ \code{retT}, and the whole \code{rec} has type \code{(funT (funT numT numT) (funT numT numT))}.
+
+\begin{keypoint}[Recursion is checked under an assumption]
+A recursive function is checked by assuming the type it promises, checking its body under that assumption, and confirming that the body has the promised return type. The assumption is safe because it is confirmed; it is needed because the body uses the function before its type is known.
+\end{keypoint}
+
+\begin{exercise}[Well typed, but]
+\label{ex:w11loop}
+What does the checker say about \code{(rec f x numT numT (f x))}? What happens when this function is called (in an interpreter that implements \code{rec}, such as week~7's)?
+\end{exercise}
+\begin{solution}
+It is accepted with type \code{(funT (numT) (numT))}: under the assumption \code{f}~:~\code{(funT numT numT)}, the body \code{(f x)} has type \code{numT}, which is \code{retT}. Called on any number, it calls itself with the same argument forever and never returns. A type checker of this kind guarantees that a program does not apply an operation to the wrong kind of value, not that it terminates. On the other hand, \code{(rec f x numT numT (f f))} is rejected: \code{f} is not a number, so it cannot be the argument of \code{f}.
+\end{solution}
+
+\begin{exercise}[The order of the two bindings]
+\label{ex:w11order}
+Swap the two \code{extend-env} calls in \code{rec-env}, so that \code{f} is added on top of \code{x}. What does the checker now say about \code{(rec f f numT numT (+ f 1))}?
+\end{exercise}
+\begin{solution}
+\code{tc: + not numbers}. \code{lookup} now finds \code{f : (funT numT numT)} first, so the \code{f} in \code{(+ f 1)} is the function, not the argument. With the original order, the argument shadows the function, as with \code{lambda} and \code{let}: the innermost binding wins, and the argument is bound inside the function.
+\end{solution}
+

@@ -1,0 +1,80 @@
+\section{Function Arguments}
+\label{sec:paramhof}
+
+\emph{Problem.} When an argument is a function, the function of type \code{('a -> 'b)} is a way to turn \code{'a} values into \code{'b} values. What does that allow?
+
+\subsection{\texorpdfstring{\code{('a ('a -> 'b) -> 'b)}}{('a ('a -> 'b) -> 'b)}}
+
+\begin{lstlisting}
+(define (c1 (x : 'a) (f : ('a -> 'b))) : 'b
+  (f x))
+
+(define (c2 (x : 'a) (f : ('a -> 'b))) : 'b
+  (begin (f x)
+         (f x)))
+\end{lstlisting}
+To return a \code{'b}, the function must call \code{f}, and the only \code{'a} it can give \code{f} is \code{x}. So the result is \code{(f x)}. \code{c1} and \code{c2} return the same value. But \code{c2} calls \code{f} twice, and that can be observed if \code{f} has a side effect:
+\begin{lstlisting}
+(let ([n (box 0)])
+  (begin (c2 5 (lambda (x) (begin (set-box! n (+ 1 (unbox n))) x)))
+         (unbox n)))
+\end{lstlisting}
+gives 2, and the same program with \code{c1} gives 1. The conditions of \Cref{sec:paramid}, no effects, no errors, termination, must hold for the function \emph{arguments} too.
+
+\subsection{\texorpdfstring{\code{('a ('a -> 'a) -> 'a)}}{('a ('a -> 'a) -> 'a)}: Church Numerals Again}
+
+\begin{lstlisting}
+(define (r1 (x : 'a) (f : ('a -> 'a))) : 'a
+  x)
+
+(define (r2 (x : 'a) (f : ('a -> 'a))) : 'a
+  (f x))
+
+(define (r3 (x : 'a) (f : ('a -> 'a))) : 'a
+  (f (f x)))
+
+(define (r4 (x : 'a) (f : ('a -> 'a))) : 'a
+  (f (f (f x))))
+\end{lstlisting}
+Now \code{f} returns an \code{'a}, which can be passed to \code{f} again. A function of this type returns \code{x}, or \code{f} applied to something of type \code{'a}, which again is \code{x} or \code{f} applied to something. Each such function applies \code{f} to \code{x} some fixed number of times. \code{(r4 0 (lambda (x) (+ x 1)))} is 3. These are the Church numerals of Recitation~8 (\secref{sec:rec8}), with the two arguments in the other order: the numeral $n$ is the function that applies its argument $n$ times. The type has exactly one function for each natural number.
+
+\subsection{\texorpdfstring{\code{(('a -> 'b) (listof 'a) -> (listof 'b))}}{(('a -> 'b) (listof 'a) -> (listof 'b))}}
+
+This is the type of \code{map} (\secref{sec:types}). The file has a different function of the same type:
+\begin{lstlisting}
+(define (d1 (f : ('a -> 'b)) (l : (listof 'a))) : (listof 'b)
+  (if (empty? l)
+      empty
+      (list (f (first l)))))
+\end{lstlisting}
+\code{d1} applies \code{f} to the first element only. The only way to get \code{'b} values is to apply \code{f} to elements of \code{l}. So a function of this type selects some elements of \code{l}, based only on the length, and applies \code{f} to each. \code{map} keeps them all, in order. For every such function \code{d}, \code{(d f l)} $=$ \code{(map f (d (lambda (x) x) l))}: first select, then apply \code{f}. For \code{d1}, both sides are \code{(list (f (first l)))}.
+
+\begin{keypoint}[The less a function may know, the more its type says]
+A type variable is a promise by the function not to look at those values. The more of a function's type is made of type variables, the fewer functions have that type, and the more the type alone tells us about what the function does.
+\end{keypoint}
+
+\subsection{Two Types Left Open}
+
+The file ends with two types and no functions. They are the exercises below.
+
+\begin{exercise}[A function and a list]
+\label{ex:w12maplike}
+Give three functions of type \code{(('a -> 'a) (listof 'a) -> (listof 'a))} that are not equivalent. What do all functions of this type have in common?
+\end{exercise}
+\begin{solution}
+For example \code{map}; \code{(lambda (f l) l)}, which ignores \code{f}; and \code{(lambda (f l) (map (lambda (x) (f (f x))) l))}. Others: \code{(lambda (f l) (rest l))}, or applying \code{f} only to the first element. Every element of the result is $f$ applied some number of times (possibly zero) to an element of \code{l}. Which elements appear, and how often \code{f} is applied to each, can depend only on the length of \code{l} and the positions.
+\end{solution}
+
+\begin{exercise}[A function and a number]
+\label{ex:w12iter}
+Write a function of type \code{('a ('a -> 'a) number -> 'a)} that applies its function argument $n$ times to \code{x}. How does this type differ from \code{('a ('a -> 'a) -> 'a)}?
+\end{exercise}
+\begin{solution}
+\begin{lstlisting}
+(define (iter (x : 'a) (f : ('a -> 'a)) (n : number)) : 'a
+  (if (= n 0)
+      x
+      (f (iter x f (- n 1)))))
+\end{lstlisting}
+\code{plai-typed} reports \code{('a ('a -> 'a) number -> 'a)}, and \code{(iter 0 (lambda (x) (+ x 2)) 5)} is 10. A function of this type still returns \code{f} applied some number of times to \code{x}, but the number can now depend on $n$, the one argument whose type it knows: $n$ times, $2n$ times, or once if $n$ is even and zero times otherwise. Without the number, the count is fixed by the function. (\code{iter} does not terminate on a negative $n$, so it is not total.)
+\end{solution}

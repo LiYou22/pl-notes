@@ -1,0 +1,36 @@
+\chapter{Week 11: Static Types}
+\label{ch:week11}
+
+Lecture 11: November 17, 2026.
+% TODO: Recitation 11 (November 20, 2026) once the handout is posted
+
+Assigned reading and resources (course page):
+\begin{itemize}
+  % TODO: assigned reading from the course page
+  \item Lecture code: \code{lecture11a.rkt} (tail recursion, accumulators, and continuation-passing style by hand), \code{lecture11b.rkt} (a type checker for the language of 5e), and \code{lecture11c.rkt} (the type checker with \code{if-zero?} and recursive functions).
+  \item Live-coded copies: the student's own files, typed during lecture: \code{lec11-a.rkt} and \code{lec11-b.rkt}.
+\end{itemize}
+
+Further reading:
+\begin{itemize}
+  \item \cite{PLAI} Chapter 15 (Checking Program Invariants Statically: Types): Section 15.1 (Types as Static Disciplines) and Section 15.2 (A Classical View of Types), in particular 15.2.1 (A Simple Type Checker), 15.2.2 (Type-Checking Conditionals), and 15.2.3 (Recursion in Code). Section 15.3.2 (Type Inference) is about removing the annotations on \code{lambda}.
+\end{itemize}
+
+The lecture has two parts. The first closes the topic of continuations by applying the CPS transformation by hand to ordinary Racket functions. The second starts a new topic: checking a program before it runs.
+\begin{enumerate}
+  \item A function that does work after its recursive call returns is not tail recursive. An accumulator fixes this when the waiting work can be done early; a continuation fixes it always, by passing the waiting work along as a function.
+  \item The interpreters so far find a type error, such as adding a function to a number, only when the bad addition runs. A \emph{type checker} reads the program and rejects it before it runs, as \code{plai-typed} does with our own Racket code.
+  \item The checker computes a type for each expression from the types of its parts. Variables need a \emph{type environment}, and functions need their argument types written in the program.
+  \item Conditionals and recursive functions need one rule each. A recursive function also needs its return type written down, because the body uses the function before its type is known.
+\end{enumerate}
+This chapter covers:
+\begin{itemize}
+  \item \secref{sec:cpshand}: \code{fact}, \code{rev}, and \code{map} written three ways: plain recursion, an accumulator, and continuation-passing style (\code{lecture11a.rkt});
+  \item \secref{sec:typecheck}: types \code{numT} and \code{funT}, annotations, and the type checker \code{tc-env} (\code{lecture11b.rkt});
+  \item \secref{sec:typerec}: type rules for \code{if-zero?} and for recursive functions (\code{lecture11c.rkt}).
+\end{itemize}
+
+\input{chapters/week11/01-cps-by-hand}
+\input{chapters/week11/02-type-checker}
+\input{chapters/week11/03-rec-ifzero}
+\input{chapters/week11/99-code-notes}

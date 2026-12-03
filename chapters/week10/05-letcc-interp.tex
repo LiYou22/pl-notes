@@ -1,0 +1,83 @@
+\section{\texttt{let/cc} in the Interpreter}
+\label{sec:letccinterp}
+
+\emph{Problem.} Racket's \code{let/cc} hands the program its continuation. Our interpreter already has the continuation of every expression in hand, as the arguments \code{k} and \code{kexn}. Can the language it interprets get a \code{let/cc} too?
+
+\emph{Idea.} Add a new kind of value, a continuation, holding \code{k} and \code{kexn}. \code{let/cc} binds its variable to the current ones. Applying such a value works like \code{raise}: drop the current continuations and go on with the saved ones.
+
+\subsection{The Code}
+
+From \code{lecture10d.rkt}, which extends \code{lecture10b.rkt}. A new expression, its parser case, and a new value:
+\begin{lstlisting}
+(define-type Expr
+  ...
+  [let/ccC (x : symbol) (e1 : Expr)])
+
+            [(let/cc) (let/ccC (s-exp->symbol (second l)) (parse (third l)))]
+
+(define-type Value
+  [numV (n : number)]
+  [closV (env : Env) (x : symbol) (e : Expr)]
+  [continV (k : ((Value -> Value) Value -> Value)) (kexn : (Value -> Value))])
+\end{lstlisting}
+The field types of \code{continV} are \code{Contin} and \code{ExnContin} written out. In \code{eval-env}:
+\begin{lstlisting}
+  [let/ccC (x e)
+           (eval-env (extend-env (bind x (continV k kexn)) env) e k kexn)]
+\end{lstlisting}
+The body runs in the \code{let/cc}'s own continuations, with \code{x} bound to a value that holds them. If the body returns normally, its value goes to \code{k}, like the body of a \code{let}. The work is in \code{appRK}, which now looks at what is being applied:
+\begin{lstlisting}
+(define (appRK v1 env k) : Contin
+  (lambda (kexn v)
+    (type-case Value v1
+      [numV (n) (error 'bad "Bad app")]
+      [closV (env x e) (eval-env (extend-env (bind x v) env) e k kexn)]
+      [continV (ksaved kexn-saved) (apply-contin ksaved kexn-saved v)])))
+\end{lstlisting}
+\codenotemark{w10n7}
+Applying a closure is unchanged: its body runs in the call's continuations \code{k} and \code{kexn}. Applying a continuation ignores both. The argument \code{v} goes to the saved \code{ksaved}, with the saved chain \code{kexn-saved}. Nothing else changes: \code{tryLK}, \code{tryRK}, \code{tryEK}, and the other frames are those of \code{lecture10b.rkt}.
+
+The three programs of Exercise~\ref{ex:w10twok} give the same answers here as in Racket: \code{(numV 102)}, \code{(numV 100)}, and \code{(numV 112)}. Also \code{(+ 1 (let/cc k (k 3)))} gives \code{(numV 4)}.
+
+\begin{keypoint}[\code{let/cc} is easy once the continuation is explicit]
+In Attempt~1 (\Cref{sec:raisevalue}) and every interpreter before it, the rest of the computation was on Racket's stack, and there was nothing to put in a value. After the CPS rewrite, the continuation is an ordinary argument of \code{eval-env}, so \code{let/cc} only has to store it in a value, and applying that value only has to switch to it. The same is true of \code{raise}, which switches to the continuations stored in a handler entry.
+\end{keypoint}
+
+\subsection{A Continuation Saves the Handlers Too}
+
+\code{continV} stores \code{kexn} as well as \code{k}. The last two tests of \code{lecture10d.rkt} show why. Changing the \code{continV} clause of \code{appRK} to \code{(apply-contin ksaved kexn v)}, keeping the chain of the call, makes both fail.
+
+\subsubsection{Escaping out of a \texttt{try}} The first test:
+\begin{lstlisting}
+(try (lambda x x)
+     (let r (let/cc k (try (lambda x 100) (k 1)))
+       (raise r)))           ; 1
+\end{lstlisting}
+\code{k} is captured outside the inner \code{try}, with the chain \code{[outer, haltE]}. Inside the inner \code{try}, the chain is \code{[inner, outer, haltE]}, and \code{(k 1)} jumps out of it: \code{r} $=$ 1. Since the jump restores \code{[outer, haltE]}, \code{(raise 1)} reaches the outer handler, which returns 1. Keeping the chain of the call instead leaves the inner handler installed after its \code{try} has been left, and the result is 100. This is the bug of \code{lecture10a.rkt} (the Pitfall in \Cref{sec:exnchain}) again, now caused by a jump instead of a normal return.
+
+\subsubsection{Jumping back into a \texttt{try}} The second test:
+\begin{lstlisting}
+(try (lambda x 7)
+     (let c (try (lambda x (lambda y 100))
+                 ((let/cc k (lambda w k)) 0))
+       (c (lambda w (raise 0)))))      ; 100
+\end{lstlisting}
+\begin{enumerate}
+  \item The inner \code{try}'s body is \code{((let/cc k (lambda w k)) 0)}. \code{k} is captured in the function position of that call, inside the inner \code{try}: its chain is \code{[inner, outer, haltE]}. The \code{let/cc} returns the closure \code{(lambda w k)} normally, and applying it to 0 returns \code{k}.
+  \item So the inner \code{try} returns the continuation \code{k} normally, its handler is popped, and \code{c} is bound to \code{k}.
+  \item \code{(c (lambda w (raise 0)))} jumps back into the inner \code{try}: the function position of the call now gets \code{(lambda w (raise 0))}, which is applied to 0. The chain is restored to \code{[inner, outer, haltE]}, so \code{(raise 0)} reaches the \emph{inner} handler, although its \code{try} had already returned once.
+  \item The inner handler returns \code{(lambda y 100)} as the value of the inner \code{try}, so \code{c} is bound again, to \code{(lambda y 100)}. Then \code{(c (lambda w (raise 0)))} gives 100.
+\end{enumerate}
+Keeping the chain of the call instead, \code{[outer, haltE]}, sends the raise to the outer handler, and the result is 7.
+
+\begin{keypoint}[A continuation includes its handlers]
+Which handlers are active is part of ``the rest of the computation''. A continuation value therefore saves \code{kexn} along with \code{k}, and calling it restores both: jumping out of a \code{try} uninstalls its handler, and jumping back into one reinstalls it.
+\end{keypoint}
+
+\begin{exercise}[Defining \code{raise} with \code{let/cc}?]
+\label{ex:w10raiselet}
+In \code{(try h e)}, could the body \code{e} leave the \code{try} early without \code{raise}, by using a continuation captured just outside the \code{try}? What would it lose compared with \code{raise}?
+\end{exercise}
+\begin{solution}
+Yes: in \code{(let/cc out (try h \ldots{} (out 5) \ldots))}, the call \code{(out 5)} leaves the \code{try} at once and makes 5 the value of the whole \code{let/cc}, as in the first test above. But the body must be given \code{out}, so the jump goes to a place the code names, chosen where the code is written. A \code{raise} names no target: the handler is found at run time from the \code{try} bodies that are running (the Key Point ``Handlers are found through the continuation'' in \Cref{sec:cpsexn}), and the handler \code{h} gets to run on the raised value. The jump through \code{out} also skips \code{h}.
+\end{solution}

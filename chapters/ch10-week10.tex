@@ -1,0 +1,44 @@
+\chapter{Week 10: Continuations as Values}
+\label{ch:week10}
+
+Lecture 10: November 10, 2026. Recitation 10: November 13, 2026.
+
+Assigned reading and resources (course page):
+\begin{itemize}
+  % TODO: assigned reading from the course page
+  \item Lecture code: \code{lecture10a-init.rkt} (the starting point, \code{lecture09c.rkt} with \code{test-equal-num?}), \code{lecture10a.rkt} and \code{lecture10a-corrected.rkt} (a separate chain of handlers), \code{lecture10b.rkt} (continuations as Racket functions), \code{lecture10c.rkt} (\code{let/cc} and generators in Racket), and \code{lecture10d.rkt} (\code{let/cc} in the interpreter).
+  \item Recitation handout: \code{recitation10.rkt} (effect handlers, with the \code{effect-racket} package), and its solutions \code{recitation10-solutions.rkt}.
+  \item Live-coded copies: the student's own files, typed during lecture: \code{lecture10-contin-as-llist.rkt}, \code{lecture10-contin-as-metacircular.rkt}, and \code{lecture10-contin-as-mc-racket.rkt}.
+\end{itemize}
+
+Further reading:
+\begin{itemize}
+  \item \cite{PLAI} Chapter 14 (Control Operations): Section 14.3 (Generators) and Section 14.6 (Continuations as a Language Feature), on \code{let/cc} and on generators written with it.
+\end{itemize}
+
+At the end of \Cref{ch:week9}, the continuation was a list of frames, and \code{raise} found its handler by walking along that list. This chapter changes how continuations are represented, and then lets programs use them.
+\begin{enumerate}
+  \item The handlers move to a second continuation of their own, \code{kexn}, a chain of the \code{try} bodies that are running. \code{raise} jumps to the first handler on the chain without walking the frames. In exchange, a \code{try} whose body ends normally must take its handler off the chain itself; the first posted version forgot to.
+  \item The frames become Racket functions again, the reverse of Recitation~9's defunctionalization. A function cannot be searched, so this works only because \code{raise} no longer searches \code{k}.
+  \item Racket's \code{let/cc} gives a program its own continuation as a value. Calling that value abandons the current computation and returns to the saved one, possibly more than once.
+  \item With \code{let/cc}, a function can stop in the middle and resume later. This is how generators are built.
+  \item Finally, the interpreter gets its own \code{let/cc}: a new kind of value holds \code{k} and \code{kexn}, and applying it jumps back to them.
+  \item The recitation introduces effect handlers: a handler that catches an operation like an exception, but may also resume the code that performed it, once, several times, or not at all.
+\end{enumerate}
+This chapter covers:
+\begin{itemize}
+  \item \secref{sec:exnchain}: the handler chain \code{ExnContin} and the bug of a handler that outlives its \code{try} (\code{lecture10a.rkt}, \code{lecture10a-corrected.rkt});
+  \item \secref{sec:continfun}: continuations and handler chains as Racket functions (\code{lecture10b.rkt});
+  \item \secref{sec:letcc}: \code{let/cc} in Racket: escaping, and re-entering a saved continuation (\code{lecture10c.rkt});
+  \item \secref{sec:generators}: generators with \code{let/cc}, a first version that sends values to the wrong caller, and the fix (\code{lecture10c.rkt});
+  \item \secref{sec:letccinterp}: \code{let/cc} added to the interpreter, and why a continuation value must also save the handlers (\code{lecture10d.rkt});
+  \item \secref{sec:rec10}: Recitation~10, effect handlers: exceptions, resuming, state, the order of handlers, and search by resuming more than once.
+\end{itemize}
+
+\input{chapters/week10/01-handler-chain}
+\input{chapters/week10/02-contin-functions}
+\input{chapters/week10/03-letcc}
+\input{chapters/week10/04-generators}
+\input{chapters/week10/05-letcc-interp}
+\input{chapters/week10/06-recitation10}
+\input{chapters/week10/99-code-notes}
