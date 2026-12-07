@@ -1,0 +1,97 @@
+\section{Probabilities: Another \texorpdfstring{\code{mbind}}{mbind}}
+\label{sec:probmonad}
+
+\emph{Problem.} The list of all possible values says \emph{what} can happen, not \emph{how likely} it is. If \code{(nondet)} is a fair coin, \code{(if (nondet) (if (nondet) 1 2) 3)} gives 3 half of the time, although 3 is only one of three entries in its list. To get probabilities, every possible value must carry its own probability.
+
+\code{lecture13c.rkt} renames \code{nondet} to \code{flip} (\code{flipC}, parsed from \code{(flip)}) and changes the type of results. A computation is now a list of pairs of a probability and a value:
+\begin{lstlisting}
+(define-type-alias (M 'a) (listof (number * 'a)))
+\end{lstlisting}
+The file starts with the list version, commented out, written in the same form: \code{(define-type-alias (M 'a) (listof 'a))}, with \code{mjoin} and \code{mbind} as in \secref{sec:nondetmonad} and \code{(mreturn x)} $=$ \code{(list x)}. Only these definitions change. A coin and a value that is certain:
+\begin{lstlisting}
+    [flipC () (list (pair 1/2 (boolV #f)) (pair 1/2 (boolV #t)))]
+
+(define (mreturn (x : 'a)) : (M 'a)
+  (list (pair 1 x)))
+\end{lstlisting}
+
+\subsection{\texorpdfstring{\code{mbind} with Probabilities}{mbind with Probabilities}}
+
+\code{mbind} keeps the shape \code{mjoin} after \code{map}. Since the elements are now pairs, \code{map} becomes \code{fmap}, which applies \code{f} to the value of each pair and keeps its probability:
+\begin{lstlisting}
+(define (fmap (f : ('a -> 'b)) (a : (M 'a))) : (M 'b)
+  (map (lambda (px) (pair (fst px) (f (snd px)))) a))
+
+(define (mbind (ls : (M 'a)) (f : ('a -> (M 'b)))) : (M 'b)
+  (mjoin (fmap f ls)))
+\end{lstlisting}
+After \code{fmap}, each entry is a pair of a probability $p$ and a whole list of outcomes of the rest of the computation. \code{mjoin} multiplies the probabilities inside each of these lists by $p$, with \code{scale}, and appends them:
+\begin{lstlisting}
+(define (scale (p : number) (ls : (M 'a))) : (M 'a)
+  (map (lambda (x) (pair (* p (fst x)) (snd x))) ls))
+
+(define (mjoin (ls : (M (M 'a)))) : (M 'a)
+  (cond
+    [(empty? ls) empty]
+    [else
+     (append (scale (fst (first ls)) (snd (first ls)))
+             (mjoin (rest ls)))]))
+\end{lstlisting}
+\codenotemark{w13n6}
+This is the multiplication rule: the probability of a run is the product of the probabilities of its choices. \code{eval-env} is the \code{mlet} version of \secref{sec:nondetmonad} with \code{mreturn} in place of \code{list}; apart from \code{flipC}, not a line of it changes.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+program & \code{eval}, as (probability, value) \\
+\midrule
+\code{(flip)} & (1/2, \code{\#f}) (1/2, \code{\#t}) \\
+\code{(+ (if (flip) 0 1) (if (flip) 0 1))} & (1/4, 2) (1/4, 1) (1/4, 1) (1/4, 0) \\
+\code{(if (flip) (if (flip) 1 2) 3)} & (1/2, 3) (1/4, 2) (1/4, 1) \\
+\code{(let x (flip) (equal? x x))} & (1/2, \code{\#t}) (1/2, \code{\#t}) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+The probabilities of a list always add up to 1. Equal values are not merged: in the second row, 1 has two entries.
+
+\subsection{Asking for a Probability}
+
+\code{pr} adds up the probabilities of the outcomes whose value satisfies a property:
+\begin{lstlisting}
+(define (pr (prop : ('a -> boolean)) (outcomes : (M 'a))) : number
+  (foldl + 0 (map fst (filter (lambda (px) (prop (snd px))) outcomes))))
+
+(define res1
+  (eval (parse '(let sum-coins
+                  (rec sum-coins x
+                          (if (equal? x 0)
+                            0
+                            (+ (if (flip) 0 1) (sum-coins (+ x -1)))))
+                  (sum-coins 10)))))
+\end{lstlisting}
+\code{(sum-coins 10)} flips 10 fair coins and counts those that come up \code{\#f} (call them heads). \code{res1} has $2^{10} = 1024$ entries, each with probability 1/1024. With \code{pr}:
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\code{prop} & \code{(pr prop res1)} \\
+\midrule
+value is 5 & 63/256 \\
+value is 10 & 1/1024 \\
+value is at least 8 & 7/128 \\
+always \code{\#t} & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+For each $k$, the probability of $k$ heads is $\binom{10}{k}/1024$: the number of runs with $k$ heads, each with probability 1/1024. The file also has \code{(sum-coins 20)} in a comment. Its list would have $2^{20}$, over a million, entries, although only 21 different values are possible: this representation keeps every run.
+
+\begin{keypoint}[Same interpreter, different \texorpdfstring{\code{mbind}}{mbind}]
+Going from all possible values to probabilities changed \code{M}, \code{mreturn}, \code{mbind} and the one expression that makes a choice. \code{eval-env} did not change, because it only ever combines its parts with \code{mlet} and \code{mreturn}. What \code{mbind} does between two steps is the only place where the meaning of a choice is decided.
+\end{keypoint}
+
+\begin{exercise}[Weights matter]
+\label{ex:w13weights}
+With the list of all possible values of \secref{sec:nondetmonad}, what fraction of the entries of \code{(if (nondet) (if (nondet) 1 2) 3)} is 3? Why is this not the probability of 3?
+\end{exercise}
+\begin{solution}
+One of three entries, 1/3. But the run that gives 3 makes one choice, and the runs that give 1 or 2 make two, so they are less likely. The probability is 1/2: \code{(pr (lambda (v) (equal? v (numV 3))) \ldots)} on the result of \code{lecture13c.rkt} gives 1/2. Counting entries gives probabilities only when every run makes the same number of choices, as in \code{sum-coins}.
+\end{solution}

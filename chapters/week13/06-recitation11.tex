@@ -1,0 +1,114 @@
+\section{Recitation 11: Nondeterminism in Prolog}
+\label{sec:rec11}
+
+% TODO: the Prolog answers in this section were derived by hand; run them in SWI-Prolog (or SWISH) to check
+In Recitation~10, nondeterminism was an effect: \code{(choice)} jumped to a handler, and \code{choice-all} resumed it once with \code{\#f} and once with \code{\#t} to collect every result (\secref{sec:rec10}). In the lecture, the interpreter collected the results itself, in a list. In \emph{Prolog}, nondeterminism is part of the language: a question can have many answers, and Prolog finds them by searching. The recitation writes an interpreter for a small language with a nondeterministic \code{flip}, in Prolog.
+
+The handout is \code{recitation11.prolog}, for SWI-Prolog. Nothing needs to be installed: paste the file into the \emph{Program} pane of SWISH (\code{swish.swi-prolog.org}) and type queries in the box at the bottom right.
+
+\subsection{Prolog in Brief}
+
+A Prolog program defines \emph{relations}, not functions. Instead of a function \code{eval} from expressions to values, it defines a relation \code{eval(Expr, Val)}, which holds when \code{Expr} evaluates to \code{Val}. A relation is defined by \emph{clauses}: a \emph{fact} \code{head.} says the head holds; a \emph{rule} \code{head :- goal1, goal2.} says the head holds if all the goals hold. Names starting with a capital letter are variables; other names are constants, and \code{'\#t'} in quotes is the constant whose name is \code{\#t}.
+
+A \emph{query} asks for values of the variables that make it hold. \code{run("(+ 1 2)", R).} answers \code{R = 3}. Prolog searches for answers depth first:
+\begin{itemize}
+  \item the goals of a rule are tried from left to right;
+  \item the clauses for a relation are tried from top to bottom;
+  \item when a goal fails, Prolog \emph{backtracks}: it goes back to the most recent goal that had another clause left to try, and tries that clause.
+\end{itemize}
+After an answer, SWISH's \emph{Next} button asks Prolog to backtrack for another one; \code{false} means there are no more. \code{findall(R, run("(+ 1 2)", R), Rs)} collects all answers in a list.
+
+\subsection{The Interpreter}
+
+The language is
+\begin{center}
+\code{e ::= <integer> | \#t | \#f | flip | (+ e e) | (- e e) | (* e e) | (= e e) | (< e e) | (if e e e)}
+\end{center}
+and a parser, written in Prolog with \emph{definite clause grammars} at the end of the file, turns a string into a term such as \code{add(int(1), int(2))}. \code{run} parses, then evaluates:
+\begin{lstlisting}[language=Prolog]
+run(Source, Result) :-
+    parse(Source, AST),
+    eval(AST, Result).
+\end{lstlisting}
+The handout gives the clauses for literals, arithmetic and \code{=}:
+\begin{lstlisting}[language=Prolog]
+eval(int(N), N) :-
+    integer(N).
+
+eval(bool('#t'), '#t').
+eval(bool('#f'), '#f').
+
+eval(add(E1, E2), Val) :-
+    eval(E1, V1),
+    eval(E2, V2),
+    integer(V1), integer(V2),
+    Val is V1 + V2.
+
+eval(eq(E1, E2), Res) :-
+    eval(E1, V1),
+    eval(E2, V2),
+    integer(V1), integer(V2),
+    ( V1 =:= V2 -> Res = '#t' ; Res = '#f' ).
+\end{lstlisting}
+\code{sub} and \code{mul} are \code{add} with \code{-} and \code{*}. \code{Val is V1 + V2} computes the sum; \code{=:=} compares numbers; \code{( C -> T ; E )} is Prolog's \emph{if-then-else}.
+
+The checks \code{integer(V1), integer(V2)} make an ill-typed program \emph{fail}, with no answer, instead of raising an error: \code{run("(+ \#t 1)", R)} answers \code{false}. Failure is not an error that stops everything, as it was in the lecture's interpreter (\secref{sec:nondetmonad}); it only ends the current run, and Prolog backtracks to try the others. It is the \code{(fail)} of \Cref{ex:w13fail}.
+
+\subsection{Exercises}
+
+\begin{exercise}[\texorpdfstring{\code{<}}{<}]
+\label{ex:rec11lt}
+Implement \code{lt}: \code{run("(< 1 2)", R)} gives \code{R = '\#t'}, \code{run("(< 2 1)", R)} gives \code{R = '\#f'}, and \code{run("(< \#t 1)", R)} gives \code{false}.
+\end{exercise}
+\begin{solution}
+\code{eq} with \code{<} in place of \code{=:=}:
+\begin{lstlisting}[language=Prolog]
+eval(lt(E1, E2), Res) :-
+    eval(E1, V1),
+    eval(E2, V2),
+    integer(V1), integer(V2),
+    ( V1 < V2 -> Res = '#t' ; Res = '#f' ).
+\end{lstlisting}
+\end{solution}
+
+\begin{exercise}[\texorpdfstring{\code{if}}{if}]
+\label{ex:rec11if}
+Implement \code{if}: \code{run("(if (< 1 2) 10 20)", R)} gives \code{R = 10}, and \code{run("(if \#f 10 20)", R)} gives \code{R = 20}. What should \code{run("(if 5 10 20)", R)} do?
+\end{exercise}
+\begin{solution}
+Evaluate the guard, then only the branch it selects:
+\begin{lstlisting}[language=Prolog]
+eval(if(Cond, Then, Else), Val) :-
+    eval(Cond, B),
+    (   B == '#t' -> eval(Then, Val)
+    ;   B == '#f' -> eval(Else, Val)
+    ).
+\end{lstlisting}
+For \code{(if 5 10 20)}, \code{B} is 5, both tests fail, and so does the query: \code{false}, like every other ill-typed program. The \code{->} cuts only the choice of branch, not the choices inside \code{eval(Cond, B)}, so a nondeterministic guard still gives all its runs. Two separate clauses, \code{eval(if(C, T, \_), V) :- eval(C, '\#t'), eval(T, V).} and the same with \code{'\#f'} and the else branch, give the same answers, but evaluate the guard twice and list all the runs of the then branch before those of the else branch.
+\end{solution}
+
+\begin{exercise}[\texorpdfstring{\code{flip}}{flip}]
+\label{ex:rec11flip}
+Implement \code{flip}, so that \code{run("flip", R)} gives \code{R = '\#t'}, then \code{R = '\#f'}, and \code{run("(if flip 1 2)", R)} gives \code{R = 1}, then \code{R = 2}. Before running it, predict every answer to \code{run("(+ (if flip 1 2) (if flip 10 20))", R)}, in order.
+\end{exercise}
+\begin{solution}
+Two facts, one for each answer:
+\begin{lstlisting}[language=Prolog]
+eval(flip, '#t').
+eval(flip, '#f').
+\end{lstlisting}
+The answers are 11, 21, 12, 22: \code{findall} gives \code{[11, 21, 12, 22]}. The first answer takes the first clause of \code{flip} in both places. Backtracking then returns to the \emph{most recent} choice, the second \code{flip}, so the second choice changes fastest. This is the order of the nested \code{mbind}s of the lecture, with \code{\#t} listed first (\code{lecture13b.rkt} lists \code{\#f} first, and gives \code{22 12 21 11}).
+\end{solution}
+
+\begin{keypoint}[Three ways to find every answer]
+\begin{itemize}
+  \item The lecture's interpreter returns the list of all possible values; \code{mbind} runs the rest of the program once for each value.
+  \item Recitation~10's \code{choice-all} resumes the continuation of a choice once for each answer.
+  \item Prolog searches: it takes the first choice, and on failure or on request goes back to the last choice and takes the next one.
+\end{itemize}
+All three try the choices in the same nested-loop order. The list computes all answers before returning any; Prolog finds one answer at a time.
+\end{keypoint}
+
+\begin{beyond}[Parsing in Prolog]
+The parser at the end of the handout is a \emph{definite clause grammar}: rules like \code{expr(add(E1, E2)) --> ...} read as grammar rules, and Prolog turns them into ordinary clauses. Parsing is itself a search, and an ambiguous grammar would give several parses as several answers. Since this grammar is unambiguous, \code{parse} wraps the search in \code{once/1}, which keeps the first answer and stops, so that a deterministic program does not get a \emph{Next} button.
+\end{beyond}

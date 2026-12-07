@@ -1,21 +1,32 @@
 \section{Notes on the Code}
 \label{sec:codenotes13}
 
-% TODO: check every listing of this chapter against the posted lecture code
-The lecture code had not been posted when this chapter was written. The listings are from \code{lec13.rkt}, written while following the lecture recording, and its last version was checked against a photo of the lecture screen (the file open there was \code{lecture13a-start.rkt}). Every result in the chapter was obtained by running that file, or a modified copy where the text says so, with Racket~9.3.
+The listings of this chapter are from the posted lecture files, reindented where a line was too wide for the page. Every result was obtained by running these files, or a copy with the expressions shown added, with Racket~9.3. The posted files, in order: \code{lecture13a-start.rkt} (the deterministic starting point), \code{lecture13a.rkt} (lists and \code{product-list}), \code{lecture13b.rkt} (\code{mbind}), \code{lecture13b-macro.rkt} (\code{mlet}), \code{lecture13c.rkt} (probabilities) and \code{lecture13d.rkt} (state).
 
 \begin{movedcodenote}{w13n1}
-The file still contains the parts of week~7's interpreter that the new \code{eval-env} replaced, in a \code{\#| \ldots |\#} block comment after the last clause, and the earlier test expressions in another block comment at the end. \code{generate-bool} and the \code{require} of \code{random} stay in the file after the interpreter stops using them.
+In \code{lecture13a.rkt}, the \code{nondet} line of \code{parse} is the last line before \code{else}; \code{lecture13b.rkt} moves it to the top of the \code{case}. Both are before \code{else}, which is what matters. \code{generate-bool} and the \code{require} of \code{random} are only in \code{lecture13a.rkt}.
 \end{movedcodenote}
 
 \begin{movedcodenote}{w13n2}
-This \code{ifC} was written in lecture and then commented out. The version in the file applies \code{boolV-b} to no argument, \code{(if (boolV-b) (fst p) \ldots)}, and binds with \code{(let [ps \ldots] \ldots)} without the outer parentheses; the listing fixes both, so that its behaviour can be shown. The results in the text are from a copy of the interpreter with this clause.
+The comment in \code{lecture13a.rkt} holds the week's old clauses for \code{ifC}, \code{letC}, \code{appC} and \code{idC}, and two old clauses for \code{nondetC}: the random one, itself commented out, and \code{[nondetC () (boolV \#t)]} (\secref{sec:nondetlang}). The test expressions of \code{lecture13a-start.rkt} and the definition of \code{e1} are in block comments too, since they need \code{if} or \code{let}.
 \end{movedcodenote}
 
 \begin{movedcodenote}{w13n3}
-In the version followed from the recording, \code{appC} was written with nested \code{mbind}s as shown, before \code{mlet} existed; the names \code{fv}, \code{av}, \code{cenv}, \code{renv} and \code{body} are ours. As in week~7, application binds the function's own name \emph{on top of} the parameter, so in \code{(rec f f \ldots)} the body's \code{f} is the function.
+This \code{ifC} is not in the posted files. It is from the file typed while following the lecture, where it was written and then commented out, with two typos (\code{boolV-b} applied to no argument, and a \code{let} without the outer parentheses), fixed here. The results in the text are from a copy of \code{lecture13b.rkt} in which \code{ifC} is replaced by this clause (and \code{product-list} is added back).
 \end{movedcodenote}
 
 \begin{movedcodenote}{w13n4}
-The clauses for \code{numC}, \code{boolC}, \code{lambdaC}, \code{recC}, \code{nondetC} and the first lines of \code{plusC} are as on the lecture screen. The body of \code{plusC} was cut off in the photo; the \code{mret} line is our completion. The clauses for \code{timesC} and \code{equal?C} were not visible and are still written with \code{product-list} in the file (\Cref{ex:w13prod} rewrites them). \code{idC} uses \code{list}, which is \code{mret}. The screen also showed, before \code{eval-env}, the comments \code{; (equal? (nondet) (nondet))}, \code{; -> nondet} and \code{; (equal? 0 0)}.
+\code{lecture13a.rkt} lists \code{(nondet)} as \code{\#t} then \code{\#f}; from \code{lecture13b.rkt} on it is \code{\#f} then \code{\#t}, which reverses the order of most results. In \code{appC}, the fields of a closure are bound to the names \code{env}, \code{x} and \code{e}, which hide the \code{env} and \code{e} of \code{eval-env} inside the \code{closV} and \code{recV} lines: the body is evaluated in the closure's environment, as it should be.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w13n5}
+In \code{lecture13b-macro.rkt}, the clauses still return \code{(list \ldots)}, and \code{letC} still uses \code{mbind}. On the lecture screen the one-element lists were already written with a function \code{mret}; the posted files name it \code{mreturn}, from \code{lecture13c.rkt} on.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w13n6}
+In the file, the type of \code{fmap}'s argument is written \code{(M ' a)}, with a space; Racket reads it as \code{(M 'a)}. The probabilities are exact fractions (\code{1/2} is a rational number in Racket), and a pair prints as a vector: \code{(vector 1/4 (numV 2))}. The final \code{(sum-coins 20)} is in a comment.
+\end{movedcodenote}
+
+\begin{movedcodenote}{w13n7}
+\code{new-loc} counts with a Racket box that lives outside the interpreter, as in week~6 (\secref{sec:freshloc}). A second \code{(eval ex5)} in the same session puts the box at location 2, not 0. \code{(eval ex5)} is in a comment at the end of the file.
 \end{movedcodenote}

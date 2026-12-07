@@ -1,0 +1,74 @@
+\section{State: The Same Interpreter Again}
+\label{sec:statemonad}
+
+\code{lecture13d.rkt} uses the same \code{eval-env} for a third kind of computation, one that we have seen before: computations that read and change a store. It removes \code{flip}, and adds back the boxes and \code{begin} of week~6 (\code{boxC}, \code{unboxC}, \code{setboxC}, \code{seqC}, and \code{boxV} values). \code{M}, \code{mreturn} and \code{mbind} are those of \code{lecture6f.rkt} and Recitation~6 (\secref{sec:rec6}), there called \code{Stateful} and \code{mret}:
+\begin{lstlisting}
+(define-type (Result 'a)
+  [res (v : 'a) (s : Store)])
+
+(define-type-alias (M 'a)
+  (Store -> (Result 'a)))
+
+(define (mreturn (v : 'a)) : (M 'a)
+  (lambda (s) (res v s)))
+
+(define (mbind (m : (M 'a)) (f : ('a -> (M 'b)))) : (M 'b)
+  (lambda (s1)
+    (type-case (Result 'a) (m s1)
+               [res (v s2) ((f v) s2)])))
+\end{lstlisting}
+A computation is now a function from a store to a value and a new store. \code{mbind} runs \code{m} in the store it is given, and runs the rest, \code{(f v)}, in the store that \code{m} returned. \code{moverride} and \code{mfetch} are the only computations that touch the store, as in week~6:
+\begin{lstlisting}
+(define (moverride (l : Location) (v : Value)) : (M Value)
+  (lambda (s)
+    (res (boxV l) (override-store (cell l v) s))))
+
+(define (mfetch (l : Location)) : (M Value)
+  (lambda (s)
+    (res (fetch l s) s)))
+\end{lstlisting}
+The clauses of \code{eval-env} for numbers, \code{if}, \code{let} and functions are those of \code{lecture13c.rkt}, letter for letter. The new clauses:
+\begin{lstlisting}
+    [boxC (a) (mlet ([v (eval-env env a)]
+                     [l (mreturn (new-loc))]
+                     [x (moverride l v)])
+                    (mreturn (boxV l)))]
+    [unboxC (a) (mlet ([v (eval-env env a)])
+                      (mfetch (boxV-l v)))]
+    [setboxC (e1 e2)
+             (mlet ([v1 (eval-env env e1)]
+                    [v2 (eval-env env e2)])
+                   (moverride (boxV-l v1) v2))]
+    [seqC (e1 e2)
+          (mlet ([v1 (eval-env env e1)])
+                (eval-env env e2))]
+\end{lstlisting}
+\codenotemark{w13n7}
+In \code{boxC}, \code{mlet} binds two names that are not ordinary results: \code{[l (mreturn (new-loc))]} wraps a plain value so that \code{mlet} can bind it, and \code{x} is never used: \code{(moverride l v)} is there only for its change to the store. \code{lecture6f.rkt} wrote the same with \code{let} and \code{mseq}. The program \code{ex5} of week~6, a function that reads a box after the box was changed:
+\begin{lstlisting}[style=repl]
+> (eval ex5)
+- (Result Value)
+(res (numV 12) (list (cell 0 (numV 2)) (cell 0 (numV 1))))
+\end{lstlisting}
+\code{eval} now applies the computation to \code{empty-store}, so the result includes the final store: location 0 was set to 1, then to 2, and the newer cell comes first.
+
+\begin{keypoint}[Three meanings for one interpreter]
+In \code{lecture13b-macro.rkt}, \code{lecture13c.rkt} and \code{lecture13d.rkt}, \code{eval-env} is written once, with \code{mlet} and \code{mreturn}. What a computation is, and what happens between two steps, is decided by \code{M}, \code{mreturn} and \code{mbind}:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & all possible values & probabilities & state \\
+\midrule
+\code{(M 'a)} & \code{(listof 'a)} & \code{(listof (number * 'a))} & \code{(Store -> (Result 'a))} \\
+\code{(mreturn v)} & \code{(list v)} & \code{(list (pair 1 v))} & \code{(lambda (s) (res v s))} \\
+\code{mbind} & run the rest for every value; append & the same, and multiply the probabilities & run the rest in the new store \\
+new operations & \code{nondetC} & \code{flipC} & \code{moverride}, \code{mfetch} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+A type \code{M} with an \code{mreturn} and an \code{mbind} like these is called a \emph{monad} (\secref{sec:rec6}). The first is the \emph{list monad}, the third the \emph{state monad}.
+\end{keypoint}
+
+\begin{beyond}[Monads elsewhere]
+Haskell's \code{do} notation is a built-in \code{mlet} that works for any monad, and its type classes let one \code{eval-env} be used with any of them without copying the file. A language with both state and nondeterminism needs a monad that combines the two, and there is more than one way to combine them: does each possible run get its own store, or do all runs share one? Recitation~10 met the same question as the order of two effect handlers (\secref{sec:rec10}).
+\end{beyond}

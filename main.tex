@@ -80,7 +80,11 @@ Recitation 9 & \ref{sec:rec9} & number trees: CPS with Racket functions, then de
 \code{lecture10d.rkt} & \ref{sec:letccinterp} & \code{let/cc}, continuation values \code{continV} & & none (pure); a \code{continV} saves \code{k} and \code{kexn} \\
 \code{lecture11b.rkt} & \ref{sec:typecheck} & type checker \code{tc-env}; annotations on \code{lambda} and \code{let} & & none (pure) \\
 \code{lecture11c.rkt} & \ref{sec:typerec} & type rules for \code{if-zero?} and annotated \code{rec} (not evaluated) & & none (pure) \\
-\code{lec13.rkt} (followed from the recording) & \ref{sec:nondetmonad} & booleans, \code{if}, \code{(nondet)}; all possible values as a list, with \code{mbind}, \code{mret}, \code{mlet} & lexical & none (pure); a result is a list of possible values \\
+\code{lecture13a.rkt} & \ref{sec:nondetlist} & booleans, \code{if}, \code{(nondet)}; all possible values as a list, with \code{product-list}; \code{if}, \code{let} and application not implemented & & none (pure); a result is a list of possible values \\
+\code{lecture13b-}\allowbreak\code{macro.rkt} & \ref{sec:nondetmonad} & every clause with \code{mbind}, then \code{mlet} & & none (pure); a result is a list of possible values \\
+\code{lecture13c.rkt} & \ref{sec:probmonad} & \code{(flip)} with probabilities: a new \code{M}, \code{mreturn}, \code{mbind} & & none (pure); a result is a list of (probability, value) pairs \\
+\code{lecture13d.rkt} & \ref{sec:statemonad} & boxes again, with the \code{eval-env} of 13c & & the store, threaded by \code{mbind} \\
+Recitation 11 & \ref{sec:rec11} & an interpreter with \code{flip} in Prolog & & none; Prolog's search finds every answer \\
 \bottomrule
 \end{xltabular}
 \endgroup

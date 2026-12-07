@@ -1,37 +1,45 @@
 \chapter{Week 13: Nondeterminism}
 \label{ch:week13}
 
-Lecture 13: December 1, 2026.
-% TODO: Recitation 13 (December 4, 2026), from the handout.
+% TODO: the recitation date is inferred (the Friday after the lecture); check it on the course page
+Lecture 13: December 1, 2026. Recitation 11: December 4, 2026.
 
 Assigned reading and resources (course page):
 \begin{itemize}
   % TODO: assigned reading from the course page
-  % TODO: replace the code below with the posted lecture code (the file open in lecture was lecture13a-start.rkt)
-  \item Lecture code: not yet posted. The code in this chapter is the code written while following the lecture recording (\Cref{sec:codenotes13}).
+  \item Lecture code: \code{lecture13a-start.rkt} (the starting point), \code{lecture13a.rkt} (all possible values with \code{product-list}), \code{lecture13b.rkt} (\code{mbind}), \code{lecture13b-macro.rkt} (\code{mlet}), \code{lecture13c.rkt} (probabilities), and \code{lecture13d.rkt} (state, with the same \code{eval-env}).
+  \item Recitation handout: \code{recitation11.prolog} (an interpreter with \code{flip} in Prolog, for SWI-Prolog or SWISH).
 \end{itemize}
 
 Further reading:
 \begin{itemize}
   \item Recitation~10 (\secref{sec:rec10}): effect handlers, where \code{choice-all} answers a choice both ways and collects every result, as this chapter's interpreter does.
-  \item Recitation~6 (\secref{sec:rec6}): \code{mret} and \code{mbind} for the store, the same pattern as this chapter's \code{mret} and \code{mbind} for lists.
+  \item Recitation~6 (\secref{sec:rec6}): \code{mret} and \code{mbind} for the store, the monad that \code{lecture13d.rkt} uses again.
 \end{itemize}
 
 Every interpreter so far is \emph{deterministic}: a program has one answer, and running it again gives the same answer. Real programs are often not like this. On a machine with several processors, or in a distributed system, the order in which the parts of a program run is decided by the hardware or the network, and two runs of the same program can give different outputs. This lecture adds this to our language in the smallest possible form, an expression \code{(nondet)} that gives either \code{\#t} or \code{\#f}, and asks what the interpreter should return.
 \begin{enumerate}
   \item The language drops the type checker of week~11 and adds booleans, \code{equal?}, \code{if} and \code{(nondet)}.
   \item A first interpreter picks one answer at random. Each run shows one possible output, but a run cannot show what else could have happened.
-  \item The interpreter that answers the question returns the \emph{list of all possible values}. Each case must now combine lists of possibilities: \code{+} combines every value of one side with every value of the other.
-  \item The combining is always the same: run one part, and for each of its values, run the rest. Two functions, \code{mbind} and \code{mret}, and a macro \code{mlet} write it once.
+  \item The interpreter that answers the question returns the \emph{list of all possible values}. \code{+} combines every value of one side with every value of the other, but the same product would make \code{if} evaluate both branches.
+  \item The combining is always the same: run one part, and for each of its values, run the rest. A function \code{mbind} writes it once, and a macro \code{mlet} hides the nesting.
+  \item Changing only \code{mbind}, \code{mreturn} and the type of results gives probabilities instead of lists of values; changing them again gives the store of week~6. \code{eval-env} stays the same: it is written for any \emph{monad}.
+  \item The recitation writes the interpreter of a language with \code{flip} in Prolog, where nondeterminism is built in: Prolog finds every answer by searching.
 \end{enumerate}
 This chapter covers:
 \begin{itemize}
-  \item \secref{sec:nondetlang}: why outputs can differ, the language, and the random interpreter;
-  \item \secref{sec:nondetlist}: all possible values as a list, \code{product-list}, and an \code{if} that runs both branches;
-  \item \secref{sec:nondetmonad}: \code{mbind}, \code{mret} and \code{mlet}, the whole interpreter, and the nondeterministic factorial.
+  \item \secref{sec:nondetlang}: why outputs can differ, the language, and the random interpreter (\code{lecture13a.rkt});
+  \item \secref{sec:nondetlist}: all possible values as a list, \code{product-list}, and why \code{if} cannot use it (\code{lecture13a.rkt});
+  \item \secref{sec:nondetmonad}: \code{mbind} and \code{mlet}, search with \code{nondet}, and the nondeterministic factorial (\code{lecture13b.rkt}, \code{lecture13b-macro.rkt});
+  \item \secref{sec:probmonad}: probabilities, with a new \code{mbind} (\code{lecture13c.rkt});
+  \item \secref{sec:statemonad}: state, with the same \code{eval-env}, and the three monads side by side (\code{lecture13d.rkt});
+  \item \secref{sec:rec11}: Recitation~11, nondeterminism by search in Prolog.
 \end{itemize}
 
 \input{chapters/week13/01-language}
 \input{chapters/week13/02-all-results}
 \input{chapters/week13/03-mbind}
+\input{chapters/week13/04-probability}
+\input{chapters/week13/05-state-monad}
+\input{chapters/week13/06-recitation11}
 \input{chapters/week13/99-code-notes}

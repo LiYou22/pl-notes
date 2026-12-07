@@ -11,7 +11,7 @@ To study this without processors or networks, we give the language a single sour
 
 \subsection{The Language}
 
-The interpreter starts from the environment interpreter with recursion of week~7 (\code{recV}, \secref{sec:recproblem}). The type annotations of week~11 are gone: this week has no type checker. \code{if-zero?} is replaced by booleans and a real \code{if}:
+The starting file \code{lecture13a-start.rkt} is the environment interpreter with recursion of week~7 (\code{recV}, \secref{sec:recproblem}), with booleans, \code{equal?} and a real \code{if} in place of \code{if0}. The type annotations of week~11 are gone: this week has no type checker. \code{lecture13a.rkt} adds \code{nondetC}:
 \begin{lstlisting}
 (define-type Expr
   [numC (n : number)]
@@ -25,7 +25,7 @@ The interpreter starts from the environment interpreter with recursion of week~7
   [appC (e1 : Expr) (e2 : Expr)]
   [idC (x : symbol)]
   [recC (f : symbol) (x : symbol) (e : Expr)]
-  [nondetC] ; When executing (nondet) it non-deterministically returns either #t or #f
+  [nondetC] ; when executing nondetC, we non-deterministically get either #t or #f
   )
 
 (define-type Value
@@ -53,7 +53,7 @@ The interpreter so far returns one \tyname{Value}. The simplest way to give \cod
 (require (typed-in racket/base [random : (number -> number)]))
 
 (define (generate-bool)
-  (if (= (random 2) 1) #t #f))
+  (if (= 0 (random 2)) #t #f))
 \end{lstlisting}
 \code{(random 2)} is 0 or 1. Every clause of \code{eval-env} stays as before, with \code{ifC} testing \code{boolV-b} of the guard, and one clause is added:
 \begin{lstlisting}
@@ -61,11 +61,15 @@ The interpreter so far returns one \tyname{Value}. The simplest way to give \cod
 \end{lstlisting}
 (A variant with no fields still needs the empty list \code{()} in \code{type-case}.) Three runs of \code{(eval (parse '(nondet)))} gave \code{(boolV \#f)}, \code{(boolV \#t)}, \code{(boolV \#f)}.
 
-This interpreter does model a nondeterministic machine: each run is one possible execution. But it answers the wrong question. Here is a factorial that may give up at any level of the recursion and return 1:
+The posted \code{lecture13a.rkt} keeps this clause in a comment, followed by an even simpler one: \code{[nondetC () (boolV \#t)]}. That is also a correct interpreter of one run. Nothing forces a nondeterministic machine to ever take the other choice, so an implementation that always answers \code{\#t} is allowed, and testing it will never show what happens on \code{\#f}.
+
+The random interpreter does model a nondeterministic machine: each run is one possible execution. But it answers the wrong question. Here is a factorial that may give up at any level of the recursion and return 1:
 \begin{lstlisting}
 (define e1 (parse '(let fact (rec fact x
-                               (if (nondet) 1
-                                   (if (equal? x 0) 1
+                               (if (nondet)
+                                   1
+                                   (if (equal? x 0)
+                                       1
                                        (* x (fact (+ x -1))))))
                      (fact 5))))
 \end{lstlisting}

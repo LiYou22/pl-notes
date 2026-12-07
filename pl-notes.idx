@@ -1,28 +1,28 @@
-\indexentry{closure|hyperpage}{40}
-\indexentry{free variable|hyperpage}{84}
-\indexentry{capture|hyperpage}{85}
-\indexentry{call-by-value|hyperpage}{91}
-\indexentry{call-by-name|hyperpage}{94}
-\indexentry{desugaring|hyperpage}{104}
-\indexentry{alpha-equivalence@$\alpha$-equivalence|hyperpage}{107}
-\indexentry{environment|hyperpage}{110}
-\indexentry{store|hyperpage}{143}
-\indexentry{location|hyperpage}{143}
-\indexentry{store-passing|hyperpage}{145}
-\indexentry{forwarding function|hyperpage}{195}
-\indexentry{eta-expansion@$\eta$-expansion|hyperpage}{199}
-\indexentry{hygiene|hyperpage}{229}
-\indexentry{normal order|hyperpage}{240}
-\indexentry{with-handlers@\code{with-handlers}|hyperpage}{250}
-\indexentry{try@\code{try}|hyperpage}{253}
-\indexentry{raise@\code{raise}|hyperpage}{253}
-\indexentry{continuation|hyperpage}{256}
-\indexentry{continuation-passing style|hyperpage}{259}
-\indexentry{defunctionalization|hyperpage}{265}
-\indexentry{let/cc@\code{let/cc}|hyperpage}{278}
-\indexentry{continuation!first-class|hyperpage}{278}
-\indexentry{generator|hyperpage}{281}
-\indexentry{continuation!delimited|hyperpage}{287}
-\indexentry{type checker|hyperpage}{301}
-\indexentry{parametricity|hyperpage}{311}
-\indexentry{nondeterminism|hyperpage}{319}
+\indexentry{closure|hyperpage}{41}
+\indexentry{free variable|hyperpage}{85}
+\indexentry{capture|hyperpage}{86}
+\indexentry{call-by-value|hyperpage}{92}
+\indexentry{call-by-name|hyperpage}{95}
+\indexentry{desugaring|hyperpage}{105}
+\indexentry{alpha-equivalence@$\alpha$-equivalence|hyperpage}{108}
+\indexentry{environment|hyperpage}{111}
+\indexentry{store|hyperpage}{144}
+\indexentry{location|hyperpage}{144}
+\indexentry{store-passing|hyperpage}{146}
+\indexentry{forwarding function|hyperpage}{196}
+\indexentry{eta-expansion@$\eta$-expansion|hyperpage}{200}
+\indexentry{hygiene|hyperpage}{230}
+\indexentry{normal order|hyperpage}{241}
+\indexentry{with-handlers@\code{with-handlers}|hyperpage}{251}
+\indexentry{try@\code{try}|hyperpage}{254}
+\indexentry{raise@\code{raise}|hyperpage}{254}
+\indexentry{continuation|hyperpage}{257}
+\indexentry{continuation-passing style|hyperpage}{260}
+\indexentry{defunctionalization|hyperpage}{266}
+\indexentry{let/cc@\code{let/cc}|hyperpage}{279}
+\indexentry{continuation!first-class|hyperpage}{279}
+\indexentry{generator|hyperpage}{282}
+\indexentry{continuation!delimited|hyperpage}{288}
+\indexentry{type checker|hyperpage}{302}
+\indexentry{parametricity|hyperpage}{312}
+\indexentry{nondeterminism|hyperpage}{320}
