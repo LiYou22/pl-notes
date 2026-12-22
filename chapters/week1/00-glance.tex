@@ -1,0 +1,19 @@
+\section*{At a Glance}
+
+\begin{thread}
+\textbf{In one sentence.} The shape of the function follows the shape of the data: two kinds of list, two cases; and an accumulator turns a recursion that waits into a loop that does not.
+\end{thread}
+
+\head{Links}
+\begin{itemize}
+  \item The step-by-step simplification of expressions is the \emph{substitution model}; week~4 implements it.
+  \item Tail calls and the work left waiting after a call come back as continuations in weeks~9 and~11 (\pl{sec:cpshand}).
+  \item ``One case per kind of data'' becomes \code{type-case} on an abstract syntax tree in week~3.
+\end{itemize}
+
+\head{Check yourself}
+\begin{enumerate}
+  \item Why does \code{fact-tail} not grow the stack, while \code{fact} does? (\pl{sec:exprrec})
+  \item Write the two cases of \code{my-reverse}. Which call does the recursion make, and on what? (\pl{sec:lists})
+  \item Name the two ways of being precise about a language feature, and the one this course uses. (\pl{sec:why})
+\end{enumerate}

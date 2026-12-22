@@ -1,0 +1,32 @@
+\section*{At a Glance}
+
+\begin{thread}
+\textbf{In one sentence.} A closure is a function together with the bindings it was created in; lexical scope means those bindings, not the caller's, are the ones it uses.
+\end{thread}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+list code & shape \\
+\midrule
+\code{map} & one result per element, same order \\
+\code{filter} & some of the elements, same order \\
+\code{foldr} & combine from the right; \code{(foldr cons empty l)} rebuilds \code{l} \\
+\code{foldl} & combine from the left, with an accumulator; tail recursive \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\head{Links}
+\begin{itemize}
+  \item Closures and lexical scope are implemented in week~5; boxes, in week~6.
+  \item The Boolean interpreter is the first interpreter of the course; week~3 redoes it with types (\pl{sec:rec3}).
+  \item ``Same answer before and after'' is the test of every program transformation later: desugaring, macros (week~8), CPS (week~9).
+\end{itemize}
+
+\head{Check yourself}
+\begin{enumerate}
+  \item Give an expression whose value differs under \code{let} and \code{let*}. (\pl{sec:scopestate})
+  \item Why is \code{reverse} with \code{append} quadratic? (\pl{sec:listsrec})
+  \item How would you test that an optimizer is correct? (\pl{sec:rec2})
+\end{enumerate}

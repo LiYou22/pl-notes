@@ -1,0 +1,32 @@
+\section*{At a Glance}
+
+\begin{thread}
+\textbf{In one sentence.} A type checker is an interpreter that computes types instead of values, once per expression and before running; that is why it must be conservative.
+\end{thread}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & \code{eval-env} & \code{tc-env} \\
+\midrule
+computes & a value & a type \\
+environment maps names to & values & types \\
+\code{lambda} & a closure; body runs at each call & body checked once, with the annotated argument type \\
+\code{if-zero?} & runs one branch & checks both, types must agree \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\head{Links}
+\begin{itemize}
+  \item CPS by hand is week~9's transformation applied to Racket code; the accumulator is week~1's.
+  \item The annotated return type of \code{rec} is the same problem as recursion in week~7: the function is used before it is finished.
+  \item \code{plai-typed} (week~3) is such a checker, with inference and type variables; week~12 asks what those type variables guarantee.
+\end{itemize}
+
+\head{Check yourself}
+\begin{enumerate}
+  \item Write \code{map} in continuation-passing style. Where does the work of \code{cons} go? (\pl{sec:cpshand})
+  \item Give a program that never fails at run time but the checker rejects. (\pl{sec:typecheck})
+  \item Why can a checker without annotations not type a recursive function? (\pl{sec:typerec})
+\end{enumerate}

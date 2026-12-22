@@ -1,0 +1,42 @@
+\chapter*{The Course in One Page}
+\addcontentsline{toc}{chapter}{The Course in One Page}
+\markright{The Course in One Page}
+
+The course studies a language feature by adding it to an interpreter. One interpreter grows over the semester; each week either adds a feature or changes how an existing one is implemented.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+weeks & the language gains & the interpreter needs \\
+\midrule
+1--2 & (Racket itself: recursion, lists, \code{struct}, closures, boxes) & --- \\
+3 & numbers and arithmetic & \code{parse} from s-expressions to a tree, \code{eval} on the tree \\
+4 & names (\code{let}), functions (\code{lambda}) & substitution, made capture-avoiding with \code{gensym} \\
+5 & (same language) & environments; closures to keep lexical scope \\
+6 & boxes, \code{set!} & a store, threaded through every step \\
+7 & recursion (\code{rec}), objects & \code{recV}, or a cycle through a box (backpatching), or \code{Z} \\
+8 & new syntax, by the programmer & macros: code to code, before evaluation; hygiene \\
+9 & exceptions (\code{try}, \code{raise}) & the continuation as an explicit argument \code{k} \\
+10 & \code{let/cc}, generators, effect handlers & a second continuation \code{kexn}; continuations as values \\
+11 & types & a type checker: \code{tc-env}, a type environment \\
+12 & (polymorphic types) & nothing new: what a type \code{'a} tells us \\
+13 & \code{(nondet)}; probabilities & a list of all possible values, combined by \code{mbind}; the same \code{eval-env} for any monad \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\head{Four questions that come back}
+\begin{enumerate}
+  \item \emph{Which binding does a name refer to?} Lexical scope in Racket (week~2); substitution must not capture a name (week~4); an environment interpreter gets dynamic scope unless a closure saves the environment of the definition (week~5); state under each scope (week~6); hygiene is lexical scope for macros (week~8).
+  \item \emph{When, and how many times, does a piece of code run?} Eager and lazy \code{let} and application (weeks~4--5); a store-passing interpreter fixes the order of effects (week~6); the forwarding function in \code{rec} waits until it is called (week~7); a macro decides how often its argument runs (week~8); a continuation can be resumed more than once (week~10); \code{mbind} runs the rest of the program once for each possible value (week~13).
+  \item \emph{What does the interpreter inherit from Racket?} Without a store, boxes cannot be explained; the meta-circular interpreter uses Racket's own boxes and functions (week~6). Racket's call stack hides the rest of the computation until CPS makes it explicit (week~9).
+  \item \emph{Functions or data?} Environments as tables or as functions (Recitation~5); continuations as frames or as functions (weeks~9--10, defunctionalization in Recitation~9); objects as functions from messages to methods (week~7); numbers and booleans as functions in the lambda calculus (Recitation~8).
+\end{enumerate}
+
+\head{Two tables that grow, and the rule for each}
+\begin{thread}
+The \emph{environment} maps names to values (or, from week~6, to locations). It follows the program \emph{text}: a function body runs in the environment saved in its closure. The \emph{store} maps locations to values. It follows \emph{time}: each step gets the store the previous step returned. The \emph{continuation} (week~9) follows the \emph{calls}: it is what is left to do when the current expression returns.
+\end{thread}
+
+\head{Problem sets}
+Problem set~1 uses weeks~1--2 (Racket); problem set~2, weeks~3--4 (parsing and evaluating a small language); problem set~3, week~6 (store-passing); problem set~4, week~7 (objects with delegation). Their comprehension questions also draw on weeks~4--5 (problem set~2), week~5 (problem set~3), and weeks~8 and~10 (problem set~4).

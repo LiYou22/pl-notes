@@ -1,0 +1,31 @@
+\section*{At a Glance}
+
+\begin{thread}
+\textbf{In one sentence.} The environment follows the text, the continuation follows the calls: to control what happens next, the interpreter must hold ``what is left to do'' as a value.
+\end{thread}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & direct style & continuation-passing style \\
+\midrule
+rest of the work & on Racket's stack (hidden) & the argument \code{k} (visible) \\
+a clause ends by & returning a value & calling \code{apply-contin} on \code{k} \\
+\code{raise} & cannot skip work & drops frames up to the \code{try} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\head{Links}
+\begin{itemize}
+  \item Week~1's work waiting after a non-tail call is exactly a continuation frame.
+  \item Week~10 changes the representation of \code{k} and gives it to programs with \code{let/cc}; week~11 applies CPS by hand to ordinary functions.
+  \item Defunctionalization is the ``functions or data'' question again (environments in Recitation~5).
+\end{itemize}
+
+\head{Check yourself}
+\begin{enumerate}
+  \item Why does \code{raiseV} fail for \code{(+ (raise 5) 10)}? (\pl{sec:raisevalue})
+  \item Which handler does a \code{raise} inside nested \code{try}s reach? (\pl{sec:cpsexn})
+  \item What does defunctionalization replace each \code{lambda} by? (\pl{sec:rec9})
+\end{enumerate}

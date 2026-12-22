@@ -1,0 +1,30 @@
+\section*{At a Glance}
+
+\begin{thread}
+\textbf{In one sentence.} Once the continuation is explicit, \code{let/cc} is easy: it is just the interpreter's \code{k} (and \code{kexn}) handed to the program as a value.
+\end{thread}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+mechanism & what happens to the rest of the computation \\
+\midrule
+exception (\code{raise}) & dropped, up to the handler \\
+\code{let/cc} continuation & saved; calling it replaces the current one, any number of times \\
+effect handler & passed to the handler, which may resume it 0, 1 or more times \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\head{Links}
+\begin{itemize}
+  \item Builds directly on week~9's \code{k}. Problem set~4's \code{let/cc} questions ask what the saved continuation is: the code ``to the right of the hole'' runs again.
+  \item Generators and effect handlers are the ``when does code run'' question at its most general.
+\end{itemize}
+
+\head{Check yourself}
+\begin{enumerate}
+  \item What goes wrong if a \code{try} does not pop its handler when its body returns? (\pl{sec:exnchain})
+  \item Why must a continuation value save \code{kexn} too? (\pl{sec:letccinterp})
+  \item In \code{(+ 1 (let/cc k (+ 10 (k 2))))}, what is the result, and why is \code{(+ 10 \ldots)} never finished? (\pl{sec:letcc})
+\end{enumerate}

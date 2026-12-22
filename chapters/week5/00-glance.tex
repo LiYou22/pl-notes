@@ -1,0 +1,33 @@
+\section*{At a Glance}
+
+\begin{thread}
+\textbf{In one sentence.} Whatever is evaluated later must carry the environment it was written in; a function value that forgets it gives dynamic scope.
+\end{thread}
+
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+version & adds & stores & scope \\
+\midrule
+5a & environments, eager \code{let} & values & lexical \\
+5b & lazy \code{let} & expression only & dynamic \\
+5c & lazy \code{let} & expression and its environment & lexical \\
+5d & \code{lambda} & parameter and body & dynamic \\
+5e & \code{lambda} & closure: parameter, body, environment & lexical \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\head{Links}
+\begin{itemize}
+  \item Closures are what week~2 called closures in Racket, now implemented.
+  \item Week~6 adds a second table, the store, next to the environment. Week~7's \code{recV} and objects are closures.
+  \item Hygiene (week~8) is the same question for macros: which binding does a name in the template mean?
+\end{itemize}
+
+\head{Check yourself}
+\begin{enumerate}
+  \item Write a program whose answer is different under 5d and 5e. (\pl{sec:closures})
+  \item Why is $\alpha$-equivalence a good test for an interpreter? (\pl{sec:substrev})
+  \item What does an environment represented as a function cost compared with a list? (\pl{sec:rec5})
+\end{enumerate}

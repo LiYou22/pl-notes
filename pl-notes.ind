@@ -1,71 +1,71 @@
 \begin{theindex}
 
-  \item $\alpha$-equivalence, \hyperpage{108}
+  \item $\alpha$-equivalence, \hyperpage{111}
 
   \indexspace
 
-  \item call-by-name, \hyperpage{95}
-  \item call-by-value, \hyperpage{92}
-  \item capture, \hyperpage{86}
-  \item closure, \hyperpage{41}
-  \item continuation, \hyperpage{257}
-    \subitem delimited, \hyperpage{288}
-    \subitem first-class, \hyperpage{279}
-  \item continuation-passing style, \hyperpage{260}
+  \item call-by-name, \hyperpage{97}
+  \item call-by-value, \hyperpage{94}
+  \item capture, \hyperpage{88}
+  \item closure, \hyperpage{44}
+  \item continuation, \hyperpage{261}
+    \subitem delimited, \hyperpage{292}
+    \subitem first-class, \hyperpage{283}
+  \item continuation-passing style, \hyperpage{264}
 
   \indexspace
 
-  \item defunctionalization, \hyperpage{266}
-  \item desugaring, \hyperpage{105}
+  \item defunctionalization, \hyperpage{271}
+  \item desugaring, \hyperpage{108}
 
   \indexspace
 
-  \item environment, \hyperpage{111}
-  \item $\eta$-expansion, \hyperpage{200}
+  \item environment, \hyperpage{114}
+  \item $\eta$-expansion, \hyperpage{204}
 
   \indexspace
 
-  \item forwarding function, \hyperpage{196}
-  \item free variable, \hyperpage{85}
+  \item forwarding function, \hyperpage{199}
+  \item free variable, \hyperpage{88}
 
   \indexspace
 
-  \item generator, \hyperpage{282}
+  \item generator, \hyperpage{286}
 
   \indexspace
 
-  \item hygiene, \hyperpage{230}
+  \item hygiene, \hyperpage{234}
 
   \indexspace
 
-  \item \code{let/cc}, \hyperpage{279}
-  \item location, \hyperpage{144}
+  \item \code{let/cc}, \hyperpage{283}
+  \item location, \hyperpage{148}
 
   \indexspace
 
-  \item nondeterminism, \hyperpage{320}
-  \item normal order, \hyperpage{241}
+  \item nondeterminism, \hyperpage{327}
+  \item normal order, \hyperpage{244}
 
   \indexspace
 
-  \item parametricity, \hyperpage{312}
+  \item parametricity, \hyperpage{318}
 
   \indexspace
 
-  \item \code{raise}, \hyperpage{254}
+  \item \code{raise}, \hyperpage{258}
 
   \indexspace
 
-  \item store, \hyperpage{144}
-  \item store-passing, \hyperpage{146}
+  \item store, \hyperpage{148}
+  \item store-passing, \hyperpage{149}
 
   \indexspace
 
-  \item \code{try}, \hyperpage{254}
-  \item type checker, \hyperpage{302}
+  \item \code{try}, \hyperpage{258}
+  \item type checker, \hyperpage{307}
 
   \indexspace
 
-  \item \code{with-handlers}, \hyperpage{251}
+  \item \code{with-handlers}, \hyperpage{256}
 
 \end{theindex}

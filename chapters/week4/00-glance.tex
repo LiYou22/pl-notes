@@ -1,0 +1,30 @@
+\section*{At a Glance}
+
+\begin{thread}
+\textbf{In one sentence.} Names of bound variables should not matter: substitution is correct only if renaming a bound variable cannot change the answer, which is why it must rename to avoid capture.
+\end{thread}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & substitutes & cost \\
+\midrule
+eager \code{let} & a value & evaluates even if the name is unused \\
+lazy \code{let} & an expression & may evaluate it many times; capture is possible \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\head{Links}
+\begin{itemize}
+  \item Week~5 keeps this language and replaces substitution by environments; the answers of this week become the test for them.
+  \item Capture is the same problem that hygienic macros solve (week~8, \pl{sec:hygiene}).
+  \item The lambda calculus of Recitation~8 is this language with nothing but \code{lambda} (\pl{sec:rec8}).
+\end{itemize}
+
+\head{Check yourself}
+\begin{enumerate}
+  \item Give a program that a lazy \code{let} without renaming evaluates to the wrong answer. Why does the eager \code{let} avoid it? (\pl{sec:lazy})
+  \item Why does substitution stop at an inner \code{let} of the same name? (\pl{sec:letsubst})
+  \item Why does capture come back with \code{lambda} even under eager evaluation? (\pl{sec:lambda})
+\end{enumerate}

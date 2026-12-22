@@ -1,0 +1,32 @@
+\section*{At a Glance}
+
+\begin{thread}
+\textbf{In one sentence.} Recursion is a cycle (the function refers to itself), and every implementation delays that reference until the function is called: by rebinding at the call, by reading a box at the call, or by a \code{lambda} in \code{Z}.
+\end{thread}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+implementation & how & needs \\
+\midrule
+1: \code{recV} & rebind the name at every call & a new kind of value \\
+2: \code{fix} & desugar to a call to \code{fix} & boxes, the store \\
+3: inlined & backpatch in place, \code{gensym} name & boxes, the store \\
+4: \code{Z} & desugar to a call to \code{Z} & nothing: no mutation \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\head{Links}
+\begin{itemize}
+  \item \code{recV} is a closure (week~5); backpatching uses the store (week~6).
+  \item Problem set~4 builds objects into the interpreter. Its delegation keeps \code{self} as the receiver, while the lecture's parent object sends the message on with \code{self} as the parent (forwarding).
+  \item Week~11 needs the return type of a \code{rec} written down: the body uses the function before it is finished.
+\end{itemize}
+
+\head{Check yourself}
+\begin{enumerate}
+  \item Why does \code{let} not make a recursive function under lexical scope? Would it under dynamic scope? (\pl{sec:recproblem})
+  \item Why must the function in Implementations~2 and~3 read the box only when called? (\pl{sec:recboxes})
+  \item How do you make a counter that all objects of a class share? (\pl{sec:objects})
+\end{enumerate}

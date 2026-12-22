@@ -1,0 +1,30 @@
+\section*{At a Glance}
+
+\begin{thread}
+\textbf{In one sentence.} A macro is desugaring that the programmer writes: it decides when and how often code runs, and hygiene makes sure it does not change what names mean.
+\end{thread}
+
+\head{The two questions to ask of every macro}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.38\linewidth}X@{}}
+\toprule
+question & answer \\
+\midrule
+How often does the user's code run? & as often as the template pastes it; bind it once with \code{let} \\
+Which binding does each name mean? & hygiene: the one in scope where the name was written \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\head{Links}
+\begin{itemize}
+  \item Desugaring in the parser (week~3); capture in substitution (week~4) is the problem hygiene solves; \code{let} is application (week~5).
+  \item The Church numerals return in week~12 as the functions of type \code{('a ('a -> 'a) -> 'a)}.
+\end{itemize}
+
+\head{Check yourself}
+\begin{enumerate}
+  \item Why can't \code{or} be a function in Racket? (\pl{sec:orfun})
+  \item What goes wrong if \code{multi-or} pastes its first argument twice? (\pl{sec:multior})
+  \item Write a macro use that would capture a name without hygiene. (\pl{sec:hygiene})
+\end{enumerate}

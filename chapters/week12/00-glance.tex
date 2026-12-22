@@ -1,0 +1,31 @@
+\section*{At a Glance}
+
+\begin{thread}
+\textbf{In one sentence.} A polymorphic function can neither look at nor make values of type \code{'a}, so under the premise its type alone narrows its behaviour to a few possibilities, sometimes one.
+\end{thread}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+type & the functions of this type \\
+\midrule
+\code{('a -> 'a)} & the identity \\
+\code{(('a * 'b) -> 'b)} & only \code{snd} \\
+\code{(('a * 'a) -> 'a)} & two: always the first, or always the second component \\
+\code{('a 'a boolean -> 'a)} & four: for each boolean, pick one of the two ($2 \times 2$) \\
+\code{((listof 'a) -> (listof 'a))} & drop, repeat, reorder elements, decided by the length only \\
+\code{('a ('a -> 'b) -> 'b)} & only \code{(f x)} \\
+\code{('a ('a -> 'a) -> 'a)} & apply \code{f} a fixed $n$ times: Church numeral $n$ \\
+\code{(('a -> 'b) (listof 'a) -> (listof 'b))} & choose elements by length, apply \code{f}; \code{map} keeps all \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\head{Links}
+Type variables: week~3. Church numerals: Recitation~8. The three conditions exclude the effects of the course: state (week~6), errors (week~9), nontermination (week~7).
+
+\head{Check yourself}
+\begin{enumerate}
+  \item Give three different functions of type \code{(('a -> 'a) (listof 'a) -> (listof 'a))}. What do they share? (\pl{sec:paramhof})
+  \item What can a function of type \code{('a ('a -> 'a) number -> 'a)} do that one of type \code{('a ('a -> 'a) -> 'a)} cannot? (\pl{sec:paramhof})
+\end{enumerate}

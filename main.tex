@@ -1,5 +1,10 @@
 \documentclass[11pt,oneside]{report}
 \usepackage{plnotes}
+% overview pages: \head{...} a run-in heading, thread a shaded box, \pl{label} a section number
+\newtcolorbox{thread}{colback=thmbg, colframe=thmbg, boxrule=0pt, arc=2pt,
+  left=6pt, right=6pt, top=4pt, bottom=4pt, before skip=6pt, after skip=6pt}
+\newcommand{\head}[1]{\par\noindent{\bfseries\color{accent}#1}\par}
+\newcommand{\pl}[1]{\S\ref{#1}}
 
 \begin{document}
 
@@ -88,6 +93,9 @@ Recitation 11 & \ref{sec:rec11} & an interpreter with \code{flip} in Prolog & & 
 \bottomrule
 \end{xltabular}
 \endgroup
+
+\input{chapters/course-map}
+
 \listofdefinitions
 \listofkeypoints
 

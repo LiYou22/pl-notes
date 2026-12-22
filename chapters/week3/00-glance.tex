@@ -1,0 +1,30 @@
+\section*{At a Glance}
+
+\begin{thread}
+\textbf{In one sentence.} Parse, then evaluate: the parser turns text into a tree and handles every question of form; the interpreter is one case per kind of tree node and handles only meaning.
+\end{thread}
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+function & from & to \\
+\midrule
+\code{parse} & s-expression (concrete syntax) & \tyname{ArithE} (abstract syntax) \\
+\code{eval} & \tyname{ArithE} & number (later: \tyname{Value}) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\head{Links}
+\begin{itemize}
+  \item Every later interpreter has this shape; weeks~4--11 add variants to the tree and clauses to \code{eval}.
+  \item Desugaring returns as a feature the programmer controls: macros (week~8).
+  \item The checker that \code{plai-typed} runs on our code is the kind of checker we write for our own language in week~11. What a type variable \code{'a} guarantees is week~12.
+\end{itemize}
+
+\head{Check yourself}
+\begin{enumerate}
+  \item What does \code{type-case} check that a chain of \code{cond} tests would not? (\pl{sec:definetype})
+  \item Why are lists in \code{plai-typed} homogeneous? (\pl{sec:types})
+  \item Where should an ill-formed program such as \code{'(+ 1)} be rejected, in \code{parse} or in \code{eval}? (\pl{sec:calc})
+\end{enumerate}

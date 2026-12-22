@@ -1,0 +1,28 @@
+\section*{At a Glance}
+
+\begin{thread}
+\textbf{In one sentence.} Written once with \code{mlet} and \code{mreturn}, the interpreter means all possible values, probabilities, or state, depending only on \code{M}, \code{mreturn} and \code{mbind}: a monad.
+\end{thread}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & all possible values (13b) & probabilities (13c) & state (13d) \\
+\midrule
+\code{(M 'a)} & \code{(listof 'a)} & \code{(listof (number * 'a))} & \code{(Store -> (Result 'a))} \\
+\code{(mreturn v)} & \code{(list v)} & \code{(list (pair 1 v))} & \code{(lambda (s) (res v s))} \\
+\code{mbind} & rest for every value; append & same, times the probability & rest in the new store \\
+new operation & \code{(nondet)}: \code{\#f}, \code{\#t} & \code{(flip)}: each with 1/2 & \code{moverride}, \code{mfetch} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\head{Links}
+The state monad: Recitation~6 (week~6). Resuming a choice twice: \code{choice-all}, Recitation~10. \code{mlet} is built like \code{my-let*} (week~8). A name bound to a list of choices behaves like lazy \code{let} (week~5).
+
+\head{Check yourself}
+\begin{enumerate}
+  \item With \code{lecture13b.rkt}, what does \code{(+ (if (nondet) 1 2) (if (nondet) 10 20))} give, and in which order? (\pl{sec:nondetmonad})
+  \item What is the probability of 3 for \code{(if (flip) (if (flip) 1 2) 3)}? Why is it not 1/3, the share of 3 in the list of all values? (\pl{sec:probmonad})
+  \item The commented-out \code{subset-sum} chooses with \code{let} before testing \code{x}. Why does it give every sum twice? (\pl{sec:nondetmonad})
+\end{enumerate}

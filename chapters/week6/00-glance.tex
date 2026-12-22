@@ -1,0 +1,31 @@
+\section*{At a Glance}
+
+\begin{thread}
+\textbf{In one sentence.} Mutation needs a level of indirection: values hold locations, the store holds contents, and the store is threaded through every step, so the order of evaluation becomes part of the meaning.
+\end{thread}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & environment & store \\
+\midrule
+maps & names to values, or to locations & locations to values \\
+follows & the program text (scope) & time (evaluation order) \\
+a function body gets & the one saved in its closure & the one current at the call \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\head{Links}
+\begin{itemize}
+  \item Week~7 uses boxes in the store to build cycles: recursion by backpatching, objects with fields.
+  \item Problem set~3 adds vectors (a list of locations) and transactions (roll back by returning the old store).
+  \item \code{mbind} threads the store the way continuations will thread ``what is left to do'' (weeks~9--10).
+\end{itemize}
+
+\head{Check yourself}
+\begin{enumerate}
+  \item In the clause for \code{set-box!}, which store is used to evaluate the second argument, and why? (\pl{sec:storeboxes})
+  \item Why can't a box value contain its contents? (\pl{sec:stateboxes})
+  \item Which programs give different answers under lexical and dynamic scope once there is state? (\pl{sec:storeexamples})
+\end{enumerate}
